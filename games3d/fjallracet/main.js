@@ -1075,6 +1075,42 @@ function disposeRace() {
   loop.timeScale = 1;
 }
 
+/**
+ * Tyst ikapphämtning: en datorbil som ligger mycket långt efter spelaren flyttas fram i små steg
+ * (högst ~45 m per halvsekund), bara när den varken syns i kameran före eller efter flytten,
+ * aldrig närmare spelaren än ~220 m, inte in i en annan bil och bara på marken. Inte online och
+ * inte i tidtagning, drift-, rally- eller utslagningstävlingar.
+ */
+const _suV = new THREE.Vector3(), _suD = new THREE.Vector3();
+function sneakCatchUp(r, P) {
+  const cfg = r.cfg;
+  if (!isRace(cfg.mode) || cfg.online || r.online || r.state !== 'running' || P.finished || r.time < 8) return;
+  if (cfg.etype && !['race', 'cup', 'klass', 'duel'].includes(cfg.etype)) return;
+  const tr = r.track, L = tr.L, total = (cfg.laps || 1) * L;
+  camera.getWorldDirection(_suD);
+  const hidden = (p) => { _suV.subVectors(p, camera.position); const dist = _suV.length(); return dist > 150 && (dist > 420 || _suV.dot(_suD) < dist * 0.35); };
+  for (const ai of r.ais) {
+    const c = ai.car;
+    if (c.finished || c.remote || c.br || !c.grounded || c.ghostT > 0 || c.drift) continue;
+    const gap = P.progress - c.progress;
+    if (gap < 330) continue;
+    const jump = Math.min(45, gap - 230);
+    if (c.progress + jump > total - 150) continue;
+    if (!hidden(c.pos)) continue;
+    const ns = c.progress + jump, s = ((ns % L) + L) % L, i = Math.floor(s / tr.ds) % tr.N;
+    if (tr.tunnel[i] || tr.bridge[i] || Math.abs(tr.k[i]) > 1 / 60) continue;
+    if (tr.rampAt && tr.rampAt(s, tr.lineO[i])) continue;
+    if (r.cars.some(o => o !== c && Math.abs(((o.progress - ns) % L + L * 1.5) % L - L / 2) < 14)) continue;
+    const tgt = tr.pointAt(s, tr.lineO[i], 0, _suV.clone());
+    if (!hidden(tgt)) continue;
+    const v = Math.min(Math.max(c.vf, 12), tr.lineV[i] * 0.9);
+    const lap = c.lapsDone, cp = c.cpNext, keep = { progress: ns, lastS: 0 };
+    c.placeAt(tr, s, tr.lineO[i], v);
+    c.progress = keep.progress; c.lastS = c.tp.s; c.lapsDone = lap; c.cpNext = cp;
+    c.catchUps = (c.catchUps || 0) + 1;
+  }
+}
+
 function resetCar(car, why) {
   const tr = race.track;
   const s = ((car.progress % tr.L) + tr.L) % tr.L;
@@ -1218,9 +1254,12 @@ function raceUpdate(dt) {
         const gap = P.progress - c.progress;
         if (gap > 35) rub = 1 + Math.min(d.rubberBehind, (gap - 35) / 900 * d.rubberBehind * 3);
         else if (gap < -50) rub = 1 - Math.min(d.rubberAhead, (-gap - 50) / 700 * d.rubberAhead * 3);
+        // spelaren långt före: AI:n tar i lite extra (märks knappt, men fältet hänger med)
+        if (gap > 220) rub += Math.min(0.05, (gap - 220) / 2500);
       }
       c.rubber = rub;
     }
+    sneakCatchUp(r, P);
   }
   for (const c of r.cars) {
     if (c.speed < 22 || !c.grounded) continue;
@@ -1828,7 +1867,7 @@ function updateCamera(frameDt) {
     tr.project(pos, r.tp.i >= 0 ? r.tp.i : P.tp.i, r.tp);
     const lim = tr.limit - 0.4;
     const side = r.tp.d < 0 ? -1 : 1;
-    if (Math.abs(r.tp.d) > lim && tr.wallAt(r.tp.i, side) && Math.abs(r.tp.i - P.tp.i) < 40) {
+    if (!P.br && Math.abs(r.tp.d) > lim && tr.wallAt(r.tp.i, side) && Math.abs(r.tp.i - P.tp.i) < 40) {
       pos.addScaledVector(r.tp.R, -side * (Math.abs(r.tp.d) - lim));
     }
     if (tr.tunnel[r.tp.i]) { const maxH = tr.theme.tunnel === 'city' ? 5.4 : 6.2; if (r.tp.h > maxH) pos.addScaledVector(r.tp.N, maxH - r.tp.h); }

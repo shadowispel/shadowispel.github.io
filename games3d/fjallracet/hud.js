@@ -63,6 +63,13 @@ export class Hud {
     g.lineJoin = 'round'; g.lineCap = 'round';
     path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 9; g.stroke();
     path(); g.strokeStyle = 'rgba(235,240,255,0.92)'; g.lineWidth = 4.5; g.stroke();
+    // genvägar: svagare och streckade
+    for (const b of track.branches || []) {
+      const bp = () => { g.beginPath(); for (let i = 0; i < b.N; i += 2) { const [x, y] = this.mp(b.P[i * 3], b.P[i * 3 + 2]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); } const k = b.N - 1; const [x, y] = this.mp(b.P[k * 3], b.P[k * 3 + 2]); g.lineTo(x, y); };
+      bp(); g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 5; g.setLineDash([]); g.stroke();
+      bp(); g.strokeStyle = 'rgba(255,214,120,0.85)'; g.lineWidth = 2.2; g.setLineDash([3, 3]); g.stroke();
+      g.setLineDash([]);
+    }
     // broar ljusare
     g.strokeStyle = '#ffcc33'; g.lineWidth = 4.5;
     for (let i = 0; i < track.N; i++) if (track.bridge[i] && track.bridge[(i + 1) % track.N]) { const [a, b] = this.mp(track.P[i * 3], track.P[i * 3 + 2]); const k = (i + 1) % track.N; const [c2, d] = this.mp(track.P[k * 3], track.P[k * 3 + 2]); g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); }

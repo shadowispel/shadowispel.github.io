@@ -274,6 +274,7 @@ export class World {
       }
       heights[c] = h;
     }
+    this._shapeShortcuts(heights, dist, flatX);
     this.heights = heights; this.dist = dist;
 
     // geometri
@@ -308,6 +309,37 @@ export class World {
     this.group.add(mesh);
     this.disp.push(geo, mat);
     this.terrain = mesh;
+  }
+
+  /** Genvägar: platta till marken längs dem (som vid huvudvägen) och för in avståndet i roadInfo. */
+  _shapeShortcuts(heights, dist, flatX) {
+    const tr = this.track, brs = tr.branches || []; this.bdist = null;
+    if (!brs.length) return;
+    const { x0, z0, cell, nx, nz } = this.tg, cnt = nx * nz;
+    const bd = new Float32Array(cnt).fill(1e9), by = new Float32Array(cnt), bl = new Float32Array(cnt);
+    for (const b of brs) {
+      const rad = Math.ceil((b.limit + 34) / cell), P = b.P, R = b.R;
+      for (let k = 0; k < b.N; k++) {
+        const px = P[k * 3], pz = P[k * 3 + 2];
+        const cx = Math.round((px - x0) / cell), cz = Math.round((pz - z0) / cell);
+        const rl = Math.hypot(R[k * 3], R[k * 3 + 2]) || 1;
+        for (let a = -rad; a <= rad; a++) for (let q = -rad; q <= rad; q++) {
+          const x = cx + a, z = cz + q; if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+          const c = z * nx + x, dx = x0 + x * cell - px, dz = z0 + z * cell - pz, dd = Math.hypot(dx, dz);
+          if (dd < bd[c]) { bd[c] = dd; const l = clamp((dx * R[k * 3] + dz * R[k * 3 + 2]) / rl, -b.limit, b.limit); by[c] = P[k * 3 + 1] + R[k * 3 + 1] * l; bl[c] = b.limit; }
+        }
+      }
+    }
+    for (let c = 0; c < cnt; c++) {
+      if (bd[c] > 1e8) continue;
+      const lim = bl[c], dd = bd[c], roadY = by[c];
+      const w = smooth01((dd - (lim + flatX)) / 16);
+      let h = (roadY - 0.35) * (1 - w) + heights[c] * w;
+      if (dd < lim + 1) h = Math.min(h, roadY - 0.3);
+      heights[c] = dist[c] < tr.limit + 2 ? Math.min(heights[c], h) : h;
+      dist[c] = Math.min(dist[c], dd + (tr.limit - lim));
+    }
+    this.bdist = bd;
   }
 
   /** Förberäknar strandlinjer (taggar coast/quay/lake) och gruvgropen. */
@@ -513,7 +545,10 @@ export class World {
     const i = this.nearest[cz * t.nx + cx];
     if (i < 0) return { d: 9999, i };
     const P = this.track.P;
-    return { d: Math.hypot(x - P[i * 3], z - P[i * 3 + 2]), i };
+    let d = Math.hypot(x - P[i * 3], z - P[i * 3 + 2]);
+    // genvägar räknas som väg (avståndet omräknat till huvudbanans bredd så att trösklarna fungerar)
+    if (this.bdist && this.bdist[cz * t.nx + cx] < 80) for (const b of this.track.branches) d = Math.min(d, b.dist(x, z) + (this.track.limit - b.limit));
+    return { d, i };
   }
 
   buildWater() {
@@ -797,6 +832,7 @@ export class World {
     for (const sp of spots) {
       if (cents.length >= MAX_SPOTS - 1) break;
       if (sp.side < 0 ? tr.openL[idxOf(sp.s)] : tr.openR[idxOf(sp.s)]) continue;
+      if (tr.gapNear(idxOf(sp.s), sp.side, sp.len / 2 + 45)) continue;
       const n = Math.round(sp.n * Math.max(0.5, dens));
       // läktaren delas i fyra delgrupper som reagerar var för sig när bilarna passerar
       const sub = sp.stand ? 4 : 1, base = cents.length;
@@ -865,6 +901,7 @@ export class World {
       if (tr.tunnel[i] || tr.bridge[i]) continue;
       const side = Math.abs(tr.k[i]) > 0.003 ? (tr.k[i] < 0 ? -1 : 1) : (rng() < 0.5 ? -1 : 1);
       if (side < 0 ? tr.openL[i] : tr.openR[i]) continue;
+      if (tr.gapNear(i, side, 40)) continue;
       const a = ads[(rng() * ads.length) | 0];
       const t = TX.bannerTex(a[0], a[1], a[2], 512, 140, a[3]);
       const m = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: tr.theme.night ? 0.7 : 0.1, roughness: 0.6 });

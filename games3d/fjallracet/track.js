@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildLayout } from './trackdata.js';
 import { THEMES } from './themes.js';
 import * as TX from './textures.js';
+import { findShortcuts } from './shortcut.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -46,6 +47,7 @@ export class Track {
     // flaggor
     this.bridge = new Uint8Array(N); this.tunnel = new Uint8Array(N); this.bridgeKind = new Uint8Array(N); // 1 hängbro, 2 lång bro
     this.openL = new Uint8Array(N); this.openR = new Uint8Array(N);
+    this.gapL = new Uint8Array(N); this.gapR = new Uint8Array(N); // öppningar i räcket vid genvägar
     this.tags = lay.tags;
     const rangeIdx = (t, padM = 0) => [Math.round(t.from * N - padM / ds), Math.round(t.to * N + padM / ds)];
     const ys = new Float32Array(N); for (let i = 0; i < N; i++) ys[i] = P[i * 3 + 1];
@@ -136,14 +138,19 @@ export class Track {
     }
     this._buildRacingLine();
     this.ramps = this._placeRamps();
+    this.branches = findShortcuts(this);
     this.checkpoints = 8;
   }
 
   /* ---------- frågor ---------- */
   wallAt(i, side) { // side: -1 vänster, +1 höger
     if (this.tunnel[i]) return true;
-    return side < 0 ? !this.openL[i] : !this.openR[i];
+    return side < 0 ? !this.openL[i] && !this.gapL[i] : !this.openR[i] && !this.gapR[i];
   }
+  /** Öppning i räcket för en genväg vid index i på sidan side? */
+  gapAt(i, side) { return side < 0 ? !!this.gapL[i] : !!this.gapR[i]; }
+  /** Finns en genvägsöppning inom m meter från index i på sidan side? */
+  gapNear(i, side, m) { const g = side < 0 ? this.gapL : this.gapR, n = Math.round(m / this.ds); for (let k = -n; k <= n; k++) if (g[((i + k) % this.N + this.N) % this.N]) return true; return false; }
 
   /** Projicerar pos på banan. out: {i,t,s,d,h,c,T,R,N} – hint = senaste index (eller -1). */
   project(pos, hint, out) {
@@ -337,6 +344,8 @@ export class Track {
     this._buildGridMarks(group, mat);
     // --- hoppramper ---
     this._buildRamps(group, mat);
+    // --- genvägar ---
+    for (const b of this.branches) b.build(group, mat, (o, idx, cols, vs) => Track.prototype.ribbon.call(o, idx, cols, vs), (o, g, m) => Track.prototype._buildRamps.call(o, g, m));
 
     group.traverse(o => { if (o.isMesh && o.geometry) disposables.push(o.geometry); });
     return group;
@@ -468,6 +477,7 @@ export class Track {
     const th = this.theme, lim = this.limit;
     const typeAt = (i, side) => {
       if (this.tunnel[i]) return 'none';
+      if (side < 0 ? this.gapL[i] : this.gapR[i]) return 'none';
       if (side < 0 ? this.openL[i] : this.openR[i]) return 'open';
       if (this.bridge[i]) return 'bridge';
       return th.barrier;
@@ -847,7 +857,7 @@ export class Track {
       const brake = Math.abs(k) > 1 / 160 && this.lineV[i] < 42 && i % 12 === 0;
       if (!(sharp || brake) || this.tunnel[i] || this.bridge[i]) continue;
       const side = k < 0 ? -1 : 1; // högerkurva (k<0) → skylt på vänster sida (yttre)
-      if (side < 0 ? this.openL[i] : this.openR[i]) continue;
+      if (side < 0 ? this.openL[i] || this.gapL[i] : this.openR[i] || this.gapR[i]) continue;
       list.push({ i, side, right: k < 0 });
     }
     if (!list.length) return;

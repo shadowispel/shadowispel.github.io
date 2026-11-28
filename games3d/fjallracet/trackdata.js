@@ -8,11 +8,12 @@
  *          suspension (hängbro), long (lång låg bro), town/coast/lake/quay/runway (miljömarkörer för world.js) }
  * surface: 'asfalt'|'grus'|'snö'|'is' · sprint: true = ett långt varv · region: kort platsetikett
  * aiPace: banspecifik justering av AI-farten (snabba svepkurvor gynnar annars AI:n jämfört med människor)
+ * shortcuts: antal genvägar som letas upp automatiskt (shortcut.js)
  * close: index för två raksträckor vars längd justeras så att banan sluter sig exakt.
  */
 export const TRACKS = [
   {
-    id: 'midsommar', scale: 1.4, name: 'Midsommarskogen', theme: 'midsommar', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 14, aiPace: 0.97,
+    id: 'midsommar', shortcuts: 1, scale: 1.4, name: 'Midsommarskogen', theme: 'midsommar', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 14, aiPace: 0.97,
     surface: 'asfalt', region: 'Dalsland',
     desc: 'Böljande landsväg genom björkskog och blommande ängar i ljus midsommarkväll. Perfekt för att lära sig.',
     par: 58,
@@ -74,7 +75,7 @@ export const TRACKS = [
     close: [7, 17]
   },
   {
-    id: 'isbanan', scale: 1.4, name: 'Isbanan', theme: 'is', laps: 3, half: 9, shoulder: 2.2, grip: 0.58, y0: 2,
+    id: 'isbanan', shortcuts: 1, scale: 1.4, name: 'Isbanan', theme: 'is', laps: 3, half: 9, shoulder: 2.2, grip: 0.58, y0: 2,
     surface: 'is', region: 'Norrbotten',
     desc: 'Isrejs på en frusen sjö under norrskenet. Spegelblankt – drifta dig runt eller snurra ut i snövallen.',
     par: 62,
@@ -110,7 +111,7 @@ export const TRACKS = [
     close: [6, 8]
   },
   {
-    id: 'gotland', scale: 1.4, name: 'Gotland', theme: 'gotland', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 8,
+    id: 'gotland', shortcuts: 1, scale: 1.4, name: 'Gotland', theme: 'gotland', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 8,
     surface: 'asfalt', region: 'Gotland',
     desc: 'Kalkstensraukar vid ett turkost hav och rakt genom ringmurens port in i den medeltida staden. Sommar och rosor.',
     par: 63,
@@ -123,7 +124,7 @@ export const TRACKS = [
     close: [2, 14]
   },
   {
-    id: 'lappland', scale: 1.45, name: 'Lappland', theme: 'lappland', laps: 3, half: 7.5, shoulder: 3, grip: 0.72, y0: 10,
+    id: 'lappland', shortcuts: 1, scale: 1.45, name: 'Lappland', theme: 'lappland', laps: 3, half: 7.5, shoulder: 3, grip: 0.72, y0: 10,
     surface: 'snö', region: 'Lappland',
     desc: 'Packad snö under norrskenet, fjällbjörkar, kåtor och renar längs vägen. Mjuka kurvor men lömskt lite grepp.',
     par: 69,
@@ -135,7 +136,7 @@ export const TRACKS = [
     close: [2, 9]
   },
   {
-    id: 'dalarna', scale: 1.35, name: 'Dalarna', theme: 'dalarna', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 12,
+    id: 'dalarna', shortcuts: 1, scale: 1.35, name: 'Dalarna', theme: 'dalarna', laps: 3, half: 7, shoulder: 2.6, grip: 1, y0: 12,
     surface: 'asfalt', region: 'Dalarna',
     desc: 'Morgondis över sjön, röda stugor med vita knutar och en jättelik dalahäst på kullen. Böljande och lättsamt.',
     par: 67,
@@ -183,7 +184,7 @@ export const TRACKS = [
     close: [0, 2]
   },
   {
-    id: 'tivoli', scale: 1.35, name: 'Nöjesparken', theme: 'tivoli', laps: 3, half: 6.5, shoulder: 2, grip: 0.97, y0: 3,
+    id: 'tivoli', shortcuts: 1, scale: 1.35, name: 'Nöjesparken', theme: 'tivoli', laps: 3, half: 6.5, shoulder: 2, grip: 0.97, y0: 3,
     surface: 'asfalt', region: 'Stockholm',
     desc: 'Nattrace genom nöjesparken: pariserhjul, karuseller, berg-och-dalbana och tusentals ljusslingor. Tight och teknisk.',
     par: 52,
@@ -195,7 +196,7 @@ export const TRACKS = [
     close: [2, 12]
   },
   {
-    id: 'skogsrally', scale: 1.7, name: 'Skogsrallyt', theme: 'skog', laps: 1, sprint: true, half: 4.8, shoulder: 1.6, grip: 0.78, y0: 20,
+    id: 'skogsrally', shortcuts: 2, scale: 1.7, name: 'Skogsrallyt', theme: 'skog', laps: 1, sprint: true, half: 4.8, shoulder: 1.6, grip: 0.78, y0: 20,
     surface: 'grus', region: 'Värmland',
     desc: 'En smal grusväg genom tät barrskog med blinda krön och hopp. Rallysträcka – ett enda långt varv mot klockan.',
     par: 101,

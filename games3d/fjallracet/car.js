@@ -28,6 +28,7 @@ export class Car {
     this.yaw = 0; this.yawRate = 0; this.steer = 0;
     this.grounded = true; this.air = 0; this.rampH = 0; this.rampU = 0; this.rampSlope = 0;
     this.tp = Track.makeFrame(); this.tp.i = -1;
+    this.br = null; this.bp = Track.makeFrame(); this.bp.i = -1; // genväg som bilen kör på (null = huvudbanan) + ram på den
     this.ctl = { throttle: 0, brake: 0, steer: 0, hand: false, nitro: false };
     this.drift = false; this.driftDir = 0; this.slip = 0;
     this.nitro = 0.3; this.nitroOn = false; this.freeBoost = 0;
@@ -45,7 +46,7 @@ export class Car {
     this.vel.copy(f.T).multiplyScalar(speed);
     this.yawRate = 0; this.steer = 0; this.drift = false; this.grounded = true; this.air = 0; this.nitroOn = false; this.rampH = 0; this.rampU = 0; this.rampSlope = 0;
     this.pitch = this.roll = this.bounce = this.pitchV = this.rollV = this.bounceV = 0;
-    this.tp.i = -1;
+    this.tp.i = -1; this.br = null;
     track.project(this.pos, -1, this.tp);
     // ta närmaste index nära s (undvik korsningar)
     const want = Math.floor(((s % track.L) + track.L) % track.L / track.ds) % track.N;
@@ -56,14 +57,41 @@ export class Car {
     this.events.length = 0; this.needReset = null; this.stunT = 0;
   }
 
-  update(dt, tr) {
-    const c = this.ctl, sp = this.spec, tp = this.tp;
+  /** Väljer underlag: huvudbanan eller en genväg (kontinuerligt med föregående bildruta). */
+  _surface(tr) {
+    const brs = tr.branches; if (!brs || !brs.length) { this.br = null; return; }
+    if (!this.br) {
+      const tp = this.tp;
+      for (let k = 0; k < brs.length; k++) {
+        const b = brs[k];
+        if (!b.inZone(tp.s) || tp.d * b.side < tr.half + 0.2) continue;
+        b.project(this.pos, b.hintFor(tp.s), this.bp);
+        if (Math.abs(this.bp.d) < b.limit - 1.1 && Math.abs(this.bp.h) < 2.5) { this.br = b; return; }
+      }
+    } else {
+      const b = this.br, bp = this.bp;
+      b.project(this.pos, bp.i, bp);
+      const k = bp.i, endOut = (k >= b.N - 2 && bp.t >= 0.999) || (k === 0 && bp.t <= 0.001);
+      if (k < b.k1 || k > b.k2 || endOut) {
+        const tp = this.tp;
+        tr.project(this.pos, tp.i, tp);
+        if (endOut || (Math.abs(tp.d) < tr.half - 0.3 && Math.abs(tp.h) < 2.5)) { this.br = null; return; }
+      }
+      b.syncMain(bp, this.tp);
+    }
+  }
+
+  update(dt, tr0) {
+    if (tr0.branches && tr0.branches.length) this._surface(tr0);
+    const tr = this.br || tr0;
+    const c = this.ctl, sp = this.spec, tp = this.br ? this.bp : this.tp;
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     tr.project(this.pos, tp.i, tp);
     const N = tp.N;
     const ad = Math.abs(tp.d), side = tp.d < 0 ? -1 : 1;
     const wall = tr.wallAt(tp.i, side);
-    const hasGround = wall || ad < tr.limit + 4;
+    const gx = tr.gx || 4;
+    const hasGround = wall || ad < tr.limit + gx;
     this.onRoad = ad <= tr.half + 0.4;
     let sg = tr.grip;
     if (sp.iceBonus && sg < 0.8) sg += (1 - sg) * sp.iceBonus;
@@ -172,7 +200,7 @@ export class Car {
       tr.project(this.pos, tp.i, tp);
       if (this.grounded) {
         const ad2 = Math.abs(tp.d), w2 = tr.wallAt(tp.i, tp.d < 0 ? -1 : 1);
-        if (w2 || ad2 < tr.limit + 4) {
+        if (w2 || ad2 < tr.limit + gx) {
           // hoppramper: rampens yta är marken. Kör man upp från början följer bilen den, från sidan är kanten en vägg.
           const rp = tr.rampAt(tp.s, tp.d);
           let rh = 0;
@@ -206,7 +234,7 @@ export class Car {
       this.pos.addScaledVector(this.vel, dt);
       tr.project(this.pos, tp.i, tp);
       const ad2 = Math.abs(tp.d), w2 = tr.wallAt(tp.i, tp.d < 0 ? -1 : 1);
-      const ground2 = w2 || ad2 < tr.limit + 4;
+      const ground2 = w2 || ad2 < tr.limit + gx;
       // landning på en ramp räknas från rampens yta (men inte om bilen redan är långt under den)
       const rpa = tr.rampAt(tp.s, tp.d);
       const gh = rpa && tp.h > rpa.h - 0.7 ? rpa.h : 0;
@@ -283,6 +311,7 @@ export class Car {
     this.bounceV += ((0 - this.bounce) * 120 - this.bounceV * 12) * dt; this.bounce += this.bounceV * dt;
     this.bounce = clamp(this.bounce, -0.18, 0.15);
     this.wheelSpin += (this.vf / this.model.shape.r) * dt * (c.hand && this.grounded ? 0.15 : 1);
+    if (this.br) this.br.syncMain(tp, this.tp); // huvudbanans framsteg (varv, placering) från genvägen
     this._orient();
   }
 

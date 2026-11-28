@@ -93,7 +93,7 @@ export function buildLampPosts(w) {
   const poleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.5 });
   const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(lc[0], lc[1], lc[2]).multiplyScalar(3.2) });
   w.disp.push(poleGeo, headGeo, poleMat, headMat);
-  const list = lay.list.filter(l => !tr.tunnel[Math.floor(l.s / tr.ds) % tr.N]);
+  const list = lay.list.filter(l => { const i = Math.floor(l.s / tr.ds) % tr.N; return !tr.tunnel[i] && !tr.gapNear(i, l.side, 8); });
   const ip = new THREE.InstancedMesh(poleGeo, poleMat, list.length), ih = new THREE.InstancedMesh(headGeo, headMat, list.length);
   const f = tr.constructor.makeFrame();
   list.forEach((l, n) => {
