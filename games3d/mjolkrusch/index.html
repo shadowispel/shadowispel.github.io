@@ -1122,7 +1122,7 @@ function generateLevel(index, seed) {
     pads: b.pads, boosts: b.boosts, ziplines: b.ziplines, movers: b.movers,
     bots: b.bots, drones: b.drones, anchors: b.anchors,
     checkpoints: b.checkpoints,
-    signs: index === 0 ? [[0, 3.2, -4, ['NYA BANOR', 'Varje bana är ny', 'Hitta din egen väg till mjölken']]] : [],
+    signs: index === 0 ? [[0, 4.6, -9, ['NYA BANOR', 'Varje bana är ny', 'Hitta din egen väg till mjölken']]] : [],
     milk,
     route: b.route,
   };
@@ -3797,6 +3797,12 @@ function updateHUD(dt) {
 // =====================================================================
 function animateLevel(dt, t) {
   if (!level) return;
+  // skyltar tonas bort när man kommer nära, så att de aldrig täcker skärmen
+  for (const sg of level.signs) {
+    const d = Math.hypot(sg.position.x - player.pos.x, sg.position.z - player.pos.z);
+    sg.material.opacity = Math.min(1, Math.max(0, (d - 2.5) / 4));
+    sg.visible = sg.material.opacity > 0.01;
+  }
   const m = level.milk;
   m.carton.rotation.y += dt * (mode === 'win' ? 8 : 1.3);
   m.carton.position.y = 1.15 + Math.sin(t * 2) * 0.12 + (mode === 'win' ? winT * 1.5 : 0);

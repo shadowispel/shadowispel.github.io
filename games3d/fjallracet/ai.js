@@ -85,7 +85,7 @@ export class AIDriver {
     let lv = tr.lineV[(i + 2) % N]; for (let k = 3; k <= 8; k++) lv = Math.min(lv, tr.lineV[(i + k) % N] + k * 0.25);
     if (car.br) lv = brV; else lv = Math.min(lv, brV);
     // personlig fart: skill 0.92–1.0 ger ca 6 % skillnad, så fältet sprids ut i stället för att köra i ett tåg
-    let vt = lv * this.pace * (tr.def.aiPace || 1) * (1 - (1 - this.skill) * 0.75) * gripR * (car.rubber || 1);
+    let vt = lv * Math.min(1.02, this.pace * (car.rubber || 1)) * (tr.def.aiPace || 1) * (1 - (1 - this.skill) * 0.75) * gripR;
     vt = Math.min(vt, car.spec.top * 1.1, blockedSpeed);
     if (this.mistakeT > 0) { this.mistakeT -= dt; vt *= 0.8; }
     else if (this.rng() < dt * 0.006 * (1.2 - this.skill) * 10) this.mistakeT = 0.8 + this.rng();

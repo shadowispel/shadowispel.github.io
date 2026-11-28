@@ -88,9 +88,9 @@ export const AI_DRIVERS = [
 ];
 
 export const DIFFICULTY = {
-  easy:   { label: 'Lätt',  power: 0.86, pace: 0.8, rubberBehind: 0.015, rubberAhead: 0.08, scoreMult: 1.0 },
-  medium: { label: 'Medel', power: 0.94, pace: 0.91, rubberBehind: 0.03, rubberAhead: 0.045, scoreMult: 1.5 },
-  hard:   { label: 'Svår',  power: 0.99, pace: 0.97, rubberBehind: 0.035, rubberAhead: 0.02, scoreMult: 2.2 }
+  easy:   { label: 'Lätt',  power: 0.9, pace: 0.86, rubberBehind: 0.1, rubberAhead: 0.08, scoreMult: 1.0 },
+  medium: { label: 'Medel', power: 0.97, pace: 0.95, rubberBehind: 0.14, rubberAhead: 0.045, scoreMult: 1.5 },
+  hard:   { label: 'Svår',  power: 1.0, pace: 0.99, rubberBehind: 0.18, rubberAhead: 0.02, scoreMult: 2.2 }
 };
 
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];

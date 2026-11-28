@@ -1077,8 +1077,8 @@ function disposeRace() {
 
 /**
  * Tyst ikapphämtning: en datorbil som ligger mycket långt efter spelaren flyttas fram i små steg
- * (högst ~45 m per halvsekund), bara när den varken syns i kameran före eller efter flytten,
- * aldrig närmare spelaren än ~220 m, inte in i en annan bil och bara på marken. Inte online och
+ * (högst ~40 m per halvsekund) när den är mer än ~110 m efter, bara när den varken syns i kameran före eller efter flytten,
+ * aldrig närmare spelaren än ~65 m, inte in i en annan bil och bara på marken. Inte online och
  * inte i tidtagning, drift-, rally- eller utslagningstävlingar.
  */
 const _suV = new THREE.Vector3(), _suD = new THREE.Vector3();
@@ -1088,13 +1088,13 @@ function sneakCatchUp(r, P) {
   if (cfg.etype && !['race', 'cup', 'klass', 'duel'].includes(cfg.etype)) return;
   const tr = r.track, L = tr.L, total = (cfg.laps || 1) * L;
   camera.getWorldDirection(_suD);
-  const hidden = (p) => { _suV.subVectors(p, camera.position); const dist = _suV.length(); return dist > 150 && (dist > 420 || _suV.dot(_suD) < dist * 0.35); };
+  const hidden = (p) => { _suV.subVectors(p, camera.position); const dist = _suV.length(); return dist > 50 && (dist > 420 || _suV.dot(_suD) < dist * 0.2); };
   for (const ai of r.ais) {
     const c = ai.car;
     if (c.finished || c.remote || c.br || !c.grounded || c.ghostT > 0 || c.drift) continue;
     const gap = P.progress - c.progress;
-    if (gap < 330) continue;
-    const jump = Math.min(45, gap - 230);
+    if (gap < 110) continue;
+    const jump = Math.min(40, gap - 65);
     if (c.progress + jump > total - 150) continue;
     if (!hidden(c.pos)) continue;
     const ns = c.progress + jump, s = ((ns % L) + L) % L, i = Math.floor(s / tr.ds) % tr.N;
@@ -1252,10 +1252,9 @@ function raceUpdate(dt) {
       const c = ai.car; let rub = 1;
       if (!P.finished && !c.finished) {
         const gap = P.progress - c.progress;
-        if (gap > 35) rub = 1 + Math.min(d.rubberBehind, (gap - 35) / 900 * d.rubberBehind * 3);
+        // spelaren före: AI:n tar i mer ju längre efter den ligger (full effekt ~130 m efter)
+        if (gap > 20) rub = 1 + d.rubberBehind * Math.min(1, (gap - 20) / 110);
         else if (gap < -50) rub = 1 - Math.min(d.rubberAhead, (-gap - 50) / 700 * d.rubberAhead * 3);
-        // spelaren långt före: AI:n tar i lite extra (märks knappt, men fältet hänger med)
-        if (gap > 220) rub += Math.min(0.05, (gap - 220) / 2500);
       }
       c.rubber = rub;
     }
