@@ -179,6 +179,28 @@ export function chevronTex() {
   });
 }
 
+/** Hoppramp sedd uppifrån: pilar mot kanten, varningsränder längs sidorna och vid krönet. */
+export function rampTex(col, dark) {
+  return canvasTex('ramp:' + col + dark, 128, 256, (g, w, h) => {
+    g.fillStyle = '#23262d'; g.fillRect(0, 0, w, h);
+    // varningsränder längs sidorna
+    for (const x0 of [0, w - 14]) {
+      g.save(); g.beginPath(); g.rect(x0, 0, 14, h); g.clip();
+      for (let y = -20; y < h + 20; y += 20) { g.fillStyle = col; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + 14, y - 10); g.lineTo(x0 + 14, y); g.lineTo(x0, y + 10); g.fill(); }
+      g.restore();
+    }
+    // krönet
+    g.fillStyle = col; g.fillRect(0, 0, w, 14);
+    g.fillStyle = dark; for (let x = 0; x < w; x += 24) g.fillRect(x, 0, 12, 14);
+    // pilar mot krönet
+    g.fillStyle = col;
+    for (let k = 0; k < 4; k++) {
+      const y = 40 + k * 54;
+      g.beginPath(); g.moveTo(w / 2, y); g.lineTo(w / 2 + 34, y + 30); g.lineTo(w / 2 + 20, y + 30); g.lineTo(w / 2, y + 14); g.lineTo(w / 2 - 20, y + 30); g.lineTo(w / 2 - 34, y + 30); g.closePath(); g.fill();
+    }
+  });
+}
+
 /** Text på skylt/banderoll. */
 export function bannerTex(text, bg = '#16306e', fg = '#ffd85c', w = 512, h = 96, sub = null) {
   return canvasTex('banner:' + text + bg + fg + w + h + sub, w, h, (g) => {

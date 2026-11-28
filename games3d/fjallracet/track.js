@@ -135,6 +135,7 @@ export class Track {
       this.bbox.z0 = Math.min(this.bbox.z0, z); this.bbox.z1 = Math.max(this.bbox.z1, z);
     }
     this._buildRacingLine();
+    this.ramps = this._placeRamps();
     this.checkpoints = 8;
   }
 
@@ -334,6 +335,8 @@ export class Track {
     this._buildChevrons(group, mat);
     // --- startrutor ---
     this._buildGridMarks(group, mat);
+    // --- hoppramper ---
+    this._buildRamps(group, mat);
 
     group.traverse(o => { if (o.isMesh && o.geometry) disposables.push(o.geometry); });
     return group;
@@ -476,8 +479,8 @@ export class Track {
     const rockMat = mat(new THREE.MeshStandardMaterial({ map: TX.rockTex(), color: 0xc89a8a, roughness: 0.95 }));
     const snowMat = mat(new THREE.MeshStandardMaterial({ map: TX.groundTex('snow'), roughness: 0.9 }));
     const bankMat = th.barrier === 'bank' ? mat(new THREE.MeshStandardMaterial({ map: TX.groundTex(th.shoulder === 'moss' ? 'moss' : 'gravel'), color: th.bankColor || 0x8a7a60, roughness: 1 })) : null;
-    const glowMat = th.barrier === 'neon' ? mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(...(th.edgeGlow || [0.2, 0.8, 1])).multiplyScalar(2.2) })) : null;
-    const glowMat2 = th.barrier === 'neon' ? mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(...(th.edgeGlow2 || th.edgeGlow || [1, 0.3, 0.7])).multiplyScalar(2.2) })) : null;
+    const glowMat = th.barrier === 'neon' ? mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(...(th.edgeGlow || [0.2, 0.8, 1])).multiplyScalar(1.5) })) : null;
+    const glowMat2 = th.barrier === 'neon' ? mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(...(th.edgeGlow2 || th.edgeGlow || [1, 0.3, 0.7])).multiplyScalar(1.5) })) : null;
     const steelMat = mat(new THREE.MeshStandardMaterial({ color: 0x4a5560, metalness: 0.6, roughness: 0.4 }));
     const postGeo = new THREE.BoxGeometry(0.14, 1, 0.14); postGeo.translate(0, 0.5, 0);
     this._disp.push(postGeo);
@@ -871,6 +874,95 @@ export class Track {
       });
       im.castShadow = true; im.computeBoundingSphere();
       group.add(im); this._disp.push(merged, im);
+    }
+  }
+
+  /* ---------- hoppramper ---------- */
+  /** Väljer raksträckor med gott om landningsplats och lägger en ramp på ena halvan av vägen. */
+  _placeRamps() {
+    const N = this.N, ds = this.ds, L = this.L, P = this.P, out = [];
+    if (this.def.ramps === false) return out;
+    const RL = 14, H = 1.8, W = 5.4, PRE = 30, LAND = 100;
+    const straight = (j) => Math.abs(this.k[j]) < 1 / 300 && !this.tunnel[j] && !this.bridge[j] && Math.abs(this.kv[j]) < 0.003;
+    const idx = (s) => ((Math.floor(s / ds) % N) + N) % N;
+    // ingen annan del av banan (korsning/bro) i närheten av hoppet
+    const crowded = (s0) => {
+      for (let s = s0 - 10; s <= s0 + RL + LAND; s += 6) {
+        const i = idx(s), x = P[i * 3], z = P[i * 3 + 2];
+        for (let j = 0; j < N; j += 2) {
+          const di = Math.min(Math.abs(j - i), N - Math.abs(j - i)) * ds;
+          if (di < 90) continue;
+          if (Math.hypot(P[j * 3] - x, P[j * 3 + 2] - z) < this.limit * 2 + 14) return true;
+        }
+      }
+      return false;
+    };
+    // sammanhängande raksträckor där hela hoppet (inkörning + ramp + landning) får plats
+    const ok = [];
+    for (let s0 = 170; s0 + RL + LAND < L - 90; s0 += ds * 2) {
+      let good = true;
+      for (let s = s0 - PRE; s <= s0 + RL + LAND; s += ds) if (!straight(idx(s))) { good = false; break; }
+      ok.push(good ? s0 : null);
+    }
+    const runs = []; let cur = null;
+    for (const s0 of ok) {
+      if (s0 == null) { if (cur) runs.push(cur); cur = null; continue; }
+      if (!cur) cur = { a: s0, b: s0 }; else cur.b = s0;
+    }
+    if (cur) runs.push(cur);
+    runs.sort((p, q) => (q.b - q.a) - (p.b - p.a));
+    const want = Math.max(1, Math.min(4, Math.round(L / 650)));
+    for (const r of runs) {
+      if (out.length >= want) break;
+      const s0 = r.a + Math.min(30, (r.b - r.a) * 0.4);
+      if (out.some(o => Math.abs(o.s0 - s0) < 300)) continue;
+      if (crowded(s0)) continue;
+      const side = out.length % 2 ? 1 : -1;
+      out.push({ s0, len: RL, h: H, w: W, d0: side * (this.half - W / 2 - 0.5) });
+    }
+    out.sort((p, q) => p.s0 - q.s0);
+    return out;
+  }
+  /** Rampens höjd (över vägen) och lutning vid (s, d) – null utanför rampen. Återanvänder ett objekt. */
+  rampAt(s, d) {
+    const rs = this.ramps; if (!rs || !rs.length) return null;
+    for (let k = 0; k < rs.length; k++) {
+      const r = rs[k], u = (s - r.s0) / r.len;
+      if (u < 0 || u > 1 || Math.abs(d - r.d0) > r.w / 2) continue;
+      const q = this._rq || (this._rq = {});
+      q.r = r; q.u = u; q.h = r.h * (0.3 * u + 0.7 * u * u); q.slope = r.h * (0.3 + 1.4 * u) / r.len;
+      return q;
+    }
+    return null;
+  }
+  _buildRamps(group, mat) {
+    if (!this.ramps.length) return;
+    const th = this.theme, neo = th.barrier === 'neon';
+    const tex = TX.rampTex(neo ? '#39d5ff' : '#ffd21f', neo ? '#ff3aa8' : '#16181c');
+    const topMat = mat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.3, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: th.night ? 0.55 : 0.05 }));
+    const sideMat = mat(new THREE.MeshStandardMaterial({ color: neo ? 0x30333d : 0x6a6e75, roughness: 0.6, metalness: 0.55 }));
+    const f = Track.makeFrame(), v = new THREE.Vector3();
+    const M = 12;
+    for (const r of this.ramps) {
+      const top = [], tuv = [], side = [];
+      const pt = (u, dd, hh) => { this.frameAt(r.s0 + u * r.len, f); return v.copy(f.c).addScaledVector(f.R, r.d0 + dd).addScaledVector(f.N, hh).toArray(); };
+      const hu = (u) => r.h * (0.3 * u + 0.7 * u * u) + 0.03;
+      const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
+      for (let n = 0; n < M; n++) {
+        const u0 = n / M, u1 = (n + 1) / M, w2 = r.w / 2;
+        const l0 = pt(u0, -w2, hu(u0)), r0 = pt(u0, w2, hu(u0)), l1 = pt(u1, -w2, hu(u1)), r1 = pt(u1, w2, hu(u1));
+        quad(top, l0, r0, r1, l1); tuv.push(0, u0, 1, u0, 1, u1, 0, u0, 1, u1, 0, u1);
+        const lb0 = pt(u0, -w2, -0.1), lb1 = pt(u1, -w2, -0.1), rb0 = pt(u0, w2, -0.1), rb1 = pt(u1, w2, -0.1);
+        quad(side, lb0, l0, l1, lb1); quad(side, rb1, r1, r0, rb0);
+      }
+      const w2 = r.w / 2;
+      quad(side, pt(1, w2, -0.1), pt(1, w2, hu(1)), pt(1, -w2, hu(1)), pt(1, -w2, -0.1));
+      const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(tuv, 2)); tg.computeVertexNormals();
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(side, 3)); sg.computeVertexNormals();
+      const tm = new THREE.Mesh(tg, topMat), sm = new THREE.Mesh(sg, sideMat);
+      tm.castShadow = sm.castShadow = true; tm.receiveShadow = sm.receiveShadow = true;
+      tm.name = sm.name = 'ramp';
+      group.add(tm, sm);
     }
   }
 

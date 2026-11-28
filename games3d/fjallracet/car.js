@@ -26,7 +26,7 @@ export class Car {
     this.prevPos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.prevQuat = new THREE.Quaternion();
     this.F = new THREE.Vector3(0, 0, 1); this.Rt = new THREE.Vector3(-1, 0, 0); this.up = new THREE.Vector3(0, 1, 0);
     this.yaw = 0; this.yawRate = 0; this.steer = 0;
-    this.grounded = true; this.air = 0;
+    this.grounded = true; this.air = 0; this.rampH = 0; this.rampU = 0; this.rampSlope = 0;
     this.tp = Track.makeFrame(); this.tp.i = -1;
     this.ctl = { throttle: 0, brake: 0, steer: 0, hand: false, nitro: false };
     this.drift = false; this.driftDir = 0; this.slip = 0;
@@ -43,7 +43,7 @@ export class Car {
     this.pos.copy(f.c).addScaledVector(f.R, d);
     this.yaw = Math.atan2(f.T.x, f.T.z);
     this.vel.copy(f.T).multiplyScalar(speed);
-    this.yawRate = 0; this.steer = 0; this.drift = false; this.grounded = true; this.air = 0; this.nitroOn = false;
+    this.yawRate = 0; this.steer = 0; this.drift = false; this.grounded = true; this.air = 0; this.nitroOn = false; this.rampH = 0; this.rampU = 0; this.rampSlope = 0;
     this.pitch = this.roll = this.bounce = this.pitchV = this.rollV = this.bounceV = 0;
     this.tp.i = -1;
     track.project(this.pos, -1, this.tp);
@@ -173,8 +173,27 @@ export class Car {
       if (this.grounded) {
         const ad2 = Math.abs(tp.d), w2 = tr.wallAt(tp.i, tp.d < 0 ? -1 : 1);
         if (w2 || ad2 < tr.limit + 4) {
-          this.pos.addScaledVector(tp.N, -tp.h);
-          const vn = this.vel.dot(tp.N); this.vel.addScaledVector(tp.N, -vn);
+          // hoppramper: rampens yta är marken. Kör man upp från början följer bilen den, från sidan är kanten en vägg.
+          const rp = tr.rampAt(tp.s, tp.d);
+          let rh = 0;
+          if (rp && (this.rampH > 0.02 || rp.h < 0.35)) { rh = rp.h; this.rampU = rp.u; this.rampSlope = rp.slope; }
+          else if (rp) {
+            const sd = tp.d < rp.r.d0 ? -1 : 1, pen = rp.r.w / 2 - Math.abs(tp.d - rp.r.d0) + 0.05;
+            this.pos.addScaledVector(tp.R, sd * pen);
+            const into = -this.vel.dot(tp.R) * sd;
+            if (into > 0) { this.vel.addScaledVector(tp.R, sd * into * 1.25); this.vel.multiplyScalar(1 - Math.min(0.3, into * 0.02)); if (into > 1) this.events.push({ type: 'wall', strength: into, side: -sd }); }
+          }
+          if (!rp && this.rampH > 0.6 && this.rampU > 0.85 && vf > 6) {
+            // över krönet: iväg! (lite extra skjuts för att hoppen ska kännas)
+            this.pos.addScaledVector(tp.N, this.rampH - tp.h);
+            const vn = this.vel.dot(tp.N); this.vel.addScaledVector(tp.N, -vn + vf * this.rampSlope * 1.35 + 1.2);
+            this.grounded = false; this.air = 0; this.pitchV -= 0.6;
+            this.rampH = 0; this.rampSlope = 0;
+          } else {
+            this.pos.addScaledVector(tp.N, rh - tp.h);
+            const vn = this.vel.dot(tp.N); this.vel.addScaledVector(tp.N, -vn);
+            this.rampH = rh; if (!rh) { this.rampSlope = 0; this.rampU = 0; }
+          }
         } else this.grounded = false;
       }
     } else {
@@ -188,10 +207,14 @@ export class Car {
       tr.project(this.pos, tp.i, tp);
       const ad2 = Math.abs(tp.d), w2 = tr.wallAt(tp.i, tp.d < 0 ? -1 : 1);
       const ground2 = w2 || ad2 < tr.limit + 4;
-      if (ground2 && tp.h <= 0 && tp.h < -1.5) this.needReset = 'fall';
-      else if (ground2 && tp.h <= 0) {
+      // landning på en ramp räknas från rampens yta (men inte om bilen redan är långt under den)
+      const rpa = tr.rampAt(tp.s, tp.d);
+      const gh = rpa && tp.h > rpa.h - 0.7 ? rpa.h : 0;
+      if (ground2 && tp.h <= gh && tp.h - gh < -1.5) this.needReset = 'fall';
+      else if (ground2 && tp.h <= gh) {
         const vn = this.vel.dot(tp.N);
-        this.pos.addScaledVector(tp.N, -tp.h);
+        this.rampH = gh; if (gh) { this.rampU = rpa.u; this.rampSlope = rpa.slope; }
+        this.pos.addScaledVector(tp.N, gh - tp.h);
         this.vel.addScaledVector(tp.N, -vn);
         this.grounded = true;
         // landning: rikta upp farten mot nosen (arkadkänsla)
@@ -266,7 +289,10 @@ export class Car {
   _orient() {
     const tp = this.tp;
     const F = _F.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    if (this.grounded) this.up.lerp(tp.N, 0.5).normalize();
+    if (this.grounded) {
+      if (this.rampH > 0) { _U.copy(tp.N).addScaledVector(tp.T, -this.rampSlope).normalize(); this.up.lerp(_U, 0.5).normalize(); }
+      else this.up.lerp(tp.N, 0.5).normalize();
+    }
     else {
       // lätt nosning efter hastighetsvektorn i luften
       _U.copy(UP);

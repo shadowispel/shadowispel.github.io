@@ -614,16 +614,27 @@ function buildNeoCity(w, dens) {
   w.disp.push(geo, mat);
   const ch = new Chunked(geo, mat, 260, { shadow: w.q.shadows });
   const stripG = new THREE.BoxGeometry(1, 1, 1); stripG.translate(0, 0.5, 0);
-  const stripM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.4) }); w.disp.push(stripG, stripM);
+  const stripM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.05, 1.05) }); w.disp.push(stripG, stripM);
   const strips = new Chunked(stripG, stripM, 260, { shadow: false, receive: false });
   const placed = [], fronts = [];
   const neonCol = () => new THREE.Color(NEON[(rng() * NEON.length) | 0]);
+  // exakt avstånd till närmaste vägpunkt – även broar (w.roadInfo väljer vägen under bron vid korsningar)
+  const HC = 20, hash = new Map(), TP = tr.P;
+  for (let i = 0; i < tr.N; i++) { const k = Math.floor(TP[i * 3] / HC) + ',' + Math.floor(TP[i * 3 + 2] / HC); let a = hash.get(k); if (!a) hash.set(k, a = []); a.push(i); }
+  const roadD = (x, z) => {
+    const cx = Math.floor(x / HC), cz = Math.floor(z / HC); let best = 1e9;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const l = hash.get((cx + a) + ',' + (cz + b)); if (!l) continue;
+      for (const i of l) { const d = Math.hypot(x - TP[i * 3], z - TP[i * 3 + 2]); if (d < best) best = d; }
+    }
+    return best;
+  };
   const tryPlace = (x, z, wd, dp, h, yaw, front) => {
     const r = Math.max(wd, dp) * 0.55;
-    if (w.roadInfo(x, z).d < lim + 3 + r) return false;
-    for (const [ax, az] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    if (roadD(x, z) < lim + 3 + r) return false;
+    for (const [ax, az] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const cx = x + (Math.cos(yaw) * ax * wd + Math.sin(yaw) * az * dp) / 2, cz = z + (-Math.sin(yaw) * ax * wd + Math.cos(yaw) * az * dp) / 2;
-      if (w.roadInfo(cx, cz).d < lim + 3) return false;
+      if (roadD(cx, cz) < lim + 3) return false;
     }
     if (placed.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + r) * 0.9)) return false;
     placed.push([x, z, r]);
@@ -635,9 +646,9 @@ function buildNeoCity(w, dens) {
     const nc = neonCol();
     for (const ax of [-1, 1]) {
       const cx = x + Math.cos(yaw) * ax * wd / 2 + (front ? front.nx * dp / 2 : 0), cz = z - Math.sin(yaw) * ax * wd / 2 + (front ? front.nz * dp / 2 : 0);
-      _m4.compose(_p.set(cx, y, cz), _q, _s.set(0.35, h, 0.35)); strips.add(_m4, nc);
+      _m4.compose(_p.set(cx, y, cz), _q, _s.set(0.2, h, 0.2)); strips.add(_m4, nc);
     }
-    _m4.compose(_p.set(x + (front ? front.nx * dp / 2 : 0), y + h - 0.6, z + (front ? front.nz * dp / 2 : 0)), _q, _s.set(wd, 0.4, 0.4)); strips.add(_m4, nc);
+    _m4.compose(_p.set(x + (front ? front.nx * dp / 2 : 0), y + h - 0.6, z + (front ? front.nz * dp / 2 : 0)), _q, _s.set(wd, 0.25, 0.25)); strips.add(_m4, nc);
     if (front) fronts.push({ x: x + front.nx * (dp / 2 + 0.25), z: z + front.nz * (dp / 2 + 0.25), y, wd, h, yaw: Math.atan2(front.nx, front.nz) });
     return true;
   };
@@ -651,7 +662,9 @@ function buildNeoCity(w, dens) {
       const d = side * (lim + 5 + dp / 2 + rng() * 5);
       const [x, z] = trackPt(w, i, d);
       const rx = tr.R[i * 3], rz = tr.R[i * 3 + 2], rl = Math.hypot(rx, rz);
-      tryPlace(x, z, wd, dp, h, tangentYaw(tr, i), { nx: -side * rx / rl, nz: -side * rz / rl });
+      const nx = -side * rx / rl, nz = -side * rz / rl;
+      // lokal z (djupet) pekar mot vägen så att fasaden, hörnlisterna och skärmarna hamnar mot vägen
+      tryPlace(x, z, wd, dp, h, Math.atan2(nx, nz), { nx, nz });
     }
   }
   // skyskrapor längre bort
