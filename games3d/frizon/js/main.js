@@ -1,0 +1,162 @@
+import { THREE, lerp, clamp } from './util.js';
+import { G, QUALITY } from './state.js';
+import { generateTerrain, buildTerrainMeshes, buildMapCanvas } from './terrain.js';
+import { buildEnv, updateEnv } from './env.js';
+import { buildCity, scatterVegetation, buildVegetation, updateVegetation, spawns } from './city.js';
+import { loadAssets, T, PROPS, vehGlow } from './assets.js';
+import { initFx, updateFx } from './fx.js';
+import { initAudio, updateAudio, updateAmbience, setMuted, isMuted, suspendAudio } from './audio.js';
+import { inRect, CITY } from './terrain.js';
+import { updateVehicles, spawnParked } from './vehicles.js';
+import { Player, updateCamera } from './player.js';
+import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS } from './weapons.js';
+import { updatePeds, updateTraffic } from './npc.js';
+import { initPolice, updatePolice, sirenNear } from './police.js';
+import { hud } from './hud.js';
+import { initWheel, openWheel, closeWheel, wheelMove } from './wheel.js';
+import { setGun } from './rig.js';
+import { loadPlaceAssets, buildPlaces, cleanVegetation, updatePlaces } from './places.js';
+import { updateProps } from './props.js';
+import * as CityMod from './city.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+let quality = 'medium', locked = false, everLocked = false, last = 0, vegT = 0, fpsT = 0, fpsN = 0, resScale = 1, headlight, upT = 0;
+const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
+const setLoad = (p, t) => { $('loadbar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('loadtxt').textContent = t; };
+
+async function boot() {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { setLoad(0, 'Din webbläsare stöder inte WebGL – prova Chrome, Edge, Firefox eller Safari.'); return; }
+  G.renderer = renderer; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setSize(innerWidth, innerHeight, false);
+  G.scene = new THREE.Scene(); G.scene.background = new THREE.Color(0x0b1016);
+  G.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.4, 14000);
+  setLoad(0.05, 'Laddar modeller…');
+  await loadAssets(p => setLoad(0.05 + p * 0.55, 'Laddar modeller…'));
+  try { await loadPlaceAssets(); } catch (e) { console.warn('place assets', e); }
+  setLoad(0.65, 'Formar ön…'); await nextFrame();
+  const t0 = performance.now(); generateTerrain(); G.timing = { terrain: performance.now() - t0 };
+  setLoad(0.9, 'Klart!'); await nextFrame();
+  $('loading').style.display = 'none'; $('startbox').style.display = 'block';
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quality = b.dataset.q; document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); });
+  $('start').onclick = start;
+  // Published inside the Spelhallen site (games3d/frizon/): link back to the hub and report the best police escape as the record.
+  if (/\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
+    $('hubback').style.display = ''; document.title = 'Frizon – Spelhallen';
+    const sc = document.createElement('script'); sc.src = '../../shared.js';
+    sc.onload = () => { const b = window.Spelhallen && Spelhallen.best('frizon'); if (b > 0) $('hubbest').textContent = 'Bästa flykt: ' + Spelhallen.fmt(b) + ' p ·'; };
+    document.head.appendChild(sc);
+    G.onEscape = (stars, secs) => { if (window.Spelhallen) { const r = Spelhallen.submit('frizon', stars * 1000 + Math.min(999, secs)); if (r.isNew) setTimeout(() => hud.msg('Nytt rekord: ' + Spelhallen.fmt(r.best) + ' p'), 2600); } };
+  }
+  if (new URLSearchParams(location.search).has('autostart')) start();
+}
+
+async function start() {
+  if (G.started) return; G.started = true;
+  $('startbox').style.display = 'none'; $('loading').style.display = 'block'; setLoad(0.3, 'Bygger världen…');
+  initAudio(); lockPointer();
+  await nextFrame(); await nextFrame();
+  const Q = G.Q = QUALITY[quality], r = G.renderer, scene = G.scene;
+  G.quality = quality;
+  basePR = quality === 'high' ? Math.min(devicePixelRatio, 1.5) : Q.pr; r.setPixelRatio(basePR);
+  if (Q.shadow) { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; }
+  const t1 = performance.now(); buildEnv(scene);
+  // image based lighting from a tiny gradient scene (gives the car paint and glass something to reflect)
+  const pm = new THREE.PMREMGenerator(r), es = new THREE.Scene();
+  es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }', fragmentShader: 'varying vec3 d; void main(){ float y = normalize(d).y; vec3 c = mix(vec3(0.95,0.93,0.88), vec3(0.3,0.55,0.95), smoothstep(0.0,0.7,y)); if (y < 0.0) c = mix(vec3(0.95,0.93,0.88), vec3(0.25,0.24,0.22), smoothstep(0.0,-0.25,y)); gl_FragColor = vec4(c,1.0); }' })));
+  scene.environment = pm.fromScene(es, 0.03).texture; pm.dispose();
+  buildTerrainMeshes(scene); buildCity(scene); try { buildPlaces(scene); } catch (e) { console.error('buildPlaces failed', e); }
+  scatterVegetation(); try { cleanVegetation(); } catch (e) { console.error('cleanVegetation failed', e); }
+  const props = {}; for (const n of PROPS) props[n] = T[n];
+  buildVegetation(scene, props); buildMapCanvas(); initFx(scene);
+  G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();
+  const t2 = performance.now(); for (const s of spawns) spawnParked(s); G.timing.cars = performance.now() - t2;
+  G.player = new Player(); G.hud = hud;
+  initWeapons(); initPolice(); hud.init(); initWheel();
+  give('pistol', true);
+  G.onLeaveVehicle = () => equip();
+  headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
+  G.camYaw = Math.PI; scene.background = null;
+  $('menu').style.display = 'none'; G.paused = false;
+  hud.msg('Välkommen till FRIZON'); if (!TEST) setTimeout(() => { if (!G.keys.used) hud.toggleHelp(); }, 600);
+  last = performance.now(); requestAnimationFrame(frame);
+}
+let basePR = 1, placesBroken = false;
+
+function frame(t) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (t - last) / 1000); last = t;
+  if (G.paused || dt <= 0) return;
+  step(dt * (G.timeScale || 1));
+}
+function step(dt) {
+  G.now += dt; G.dt = dt;
+  const p = G.player;
+  p.update(dt);
+  updateVehicles(dt);
+  if (p.vehicle) { p.pos.copy(p.vehicle.pos); p.vel.copy(p.vehicle.vel); }
+  updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt);
+  if (CityMod.updateCity) CityMod.updateCity(dt);
+  updateProps(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
+  updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
+  vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
+  G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 3.2, G.night);
+  // headlights for the vehicle you drive
+  const v = p.vehicle;
+  if (v && v.kind !== 'plane' && v.kind !== 'heli' && G.night > 0.05) {
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw); headlight.intensity = 380 * G.night;
+    headlight.position.set(v.pos.x + sy * 1.5, v.pos.y + 1.1, v.pos.z + cy * 1.5); headlight.target.position.set(v.pos.x + sy * 30, v.pos.y - 1, v.pos.z + cy * 30);
+  } else headlight.intensity = 0;
+  hud.update(dt);
+  const air = v && (v.kind === 'heli' || v.kind === 'plane');
+  updateAudio({ engine: v && !air ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', siren: sirenNear,
+    rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
+  updateAmbience(dt, { city: inRect(p.pos.x, p.pos.z, CITY, 40) && p.pos.y < 60 ? 1 : 0, night: G.night });
+  G.renderer.render(G.scene, G.camera);
+  // adaptive resolution keeps the frame rate healthy on weaker machines
+  fpsT += dt; fpsN++;
+  if (fpsT >= 2) {
+    const fps = fpsN / fpsT; fpsT = 0; fpsN = 0; G.fps = fps;
+    if (fps < 40 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.1); upT = 0; G.renderer.setPixelRatio(basePR * resScale); }
+    else if (fps > 57 && resScale < 1) { upT++; if (upT >= 4) { upT = 0; resScale = Math.min(1, resScale + 0.05); G.renderer.setPixelRatio(basePR * resScale); } }
+  }
+}
+
+// ---------- input ----------
+function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
+const TEST = new URLSearchParams(location.search).has('test');
+function setPaused(on) { if (TEST && on) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (locked) { everLocked = true; setPaused(false); } else if (everLocked) setPaused(true);
+});
+$('pause').addEventListener('click', () => { lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
+canvas.addEventListener('click', () => { if (G.started && !locked && !G.paused) lockPointer(); });
+addEventListener('keydown', e => {
+  if (!G.started) return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (e.code.startsWith('Key') && !e.metaKey && !e.ctrlKey)) e.preventDefault();
+  if (e.code === 'Escape' && !locked) { setPaused(!G.paused); return; }
+  if (G.paused || e.repeat) return;
+  G.keys[e.code] = true; G.keys.used = true;
+  if (hud.helpOpen() && e.code !== 'KeyH') hud.toggleHelp();
+  if (e.code === 'Tab') { openWheel(); return; }
+  if (e.code.startsWith('Digit')) { const k = ORDER[+e.code.slice(5) - 1]; if (k) select(k); }
+  else if (e.code === 'KeyR') reload();
+  else if (e.code === 'KeyM') hud.toggleMap();
+  else if (e.code === 'KeyH') hud.toggleHelp();
+  else if (e.code === 'KeyN') { setMuted(!isMuted()); hud.msg(isMuted() ? 'Ljud av' : 'Ljud på'); }
+  else if (e.code === 'KeyT') { G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); }
+});
+addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'Tab') closeWheel(true); });
+addEventListener('blur', () => { closeWheel(false); G.keys = {}; G.mouse.left = G.mouse.right = false; });
+addEventListener('mousemove', e => { if (G.paused) return; if (G.wheelOpen) { wheelMove(e.movementX || 0, e.movementY || 0); return; } if (locked || e.buttons) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
+addEventListener('mousedown', e => { if (G.started && hud.helpOpen()) { hud.toggleHelp(); return; } if (G.paused || !G.started || e.target !== canvas) return; if (e.button === 0) G.mouse.left = true; if (e.button === 2) G.mouse.right = true; });
+addEventListener('mouseup', e => { if (e.button === 0) G.mouse.left = false; if (e.button === 2) G.mouse.right = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', e => { if (!G.paused && G.started) cycle(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+addEventListener('resize', () => { if (!G.renderer) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) setPaused(true); });
+
+G.step = step; window.G = G;   // handy for debugging in the console
+boot();

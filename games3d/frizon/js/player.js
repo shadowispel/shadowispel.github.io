@@ -1,0 +1,352 @@
+import { THREE, clamp, lerp, angDiff } from './util.js';
+import { G } from './state.js';
+import { groundY, getH, HALF } from './terrain.js';
+import { resolveStatic, supportY, pointBlocked, rayStatic } from './collide.js';
+import { makePerson, animate, setGun } from './rig.js';
+import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw, resetRagdoll } from './ragdoll.js';
+import { sfx } from './audio.js';
+import { SPOTS } from './city.js';
+
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = { x: 0, z: 0 };
+export const camDir = new THREE.Vector3(0, 0, 1);
+let shake = 0, lastMouseT = 0, fPrev = false, spPrev = false;
+// round parachute: striped canopy and suspension lines down to the shoulders
+function makeChute() {
+  const g = new THREE.Group(), R = 3.4, H = 6.3, N = 12, sph = new THREE.SphereGeometry(R, N, 5, 0, Math.PI * 2, 0, Math.PI * 0.45); sph.scale(1, 0.62, 1);
+  const geo = sph.toNonIndexed(), P = geo.attributes.position, col = new Float32Array(P.count * 3), ca = new THREE.Color(0xe2532b), cb = new THREE.Color(0xf3f1ea);
+  for (let i = 0; i < P.count; i += 3) {
+    const a = Math.atan2(P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2), P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) + Math.PI, c = Math.floor(a / (Math.PI * 2) * N) % 2 ? ca : cb;
+    for (let j = 0; j < 3; j++) c.toArray(col, (i + j) * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const can = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 })); can.position.y = H - 0.33; can.castShadow = true; g.add(can);
+  const pts = [], rr = R * Math.sin(Math.PI * 0.45);
+  for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, x = Math.cos(a) * rr, z = Math.sin(a) * rr; pts.push(x, H, z, x > 0 ? 0.22 : -0.22, 1.5, 0); }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a2a2a })));
+  return g;
+}
+export const addShake = a => { shake = Math.min(1.2, shake + a); };
+const ease = t => t * t * (3 - 2 * t);
+const seatMode = v => v.kind === 'bike' ? 'ride' : v.kind === 'quad' ? 'quad' : 'sit';
+
+export class Player {
+  constructor() {
+    this.person = makePerson({ model: 'char_m_avg', sex: 'm', fixed: true, shirt: 0xf2f2f2, sleeve: 'tee', bottom: 'trousers', pants: 0x27324a, skin: 0xe0ac80, hair: 0x2a1c12, shoes: 0xe8e8e8, on: ['hair_short'] });
+    G.scene.add(this.person.group);
+    this.pos = new THREE.Vector3(SPOTS.start.x, 0, SPOTS.start.z); this.pos.y = groundY(this.pos.x, this.pos.z);
+    this.vy = 0; this.yaw = 0; this.hp = 100; this.armor = 0; this.vehicle = null; this.phase = 0; this.onGround = true;
+    this.punchT = 0; this.swim = false; this.dead = false; this.deadT = 0; this.aimT = 0; this.moving = false; this.sprint = false;
+    this.vel = new THREE.Vector3(); this.seq = null; this.speedNow = 0; this.airT = 0; this.rag = null; this.rise = null; this.downT = 0;
+    this.chute = null; this.chuteMesh = null; this.chuteLean = 0; this.freefall = false; this.tilt = 0; this.fx = 0; this.fz = 0;
+  }
+  get inVehicle() { return !!this.vehicle; }
+  get busy() { return !!this.seq || !!this.rag || !!this.rise; }
+  get down() { return !!this.rag || !!this.rise; }
+
+  // fall over: the body is handed to the ragdoll physics until it has come to rest (bias > 0 pushes the upper body, < 0 the legs)
+  knock(vx, vy, vz, bias = 0, from = null) {
+    if (this.vehicle) return;
+    if (this.rag) { pushRagdoll(this.rag, vx, vy, vz); return; }
+    if (this.seq) this.abortSeq();
+    this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
+    this.rag = startRagdoll(this.person, vx, vy, vz, { bias, ignore: from }); this.rise = null; this.downT = 0; this.onGround = false; this.speedNow = 0; this.moving = false; this.sprint = false; this.swim = false;
+  }
+  openChute() {
+    if (this.chute) return; if (!this.chuteMesh) this.chuteMesh = makeChute();
+    G.scene.add(this.chuteMesh); this.chute = { g: this.chuteMesh, t: 0 }; this.freefall = false; setGun(this.person, null); G.hud.msg('Fallskärm');
+  }
+  dropChute() { if (!this.chute) return; G.scene.remove(this.chute.g); this.chute = null; this.chuteLean = 0; if (G.onLeaveVehicle && !this.dead) G.onLeaveVehicle(null); }
+  // thrown off a motorcycle / quad in a crash
+  thrown(v, vx, vz, imp) {
+    if (this.vehicle !== v || this.dead) return;
+    this.leave(true, true); this.knock(vx * 0.75, 3.2, vz * 0.75, 0.5, v); this.damage(Math.max(0, (imp - 8) * 2.2));
+  }
+  getUp() {
+    this.yaw = ragYaw(this.rag); this.pos.y = supportY(this.pos.x, this.pos.z, this.pos.y + 0.5); this.vy = 0; this.onGround = true; this.airT = 0;
+    this.rise = { t: 0, snap: endRagdoll(this.person, this.pos, this.yaw) }; this.rag = null;
+  }
+  updateRag(dt) {
+    const g = this.rag; stepRagdoll(g, dt);
+    this.pos.set(g.hips.x, Math.max(g.floorY, g.hips.y - 0.9), g.hips.z); this.vel.copy(g.vel); this.vy = 0;
+    const imp = g.impact; g.impact = 0; if (imp > 15 && !g.wet) this.damage((imp - 15) * 6);
+    if (this.dead) return;
+    this.downT += dt;
+    if (g.wet) { resetRagdoll(this.person); this.rag = null; this.pos.y = -1.15; this.swim = true; return; }   // landed in water: start swimming
+    if ((g.restT > 0.3 && this.downT > 1.0) || this.downT > 6) this.getUp();
+  }
+
+  damage(a, why) {
+    if (this.dead || a <= 0) return;
+    if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.8); this.armor -= ab; a -= ab; }
+    this.hp -= a; G.hud.hurt(); if (a > 3) sfx.hurt();
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
+  }
+  respawn() {
+    this.dead = false; this.hp = 100; this.armor = 0; this.vy = 0; this.swim = false; resetRagdoll(this.person); this.rag = null; this.rise = null; this.speedNow = 0; this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
+    this.pos.set(SPOTS.hospital.x, 0, SPOTS.hospital.z); this.pos.y = groundY(this.pos.x, this.pos.z);
+    this.person.group.rotation.set(0, 0, 0); this.person.group.visible = true; this.person.fresh = true;
+    if (G.police) G.police.clear(); G.hud.death(false); G.hud.msg('Du vaknade på sjukhuset');
+  }
+
+  nearestVehicle() {
+    let best = null, bd = 1e9;
+    for (const v of G.vehicles) {
+      if (!v.active || v.destroyed) continue;
+      let d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - v.spec.r;
+      if (v.spec.doorW) { d = 1e9; for (const s of [1, -1]) { v.doorPoint(s, tmp); d = Math.min(d, Math.hypot(tmp.x - this.pos.x, tmp.z - this.pos.z) - 1.4); } }   // big aircraft: stand by the cockpit
+      if (d < 2.6 && Math.abs(v.pos.y - this.pos.y) < 3 && d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+
+  // ---------- getting in / out (animated) ----------
+  startEnter(v) {
+    let side = 1; v.doorPoint(1, tmp);
+    const dl = Math.hypot(tmp.x - this.pos.x, tmp.z - this.pos.z), bl = pointBlocked(tmp.x, tmp.y + 1, tmp.z);
+    v.doorPoint(-1, tmp2); const dr = Math.hypot(tmp2.x - this.pos.x, tmp2.z - this.pos.z), br = pointBlocked(tmp2.x, tmp2.y + 1, tmp2.z);
+    if ((bl && !br) || (!bl && !br && v.kind !== 'car' && dr < dl)) side = -1;
+    if (v.driver && v.driver !== 'player' && v.driver.wait !== undefined) v.driver.wait = 4;
+    this.seq = { type: 'enter', v, side, phase: 'walk', t: 0, from: new THREE.Vector3(), yaw0: 0 };
+    setGun(this.person, null);
+  }
+  startExit() {
+    const v = this.vehicle, air = (v.kind === 'heli' || v.kind === 'plane') && !v.onGround;
+    if (v.speed > 7 || air || v.destroyed) { this.leave(); return; }
+    let side = 1; v.doorPoint(1, tmp); if (pointBlocked(tmp.x, tmp.y + 1, tmp.z)) { v.doorPoint(-1, tmp); if (!pointBlocked(tmp.x, tmp.y + 1, tmp.z)) side = -1; }
+    this.seq = { type: 'exit', v, side, phase: 'open', t: 0, from: new THREE.Vector3(), yaw0: v.yaw };
+    const i = v.input; i.t = 0; i.s = 0; i.hb = true; i.up = 0; i.pitch = 0; i.strafe = 0;
+  }
+  abortSeq() {
+    const s = this.seq; if (!s) return; this.seq = null; s.v.doorT[0] = s.v.doorT[1] = 0;
+    if (this.person.group.parent !== G.scene) G.scene.add(this.person.group);
+    this.person.group.visible = true; this.person.fresh = true;
+    if (G.onLeaveVehicle && !this.vehicle) G.onLeaveVehicle(s.v);
+  }
+  sit(v) {   // attach the character to the seat
+    const g = this.person.group, s = v.spec.seat;
+    v.chassis.add(g); g.position.set(s[0], s[1] + 0.1 - this.person.hipsH, s[2]); g.rotation.set(0, 0, 0);
+    g.visible = v.kind !== 'plane' || !!v.spec.showPilot;
+  }
+  updateSeq(dt) {
+    const s = this.seq, v = s.v, P = this.person, g = P.group, di = s.side > 0 ? 0 : 1; s.t += dt;
+    if (v.destroyed || !v.active) { this.abortSeq(); return; }
+    if (s.type === 'enter') {
+      if (s.phase === 'walk') {
+        v.doorPoint(s.side, tmp); const dx = tmp.x - this.pos.x, dz = tmp.z - this.pos.z, d = Math.hypot(dx, dz);
+        if (d > 9 || s.t > 2.2 || (v.driver === 'player')) { this.abortSeq(); return; }
+        if (d < 0.25 || s.t > 1.6) { this.pos.x = tmp.x; this.pos.z = tmp.z; s.phase = 'open'; s.t = 0; s.yaw0 = this.yaw; }
+        else {
+          const sp = Math.min(6, d / dt); this.pos.x += dx / d * sp * dt; this.pos.z += dz / d * sp * dt; this.yaw += angDiff(Math.atan2(dx, dz), this.yaw) * Math.min(1, dt * 14);
+          this.phase += dt * 12; animate(P, dt, { mode: 'run', phase: this.phase, time: G.now });
+        }
+        this.pos.y = Math.max(groundY(this.pos.x, this.pos.z), v.pos.y - 0.3);
+        g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
+      } else if (s.phase === 'open') {
+        const k = Math.min(1, s.t / 0.3); v.wake(); v.doorT[di] = 1.15; if (s.t < dt * 1.5) sfx.door();
+        v.doorPoint(s.side, tmp); this.pos.x = tmp.x; this.pos.z = tmp.z;
+        this.yaw += angDiff(Math.atan2(v.pos.x - this.pos.x, v.pos.z - this.pos.z), this.yaw) * Math.min(1, dt * 12);
+        animate(P, dt, { mode: v.kind === 'car' ? 'reach' : 'idle', time: G.now }, 18);
+        g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
+        if (k >= 1) {
+          if (v.driver && v.driver !== 'player' && G.onCarjack) { G.onCarjack(v, s.side); s.phase = 'pull'; s.t = 0; sfx.punch(); }   // drag the driver out first
+          else { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
+        }
+      } else if (s.phase === 'pull') {
+        v.wake(); v.doorT[di] = 1.15; v.doorPoint(s.side, tmp); this.pos.x = tmp.x; this.pos.z = tmp.z;
+        animate(P, dt, { mode: s.t < 0.22 ? 'reach' : 'idle', time: G.now, guard: s.t >= 0.22 }, 12);
+        g.position.copy(this.pos); g.rotation.set(0, this.yaw + (s.t >= 0.22 ? s.side * 0.7 : 0), 0);
+        if (s.t >= 0.5) { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
+      } else if (s.phase === 'in') {
+        const k = ease(Math.min(1, s.t / 0.5)); v.seatWorld(tmp); tmp.y += 0.1 - P.hipsH;
+        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * 0.18;
+        g.rotation.set(0, s.yaw0 + angDiff(v.yaw, s.yaw0) * k, 0);
+        animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
+        this.pos.copy(v.pos);
+        if (s.t >= 0.5) {
+          this.sit(v); v.driver = 'player'; v.wake(); this.vehicle = v; s.phase = 'close'; s.t = 0; v.doorT[di] = 0;
+          G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v);
+        }
+      } else { if (s.t > 0.25) { sfx.door(); this.seq = null; } this.drive(dt); }
+    } else {   // exit
+      if (s.phase === 'open') {
+        v.doorT[di] = 1.15; if (s.t < dt * 1.5) sfx.door(); this.pos.copy(v.pos);
+        animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
+        if (s.t >= 0.24 || v.kind !== 'car') {
+          v.driver = null; this.vehicle = null; G.scene.add(g); g.visible = true;
+          v.seatWorld(s.from); s.from.y += 0.1 - P.hipsH; s.phase = 'out'; s.t = 0;
+        }
+      } else if (s.phase === 'out') {
+        const k = ease(Math.min(1, s.t / 0.45)); v.doorPoint(s.side, tmp); tmp.y = Math.max(groundY(tmp.x, tmp.z), v.pos.y - 0.4);
+        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * 0.15;
+        this.yaw = v.yaw + s.side * 0.9 * k; g.rotation.set(0, this.yaw, 0);
+        animate(P, dt, { mode: k < 0.5 ? seatMode(v) : 'idle', time: G.now, recline: v.recline }, 9);
+        this.pos.copy(g.position);
+        if (s.t >= 0.45) { this.pos.copy(tmp); this.vy = 0; v.doorT[di] = 0; v.input.hb = false; this.seq = null; sfx.door(); if (G.onLeaveVehicle) G.onLeaveVehicle(v); }
+      }
+    }
+  }
+  // instant bail-out (moving vehicle, aircraft in the air, wreck)
+  leave(force, noRag) {
+    const v = this.vehicle; if (!v) return;
+    const side = v.spec.r * 0.55 + 1.1; let sd = 0;
+    for (const s of [1, -1, 0]) { sd = s; v.toWorld(side * s, 0.2 + (s === 0 ? 1.2 : 0), 0, tmp); if (s === 0 || !pointBlocked(tmp.x, tmp.y + 1, tmp.z)) break; }
+    this.pos.copy(tmp); this.vy = v.vel.y; this.yaw = v.yaw;
+    const sp = v.speed;
+    v.driver = null; const i = v.input; i.t = 0; i.s = 0; i.hb = false; i.up = 0; i.pitch = 0; i.strafe = 0;
+    this.vehicle = null; this.seq = null; v.doorT[0] = v.doorT[1] = 0; sfx.door(); this.exitV = v; this.exitT = G.now + 2;
+    if (this.person.group.parent !== G.scene) G.scene.add(this.person.group);
+    this.person.group.visible = true; this.person.group.rotation.set(0, this.yaw, 0); this.person.group.position.copy(this.pos); this.person.fresh = true;
+    if (G.onLeaveVehicle) G.onLeaveVehicle(v);
+    // jumping out at speed (or being blown out): you hit the road and tumble
+    const boom = v.destroyed && !v.sunk;
+    const high = !v.onGround && this.pos.y - supportY(this.pos.x, this.pos.z, this.pos.y) > 25;
+    if (high && !boom) { this.fx = v.vel.x; this.fz = v.vel.z; this.onGround = false; this.airT = 1; }   // bailing out at altitude: free fall, the parachute is yours to open
+    else if (!noRag && (sp > 6 || boom)) { const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw); this.knock(v.vel.x + cy * sd * 2.5, v.vel.y + (boom ? 5.5 : 1.2), v.vel.z - sy * sd * 2.5, 0.3, v); }
+    if (sp > 14 && !force && !high) this.damage((sp - 14) * 1.8);
+  }
+
+  update(dt) {
+    const k = G.keys, P = this.person;
+    if (this.rag) {
+      fPrev = !!k.KeyF; this.updateRag(dt);
+      if (this.dead) { this.deadT += dt; if (this.deadT > 4.5) this.respawn(); }
+      return;
+    }
+    if (this.rise && !this.dead) {   // getting back up: fade from the ragdoll pose to kneeling, then stand
+      const r = this.rise; r.t += dt; fPrev = !!k.KeyF;
+      animate(P, dt, { mode: 'getup', k: ease(clamp((r.t - 0.3) / 0.55, 0, 1)) }, 0); blendFromRagdoll(P, r.snap, ease(clamp(r.t / 0.42, 0, 1)));
+      P.group.position.copy(this.pos); P.group.rotation.set(0, this.yaw, 0); this.vel.set(0, 0, 0);
+      if (r.t >= 0.9) this.rise = null;
+      return;
+    }
+    if (this.dead) {
+      this.deadT += dt; P.group.rotation.x = Math.max(-Math.PI / 2, P.group.rotation.x - dt * 4);
+      this.vy -= 25 * dt; this.pos.y = Math.max(groundY(this.pos.x, this.pos.z) + 0.12, this.pos.y + this.vy * dt);
+      animate(P, dt, { mode: 'dead' }, 6); P.group.position.copy(this.pos);
+      if (this.deadT > 4.5) this.respawn();
+      return;
+    }
+    const fNow = !!k.KeyF;
+    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else if (!this.swim) { const v = this.nearestVehicle(); if (v) this.startEnter(v); } }
+    fPrev = fNow;
+    if (this.rag) return;   // bailed out of a moving vehicle this frame
+    this.punchT = Math.max(0, this.punchT - dt * 2.6); this.aimT -= dt;
+    if (this.seq) { this.updateSeq(dt); return; }
+    if (this.vehicle) { this.drive(dt); return; }
+
+    // ----- on foot -----
+    const mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    const sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
+    let dx = sy * mz - cy * mx, dz = cy * mz + sy * mx; const l = Math.hypot(dx, dz);
+    this.moving = l > 0; this.sprint = this.moving && !!k.ShiftLeft && !this.swim;
+    const aiming = G.mouse.right || this.aimT > 0;
+    const want = this.swim ? 2.6 : this.sprint ? 8.2 : aiming ? 3.4 : 4.4;
+    this.speedNow += ((l > 0 ? want : 0) - this.speedNow) * Math.min(1, dt * 9);   // accelerate / decelerate smoothly
+    const ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
+    if (this.chute) {   // under the canopy: A/D turn, W trades height for speed, S brakes
+      this.yaw -= mx * 1.3 * dt; const gl = 7 + mz * 4; this.pos.x += Math.sin(this.yaw) * gl * dt; this.pos.z += Math.cos(this.yaw) * gl * dt;
+      this.speedNow = 0; this.chuteLean += (mx * 0.35 - this.chuteLean) * Math.min(1, dt * 3);
+    } else {
+      if (l > 0) { dx /= l; dz /= l; this.mdx = dx; this.mdz = dz; }
+      if (this.speedNow > 0.05 && this.mdx !== undefined) { this.pos.x += this.mdx * this.speedNow * dt; this.pos.z += this.mdz * this.speedNow * dt; }
+      const wantYaw = aiming ? G.camYaw : l > 0 ? Math.atan2(dx, dz) : this.yaw;
+      this.yaw += angDiff(wantYaw, this.yaw) * Math.min(1, dt * (aiming ? 20 : 10));
+    }
+    if (!this.onGround && (this.fx || this.fz)) {   // speed carried over from the aircraft you left
+      this.pos.x += this.fx * dt; this.pos.z += this.fz * dt; const kd = Math.min(1, dt * (this.chute ? 1.5 : 0.3)); this.fx -= this.fx * kd; this.fz -= this.fz * kd;
+    }
+    q.x = this.pos.x; q.z = this.pos.z; resolveStatic(q, 0.38, this.pos.y); this.pos.x = q.x; this.pos.z = q.z;
+    for (const v of G.vehicles) {
+      if (!v.active || Math.abs(v.pos.y - this.pos.y) > 2.2 || (v === this.exitV && G.now < this.exitT)) continue;   // (not the vehicle you just jumped out of)
+      const ddx = this.pos.x - v.pos.x, ddz = this.pos.z - v.pos.z, R = v.spec.r * 0.7 + 0.35, d = Math.hypot(ddx, ddz);
+      if (d < R && d > 0.01) {
+        this.pos.x += ddx / d * (R - d); this.pos.z += ddz / d * (R - d);
+        if (v.speed > 5.5 && ddx * v.vel.x + ddz * v.vel.z > 0) {   // run over
+          sfx.punch(); this.damage(Math.min(40, (v.speed - 5) * 2)); this.knock(v.vel.x * 0.9, 2.2 + v.speed * 0.15, v.vel.z * 0.9, -0.4); return;
+        }
+      }
+    }
+    for (const n of G.peds) {   // people are solid: you bump into them and shove them a little
+      if (n.dead) continue; const ddx = this.pos.x - n.pos.x, ddz = this.pos.z - n.pos.z, d = Math.hypot(ddx, ddz);
+      if (d < 0.62 && d > 0.001 && Math.abs(n.pos.y - this.pos.y) < 1.6) { const pen = 0.62 - d; this.pos.x += ddx / d * pen * 0.6; this.pos.z += ddz / d * pen * 0.6; n.pos.x -= ddx / d * pen * 0.4; n.pos.z -= ddz / d * pen * 0.4; if (this.sprint) n.bumped(this); }
+    }
+    this.pos.x = clamp(this.pos.x, -HALF + 30, HALF - 30); this.pos.z = clamp(this.pos.z, -HALF + 30, HALF - 30);
+    if (k.Space && this.onGround && !this.swim) { this.vy = 7.6; this.onGround = false; }
+    if (this.chute) this.vy += (-(5.5 - mz * 1.5) - this.vy) * Math.min(1, dt * 2.5); else this.vy = Math.max(-58, this.vy - 25 * dt);
+    this.pos.y += this.vy * dt;
+    const gy = supportY(this.pos.x, this.pos.z, oy + 0.3);
+    if (this.pos.y <= gy) {
+      const hard = this.vy < -12.5 && gy > -0.6;
+      if (this.vy < -16 && gy > -0.6) this.damage((-this.vy - 16) * 7);   // water breaks the fall
+      this.pos.y = gy; this.vy = 0; this.onGround = true; this.airT = 0; this.fx = this.fz = 0; this.freefall = false; this.dropChute();
+      if (hard) this.knock((this.pos.x - ox) / dt * 0.8, 0, (this.pos.z - oz) / dt * 0.8, 0.5);   // a hard landing takes you off your feet
+      if (this.rag) return;
+    } else {
+      this.onGround = false; this.airT += dt;
+      if (!this.chute) {
+        const agl = this.pos.y - gy, can = agl > 22 && this.vy < -9;   // high enough for the parachute: Space opens it, and it opens by itself before it is too late
+        this.freefall = can;
+        if (can && ((k.Space && !spPrev) || agl < 55)) this.openChute();
+        else if (!can && this.vy < -19) { this.knock((this.pos.x - ox) / dt, this.vy, (this.pos.z - oz) / dt, 0.2); return; }   // too low for it: tumbling through the air
+      }
+    }
+    this.swim = gy < -1.3 && this.pos.y <= -1.15;
+    if (this.swim) { this.pos.y = -1.15; this.vy = 0; this.onGround = false; }
+    this.vel.set((this.pos.x - ox) / dt, this.vy, (this.pos.z - oz) / dt);
+    const sp = this.speedNow, run = sp > 5.6;
+    this.phase += dt * (this.swim ? 5 : run ? 4.4 + sp * 1.02 : 2.6 + sp * 1.35) * (sp > 0.3 ? 1 : 0);
+    spPrev = !!k.Space; this.tilt += ((this.freefall ? 1.2 : 0) - this.tilt) * Math.min(1, dt * 4);
+    const mode = this.swim ? 'swim' : this.chute ? 'chute' : this.freefall ? 'skydive' : this.airT > 0.12 ? 'air' : sp > 0.5 ? (run ? 'run' : 'walk') : 'idle';
+    animate(P, dt, { mode, phase: this.phase, time: G.now, aim: aiming && !this.swim && !this.chute && !this.freefall && !(this.reloadP > 0), aimPitch: G.camPitch, punch: this.punchT, reload: this.reloadP || 0, throwing: this.throwT || 0 });
+    if (P.step && this.onGround) sfx.step && sfx.step(run);
+    P.group.position.copy(this.pos); P.group.rotation.set(this.swim ? 1.25 : this.tilt, this.yaw, this.chute ? this.chuteLean : 0, 'YXZ');
+    if (this.chute) { const c = this.chute; c.t += dt; const sc = Math.min(1, 0.15 + c.t * 1.8); c.g.scale.set(sc, Math.min(1, 0.35 + c.t * 1.4), sc); c.g.position.copy(this.pos); c.g.rotation.set(0, this.yaw, this.chuteLean, 'YXZ'); }
+    if (this.swim) P.group.position.y += 0.75;
+  }
+
+  drive(dt) {
+    const k = G.keys, v = this.vehicle, i = v.input;
+    if (v.destroyed) { this.leave(true); return; }
+    i.t = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0); i.s = (k.KeyA ? 1 : 0) - (k.KeyD ? 1 : 0);
+    const down = k.KeyC || k.ControlLeft || k.ShiftLeft;
+    if (v.kind === 'heli') { i.up = (k.Space ? 1 : 0) - (down ? 1 : 0); i.strafe = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0); }
+    else if (v.kind === 'plane') { i.pitch = (k.Space || k.ArrowDown ? 1 : 0) - (k.KeyC || k.ControlLeft || k.ArrowUp ? 1 : 0); i.strafe = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0); }
+    else i.hb = !!k.Space;
+    this.pos.copy(v.pos); this.vel.copy(v.vel); this.yaw = v.yaw; this.onGround = v.onGround; this.vy = 0; this.swim = false; this.speedNow = 0;
+    if (this.person.group.visible) animate(this.person, dt, { mode: seatMode(v), steer: v.steer, recline: v.recline }, 10);
+  }
+}
+
+// ---------- third person camera ----------
+export function updateCamera(dt) {
+  const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null);
+  if (m.dx || m.dy) lastMouseT = G.now;
+  const sens = G.scoped ? 0.0005 : 0.0024;
+  G.camYaw -= m.dx * sens; G.camPitch = clamp(G.camPitch + m.dy * sens, -0.75, 1.35); m.dx = m.dy = 0;
+  let dist, ty;
+  if (v) {
+    dist = v.spec.cam + v.speed * 0.035; ty = v.spec.camY || (v.kind === 'heli' || v.kind === 'plane' ? 2.2 : 1.5);
+    if (v.speed > 3 && G.now - lastMouseT > 1.4 && !m.left) {
+      G.camYaw += angDiff(Math.atan2(v.vel.x, v.vel.z), G.camYaw) * Math.min(1, dt * 2.6);
+      const wantP = v.kind === 'plane' ? clamp(0.2 - v.pitch * 0.6, -0.5, 0.9) : 0.26;
+      G.camPitch += (wantP - G.camPitch) * Math.min(1, dt * 1.5);
+    }
+  } else if (G.scoped) { dist = 0.05; ty = 1.66; p.camDist = dist; }
+  else { dist = G.mouse.right ? 2.5 : 4.4; ty = 1.6; }
+  p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
+  if (!p.vehicle && !p.seq && !p.dead) p.person.group.visible = !G.scoped;
+  const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
+  camDir.set(sy * cp, -Math.sin(G.camPitch), cy * cp);
+  const fp = v ? v.pos : p.pos, sh = v || G.scoped ? 0 : 0.55;
+  const tx = fp.x - cy * sh, tz = fp.z + sy * sh, tY = fp.y + ty;   // shoulder offset (screen right)
+  const free = rayStatic(tx, tY, tz, -camDir.x, -camDir.y, -camDir.z, dist + 0.4, 0.5) - 0.4;
+  dist = G.scoped ? 0.05 : Math.max(0.6, Math.min(dist, free));
+  cam.position.set(tx - camDir.x * dist, tY - camDir.y * dist, tz - camDir.z * dist);
+  const gy = groundY(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < gy) cam.position.y = gy;
+  if (cam.position.y < 0.3 && getH(cam.position.x, cam.position.z) < 0) cam.position.y = 0.3;
+  if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2.5); }
+  tmp.copy(cam.position).add(camDir); cam.lookAt(tmp);
+  if (v && v.kind === 'plane' && !v.onGround) cam.rotateZ(-v.roll * 0.35);   // lean with the aircraft a little so a bank reads as a bank
+  const fov = G.scoped ? 11 : 62 + (v ? Math.min(18, v.speed * 0.28) : 0) - (G.mouse.right && !v ? 12 : 0);
+  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (G.scoped || cam.fov < 40 ? 14 : 4)); cam.updateProjectionMatrix(); }
+}

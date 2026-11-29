@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRIZON – öppen ö</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="topright">
+    <div id="stars"></div>
+    <div id="weapon"><svg id="wicon" viewBox="0 0 64 32"><path id="wiconp" d=""/></svg><div><span id="wname"></span><br><span id="ammo"></span></div></div>
+    <div class="bar"><i id="hpbar"></i></div>
+    <div class="bar armor"><i id="arbar"></i></div>
+    <div id="clock"></div>
+  </div>
+  <canvas id="mini" width="210" height="210"></canvas>
+  <div id="bottom">
+    <div id="speed"></div>
+    <div class="bar veh" id="vbar"><i id="vhp"></i></div>
+  </div>
+  <div id="hint"></div>
+  <div id="msg"></div>
+  <div id="area"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitm"></div>
+  <div id="scope"></div>
+  <div id="hurt"></div>
+  <div id="keys">Tab vapenhjul · H hjälp · M karta</div>
+</div>
+
+<canvas id="bigmap" width="760" height="760"></canvas>
+<div id="wheel"></div>
+
+<div id="help" class="panel">
+  <h2>Kontroller</h2>
+  <p class="small">Tryck på valfri tangent eller klicka för att stänga · H visar rutan igen</p>
+  <table>
+    <tr><td>W A S D</td><td>Gå / köra</td></tr>
+    <tr><td>Mus</td><td>Titta runt · vänster skjut/slå · höger sikta</td></tr>
+    <tr><td>Shift</td><td>Springa</td></tr>
+    <tr><td>Mellanslag</td><td>Hoppa · handbroms · helikopter upp · flygplan nos upp</td></tr>
+    <tr><td>C / Ctrl</td><td>Helikopter ner · flygplan nos ner</td></tr>
+    <tr><td>Q / E</td><td>Helikopter i sidled</td></tr>
+    <tr><td>F</td><td>Kliv i / ur fordon (sno bilar!)</td></tr>
+    <tr><td>Tab (håll)</td><td>Vapenhjul – dra musen mot ett vapen och släpp</td></tr>
+    <tr><td>1–8 / scroll</td><td>Byt vapen direkt</td></tr>
+    <tr><td>R</td><td>Ladda om</td></tr>
+    <tr><td>M</td><td>Stor karta</td></tr>
+    <tr><td>T</td><td>Spola fram tiden</td></tr>
+    <tr><td>N</td><td>Ljud av/på</td></tr>
+    <tr><td>Esc</td><td>Paus</td></tr>
+  </table>
+  <p>Flyga plan: gasa med W på landningsbanan, dra upp med mellanslag när du har fart. I bil och på motorcykel kan du skjuta med pistol och kpist.</p>
+</div>
+
+<div id="dead"><div>DU DOG</div></div>
+
+<div id="pause" class="overlay">
+  <div class="panel show">
+    <h1>Paus</h1>
+    <p>Klicka för att fortsätta</p>
+  </div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel show">
+    <h1>FRIZON</h1>
+    <p class="sub">En öppen ö. Ta vilket fordon du vill, kör ifrån polisen, flyg, slåss.</p>
+    <div id="loading"><div id="loadbar"><i></i></div><span id="loadtxt">Laddar…</span></div>
+    <div id="startbox" style="display:none">
+      <div class="q">Grafik:
+        <button data-q="low">Låg</button>
+        <button data-q="medium" class="sel">Medel</button>
+        <button data-q="high">Hög</button>
+      </div>
+      <button id="start">SPELA</button>
+      <p class="small">WASD + mus · F fordon · H visar alla kontroller i spelet</p>
+      <p class="small"><span id="hubbest"></span> <a id="hubback" href="../../index.html" style="display:none;color:#ffd23a">← Tillbaka till Spelhallen</a></p>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
