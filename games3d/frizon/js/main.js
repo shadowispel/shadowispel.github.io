@@ -18,14 +18,23 @@ import { setGun } from './rig.js';
 import { loadPlaceAssets, buildPlaces, cleanVegetation, updatePlaces } from './places.js';
 import { updateProps } from './props.js';
 import * as CityMod from './city.js';
+import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
-let quality = 'medium', locked = false, everLocked = false, last = 0, vegT = 0, fpsT = 0, fpsN = 0, resScale = 1, headlight, upT = 0;
+let quality = 'medium', qPicked = false, pausedAt = 0, locked = false, everLocked = false, last = 0, vegT = 0, fpsT = 0, fpsN = 0, resScale = 1, headlight, upT = 0;
 const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
 const setLoad = (p, t) => { $('loadbar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('loadtxt').textContent = t; };
 
+function pickQuality(q) { quality = q; document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x.dataset.q === q)); }
+// render resolution: on touch screens never the full device pixel ratio (a 3x phone would render 9x the pixels), and capped by a pixel budget for tablets
+function calcPR() {
+  if (!touch.on) return quality === 'high' ? Math.min(devicePixelRatio, 1.5) : G.Q.pr;
+  return Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1, Math.sqrt(1.1e6 / (innerWidth * innerHeight)));
+}
+
 async function boot() {
+  initTouch({ setPaused, onEnable: () => { if (!G.started && !qPicked) pickQuality('low'); } });   // phones and tablets default to the low preset
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { setLoad(0, 'Din webbläsare stöder inte WebGL – prova Chrome, Edge, Firefox eller Safari.'); return; }
@@ -39,7 +48,7 @@ async function boot() {
   const t0 = performance.now(); generateTerrain(); G.timing = { terrain: performance.now() - t0 };
   setLoad(0.9, 'Klart!'); await nextFrame();
   $('loading').style.display = 'none'; $('startbox').style.display = 'block';
-  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quality = b.dataset.q; document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); });
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { qPicked = true; pickQuality(b.dataset.q); });
   $('start').onclick = start;
   // Published inside the Spelhallen site (games3d/frizon/): link back to the hub and report the best police escape as the record.
   if (/\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
@@ -55,11 +64,11 @@ async function boot() {
 async function start() {
   if (G.started) return; G.started = true;
   $('startbox').style.display = 'none'; $('loading').style.display = 'block'; setLoad(0.3, 'Bygger världen…');
-  initAudio(); lockPointer();
+  initAudio(); if (touch.on) goFullscreen(); else lockPointer();
   await nextFrame(); await nextFrame();
   const Q = G.Q = QUALITY[quality], r = G.renderer, scene = G.scene;
   G.quality = quality;
-  basePR = quality === 'high' ? Math.min(devicePixelRatio, 1.5) : Q.pr; r.setPixelRatio(basePR);
+  basePR = calcPR(); r.setPixelRatio(basePR);
   if (Q.shadow) { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; }
   const t1 = performance.now(); buildEnv(scene);
   // image based lighting from a tiny gradient scene (gives the car paint and glass something to reflect)
@@ -109,6 +118,7 @@ function step(dt) {
     headlight.position.set(v.pos.x + sy * 1.5, v.pos.y + 1.1, v.pos.z + cy * 1.5); headlight.target.position.set(v.pos.x + sy * 30, v.pos.y - 1, v.pos.z + cy * 30);
   } else headlight.intensity = 0;
   hud.update(dt);
+  if (touch.on) touchUpdate();
   const air = v && (v.kind === 'heli' || v.kind === 'plane');
   updateAudio({ engine: v && !air ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', siren: sirenNear,
     rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
@@ -126,13 +136,13 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if (TEST && on) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if (TEST && on) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) { everLocked = true; setPaused(false); } else if (everLocked) setPaused(true);
+  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on) setPaused(true);
 });
-$('pause').addEventListener('click', () => { lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
-canvas.addEventListener('click', () => { if (G.started && !locked && !G.paused) lockPointer(); });
+$('pause').addEventListener('click', () => { if (touch.on) { if (performance.now() - pausedAt > 400) setPaused(false); return; } lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
+canvas.addEventListener('click', () => { if (G.started && !touch.on && !locked && !G.paused) lockPointer(); });
 addEventListener('keydown', e => {
   if (!G.started) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (e.code.startsWith('Key') && !e.metaKey && !e.ctrlKey)) e.preventDefault();
@@ -149,13 +159,19 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyT') { G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); }
 });
 addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'Tab') closeWheel(true); });
-addEventListener('blur', () => { closeWheel(false); G.keys = {}; G.mouse.left = G.mouse.right = false; });
+addEventListener('blur', () => { closeWheel(false); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; });
 addEventListener('mousemove', e => { if (G.paused) return; if (G.wheelOpen) { wheelMove(e.movementX || 0, e.movementY || 0); return; } if (locked || e.buttons) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
 addEventListener('mousedown', e => { if (G.started && hud.helpOpen()) { hud.toggleHelp(); return; } if (G.paused || !G.started || e.target !== canvas) return; if (e.button === 0) G.mouse.left = true; if (e.button === 2) G.mouse.right = true; });
 addEventListener('mouseup', e => { if (e.button === 0) G.mouse.left = false; if (e.button === 2) G.mouse.right = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { if (!G.paused && G.started) cycle(e.deltaY > 0 ? 1 : -1); }, { passive: true });
-addEventListener('resize', () => { if (!G.renderer) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix(); });
+addEventListener('resize', () => {
+  if (!G.renderer) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
+  if (touch.on && G.Q) { basePR = calcPR(); G.renderer.setPixelRatio(basePR * resScale); if (innerHeight > innerWidth) setPaused(true); }   // turned to portrait: the "Vrid telefonen" overlay covers the game
+});
+// pause menu extras for touch (no N / T keys there)
+$('pmute').addEventListener('click', e => { e.stopPropagation(); setMuted(!isMuted()); $('pmute').textContent = isMuted() ? 'Ljud på' : 'Ljud av'; });
+$('ptime').addEventListener('click', e => { e.stopPropagation(); G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) setPaused(true); });
 
 G.step = step; window.G = G;   // handy for debugging in the console

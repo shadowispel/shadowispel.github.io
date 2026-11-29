@@ -5,6 +5,7 @@ export const G = {
   time: 10, night: 0,          // hour of day, night factor 0..1
   paused: true, started: false, dt: 0, now: 0,
   keys: {}, mouse: { dx: 0, dy: 0, left: false, right: false },
+  touch: false, axis: null,    // touch controls active; analogue stick { x, y } in -1..1 (null without touch)
   player: null,
   vehicles: [], peds: [], pickups: [],
   camYaw: 0, camPitch: 0.25,

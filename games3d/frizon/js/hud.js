@@ -36,11 +36,12 @@ export const hud = {
       const air = v.kind === 'heli' || v.kind === 'plane';
       set('speed', Math.round(Math.hypot(v.vel.x, v.vel.y * (air ? 1 : 0), v.vel.z) * 3.6) + ' km/h' + (air ? '   ↑ ' + Math.round(Math.max(0, v.pos.y)) + ' m' : '') + (v.kind === 'plane' ? '   gas ' + Math.round(v.throttle * 100) + '%   ' + (v.vel.y >= 0 ? '+' : '') + Math.round(v.vel.y) + ' m/s   ' + v.gLoad.toFixed(1) + ' g' : ''));
       $('vhp').style.width = Math.max(0, v.hp / v.maxHp * 100) + '%'; $('vbar').style.display = 'block';
-      set('hint', v.kind === 'heli' ? 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur' : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : '');
+      const T = G.touch;
+      set('hint', v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : '');
     } else {
       set('speed', ''); $('vbar').style.display = 'none';
-      const n = p.dead || p.down ? null : p.nearestVehicle();
-      set('hint', n ? 'F – ' + (n.driver ? 'sno ' : 'kör ') + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? 'Mellanslag – fallskärm' : p.chute ? 'A/D sväng · W fortare fram · S bromsa' : '');
+      const n = p.dead || p.down ? null : p.nearestVehicle(), T = G.touch;
+      set('hint', n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
     const showX = !p.dead && !p.seq && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';

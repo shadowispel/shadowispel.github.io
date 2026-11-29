@@ -2,7 +2,11 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1016">
 <title>FRIZON – öppen ö</title>
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
@@ -38,8 +42,9 @@
 
 <div id="help" class="panel">
   <h2>Kontroller</h2>
-  <p class="small">Tryck på valfri tangent eller klicka för att stänga · H visar rutan igen</p>
-  <table>
+  <p class="small k-only">Tryck på valfri tangent eller klicka för att stänga · H visar rutan igen</p>
+  <p class="small t-only">Tryck var som helst för att stänga · ? visar rutan igen</p>
+  <table class="k-only">
     <tr><td>W A S D</td><td>Gå / köra</td></tr>
     <tr><td>Mus</td><td>Titta runt · vänster skjut/slå · höger sikta</td></tr>
     <tr><td>Shift</td><td>Springa</td></tr>
@@ -55,7 +60,17 @@
     <tr><td>N</td><td>Ljud av/på</td></tr>
     <tr><td>Esc</td><td>Paus</td></tr>
   </table>
-  <p>Flyga plan: gasa med W på landningsbanan, dra upp med mellanslag när du har fart. I bil och på motorcykel kan du skjuta med pistol och kpist.</p>
+  <table class="t-only">
+    <tr><td>Vänster tumme</td><td>Spaken: gå · ända ut = spring</td><td>Bil / MC</td><td>Spaken styr · GAS · BROMS (håll = back) · HANDBROMS</td></tr>
+    <tr><td>Höger tumme</td><td>Dra var som helst för att titta runt</td><td>Helikopter</td><td>Spaken fram/bak och sväng · ▲ UPP ▼ NER · ◀▶ sidled</td></tr>
+    <tr><td>SKJUT</td><td>Håll för att skjuta/slå – dra samtidigt för att sikta</td><td>Flygplan</td><td>Spaken rollar och lyfter nosen (dra ner = nos upp) · GAS +/− · ◀▶ roder</td></tr>
+    <tr><td>SIKTA</td><td>Sikte på/av (kikarsikte med prickskyttegevär)</td><td>Fritt fall</td><td>FALLSKÄRM öppnar · spaken styr skärmen</td></tr>
+    <tr><td>HOPPA · LADDA</td><td>Hoppa · ladda om</td><td>KLIV UR</td><td>Hoppa ur fordonet</td></tr>
+    <tr><td>Vapenknappen</td><td>Vapenhjul – tryck på ett vapen</td><td>❚❚ · KARTA</td><td>Paus (ljud, tid) · stor karta</td></tr>
+    <tr><td>KÖR / SNO</td><td>Syns nära ett fordon</td><td>?</td><td>Den här hjälpen</td></tr>
+  </table>
+  <p class="k-only">Flyga plan: gasa med W på landningsbanan, dra upp med mellanslag när du har fart. I bil och på motorcykel kan du skjuta med pistol och kpist.</p>
+  <p class="t-only">Flyga plan: GAS + på landningsbanan, dra spaken försiktigt bakåt när du har fart. I bil, på motorcykel och i helikopter kan du skjuta med pistol och kpist.</p>
 </div>
 
 <div id="dead"><div>DU DOG</div></div>
@@ -63,7 +78,9 @@
 <div id="pause" class="overlay">
   <div class="panel show">
     <h1>Paus</h1>
-    <p>Klicka för att fortsätta</p>
+    <p class="k-only">Klicka för att fortsätta</p>
+    <p class="t-only">Tryck för att fortsätta</p>
+    <div class="t-only"><button id="pmute">Ljud av</button><button id="ptime">Spola tiden</button></div>
   </div>
 </div>
 
@@ -79,11 +96,14 @@
         <button data-q="high">Hög</button>
       </div>
       <button id="start">SPELA</button>
-      <p class="small">WASD + mus · F fordon · H visar alla kontroller i spelet</p>
+      <p class="small k-only">WASD + mus · F fordon · H visar alla kontroller i spelet</p>
+      <p class="small t-only">Vänster tumme går och styr · höger tumme tittar · ? visar alla kontroller</p>
       <p class="small"><span id="hubbest"></span> <a id="hubback" href="../../index.html" style="display:none;color:#ffd23a">← Tillbaka till Spelhallen</a></p>
     </div>
   </div>
 </div>
+
+<div id="rotate"><div><b>⟲</b>Vrid telefonen<p class="small">FRIZON spelas liggande</p></div></div>
 
 <script type="module" src="js/main.js"></script>
 </body>

@@ -235,7 +235,8 @@ export class Player {
     if (this.vehicle) { this.drive(dt); return; }
 
     // ----- on foot -----
-    const mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    let mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    const ax = G.axis; if (ax && (ax.x || ax.y)) { mz = ax.y; mx = ax.x; }   // analogue touch stick
     const sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
     let dx = sy * mz - cy * mx, dz = cy * mz + sy * mx; const l = Math.hypot(dx, dz);
     this.moving = l > 0; this.sprint = this.moving && !!k.ShiftLeft && !this.swim;
@@ -312,6 +313,8 @@ export class Player {
     if (v.kind === 'heli') { i.up = (k.Space ? 1 : 0) - (down ? 1 : 0); i.strafe = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0); }
     else if (v.kind === 'plane') { i.pitch = (k.Space || k.ArrowDown ? 1 : 0) - (k.KeyC || k.ControlLeft || k.ArrowUp ? 1 : 0); i.strafe = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0); }
     else i.hb = !!k.Space;
+    const ax = G.axis;   // analogue touch stick: steer / roll on x; heli forward-back and plane pitch (pull back = nose up) on y
+    if (ax) { i.s = clamp(i.s - ax.x, -1, 1); if (v.kind === 'heli') i.t = clamp(i.t + ax.y, -1, 1); else if (v.kind === 'plane') i.pitch = clamp(i.pitch - ax.y, -1, 1); }
     this.pos.copy(v.pos); this.vel.copy(v.vel); this.yaw = v.yaw; this.onGround = v.onGround; this.vy = 0; this.swim = false; this.speedNow = 0;
     if (this.person.group.visible) animate(this.person, dt, { mode: seatMode(v), steer: v.steer, recline: v.recline }, 10);
   }

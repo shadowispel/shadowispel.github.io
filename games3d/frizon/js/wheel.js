@@ -61,4 +61,6 @@ export function wheelMove(dx, dy) {
   let a = Math.atan2(vx, -vy); if (a < 0) a += Math.PI * 2;
   const i = Math.round(a / (2 * Math.PI / N)) % N; if (i !== sel) { sel = i; sfx.wheel(); render(); }
 }
+// touch: point straight at a spot (offset from the screen centre in px) instead of accumulating mouse movement
+export function wheelAim(x, y) { if (!open) return; vx = x; vy = y; wheelMove(0, 0); }
 export const wheelIsOpen = () => open;
