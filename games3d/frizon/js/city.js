@@ -96,21 +96,23 @@ C.furnish = (x0, z0, x1, z1, o = {}) => {
     if (rnd() < 0.3) { const [x, z, yw] = S(k, L - 13 - rnd() * 6, 4.7); bikeRack(x, z, yw); }
   }
 };
-// bicycle rack with a few parked bikes; yaw = direction facing the street
+// bicycle rack with a few parked bikes; yaw = direction facing the street. The bike in the last slot is a real one you can ride away.
 function bikeRack(x, z, yaw) {
   if (avD(x, z) < 11 || inRiver(x, z)) return;
   const nx = Math.sin(yaw), nz = Math.cos(yaw), f = { ox: x - nz * 1.4, oz: z + nx * 1.4, tx: nz, tz: -nx, nx, nz, w: 2.8 }, g = C.flat, M = [0.55, 0.57, 0.6];
+  let live = false;
   for (let k = 0; k < 4; k++) {
     const s = 0.2 + k * 0.8;
     obox(g, f, s - 0.03, s + 0.03, SY, SY + 0.85, -0.4, -0.34, M, 9 | 16); obox(g, f, s - 0.03, s + 0.03, SY, SY + 0.85, 0.34, 0.4, M, 9 | 16); obox(g, f, s - 0.03, s + 0.03, SY + 0.8, SY + 0.86, -0.4, 0.4, M, 2 | 4 | 8);
     if (rnd() < 0.6) {
       const b = s + 0.22, col = pick([[0.7, 0.12, 0.1], [0.1, 0.3, 0.6], [0.85, 0.7, 0.1], [0.12, 0.12, 0.13], [0.2, 0.5, 0.25], [0.85, 0.85, 0.85]], rnd), T = [0.06, 0.06, 0.07];
+      if (k === 3) { const p = FP(f, b + 0.25, 0, 0); spawns.push({ type: 'bicycle', x: p[0], z: p[2], yaw }); live = true; continue; }
       for (const wo of [-0.52, 0.52]) for (let q = 0; q < 8; q++) { const a0 = q / 8 * TAU, a1 = (q + 1) / 8 * TAU, pt = (a, r) => FP(f, b, SY + 0.34 + Math.sin(a) * r, wo + Math.cos(a) * r), A = pt(a0, 0.25), B = pt(a1, 0.25), Cc = pt(a1, 0.34), D = pt(a0, 0.34); g.quad(A, B, Cc, D, null, T); g.quad(D, Cc, B, A, null, T); }
       obox(g, f, b - 0.02, b + 0.02, SY + 0.6, SY + 0.65, -0.3, 0.42, col, 15 | 16); obox(g, f, b - 0.02, b + 0.02, SY + 0.34, SY + 0.82, -0.3, -0.25, col, 15 | 16); obox(g, f, b - 0.02, b + 0.02, SY + 0.34, SY + 0.92, 0.44, 0.49, col, 15 | 16);
       obox(g, f, b - 0.22, b + 0.22, SY + 0.9, SY + 0.94, 0.43, 0.47, T, 15 | 16); obox(g, f, b - 0.07, b + 0.07, SY + 0.8, SY + 0.85, -0.38, -0.16, T, 15 | 16);
     }
   }
-  addCircle(x, z, 1.25, SY + 1.1);
+  if (live) { const p = FP(f, 1.2, 0, 0); addCircle(p[0], p[2], 0.95, SY + 1.1); } else addCircle(x, z, 1.25, SY + 1.1);   // (the live bike's slot stays free)
 }
 // orange/white construction barrier
 function barrier(x, z, alongX, y) {

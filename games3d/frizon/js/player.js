@@ -6,8 +6,9 @@ import { makePerson, animate, setGun } from './rig.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw, resetRagdoll } from './ragdoll.js';
 import { sfx } from './audio.js';
 import { SPOTS } from './city.js';
+import { seatMode } from './vehicles.js';
 
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = { x: 0, z: 0 };
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = { x: 0, z: 0 }, land = new THREE.Vector3();
 export const camDir = new THREE.Vector3(0, 0, 1);
 let shake = 0, lastMouseT = 0, fPrev = false, spPrev = false;
 // round parachute: striped canopy and suspension lines down to the shoulders
@@ -27,7 +28,7 @@ function makeChute() {
 }
 export const addShake = a => { shake = Math.min(1.2, shake + a); };
 const ease = t => t * t * (3 - 2 * t);
-const seatMode = v => v.kind === 'bike' ? 'ride' : v.kind === 'quad' ? 'quad' : 'sit';
+const quick = v => v.kind === 'cycle' || v.kind === 'boat';   // no doors: you just hop on
 
 export class Player {
   constructor() {
@@ -57,9 +58,11 @@ export class Player {
   }
   dropChute() { if (!this.chute) return; G.scene.remove(this.chute.g); this.chute = null; this.chuteLean = 0; if (G.onLeaveVehicle && !this.dead) G.onLeaveVehicle(null); }
   // thrown off a motorcycle / quad in a crash
-  thrown(v, vx, vz, imp) {
+  thrown(v, vx, vz, imp, front) {   // front: out through the windscreen of a car
     if (this.vehicle !== v || this.dead) return;
-    this.leave(true, true); this.knock(vx * 0.75, 3.2, vz * 0.75, 0.5, v); this.damage(Math.max(0, (imp - 8) * 2.2));
+    this.leave(true, true);
+    if (front) { const s = v.spec.seat; v.toWorld(0, s[1] - 0.3, s[2] + 1.0, tmp); this.pos.copy(tmp); this.person.group.position.copy(tmp); }
+    this.knock(vx * 0.75, 3.2, vz * 0.75, 0.5, v); this.damage(Math.max(0, (imp - 8) * 2.2));
   }
   getUp() {
     this.yaw = ragYaw(this.rag); this.pos.y = supportY(this.pos.x, this.pos.z, this.pos.y + 0.5); this.vy = 0; this.onGround = true; this.airT = 0;
@@ -91,10 +94,10 @@ export class Player {
   nearestVehicle() {
     let best = null, bd = 1e9;
     for (const v of G.vehicles) {
-      if (!v.active || v.destroyed) continue;
-      let d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - v.spec.r;
+      if (!v.active || v.destroyed || (this.swim && v.kind !== 'boat')) continue;   // from the water you can only climb into a boat
+      let d = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) - v.spec.r - (v.kind === 'boat' ? 1.6 : 0);
       if (v.spec.doorW) { d = 1e9; for (const s of [1, -1]) { v.doorPoint(s, tmp); d = Math.min(d, Math.hypot(tmp.x - this.pos.x, tmp.z - this.pos.z) - 1.4); } }   // big aircraft: stand by the cockpit
-      if (d < 2.6 && Math.abs(v.pos.y - this.pos.y) < 3 && d < bd) { bd = d; best = v; }
+      if (d < 2.6 && Math.abs(v.pos.y - this.pos.y) < (v.kind === 'boat' ? 4.5 : 3) && d < bd) { bd = d; best = v; }   // (a boat from a quay a few metres up)
     }
     return best;
   }
@@ -107,14 +110,25 @@ export class Player {
     if ((bl && !br) || (!bl && !br && v.kind !== 'car' && dr < dl)) side = -1;
     if (v.driver && v.driver !== 'player' && v.driver.wait !== undefined) v.driver.wait = 4;
     this.seq = { type: 'enter', v, side, phase: 'walk', t: 0, from: new THREE.Vector3(), yaw0: 0 };
+    if (v.kind === 'boat') { const s = this.seq; s.phase = 'in'; s.from.copy(this.person.group.position); s.yaw0 = this.yaw; }   // jump aboard from the jetty / climb in from the water
     setGun(this.person, null);
   }
   startExit() {
-    const v = this.vehicle, air = (v.kind === 'heli' || v.kind === 'plane') && !v.onGround;
-    if (v.speed > 7 || air || v.destroyed) { this.leave(); return; }
+    const v = this.vehicle, air = (v.kind === 'heli' || v.kind === 'plane') && !v.onGround, boat = v.kind === 'boat';
+    if (v.speed > (boat ? 4 : 7) || air || v.destroyed || (boat && !this.landing(v, land))) { this.leave(); return; }   // a boat with nowhere to step: over the side into the water
     let side = 1; v.doorPoint(1, tmp); if (pointBlocked(tmp.x, tmp.y + 1, tmp.z)) { v.doorPoint(-1, tmp); if (!pointBlocked(tmp.x, tmp.y + 1, tmp.z)) side = -1; }
-    this.seq = { type: 'exit', v, side, phase: 'open', t: 0, from: new THREE.Vector3(), yaw0: v.yaw };
+    this.seq = { type: 'exit', v, side, phase: 'open', t: 0, from: new THREE.Vector3(), yaw0: v.yaw, to: boat ? land.clone() : null };
     const i = v.input; i.t = 0; i.s = 0; i.hb = true; i.up = 0; i.pitch = 0; i.strafe = 0;
+  }
+  // leaving a boat: the closest spot within a few metres to stand on (jetty, quay, slip, shore - dry before wading), or false
+  landing(v, out) {
+    let bd = 1e9;
+    for (let r = v.hb + 0.6; r < v.hb + 4.5; r += 0.7) for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2, x = v.pos.x + Math.sin(a) * r, z = v.pos.z + Math.cos(a) * r, y = supportY(x, z, v.pos.y + 4.6), c = r + Math.max(0, -y) * 3;
+      if (y < -1.0 || y > v.pos.y + 4.6 || c >= bd || pointBlocked(x, y + 1, z)) continue;
+      bd = c; out.set(x, y, z);
+    }
+    return bd < 1e9;
   }
   abortSeq() {
     const s = this.seq; if (!s) return; this.seq = null; s.v.doorT[0] = s.v.doorT[1] = 0;
@@ -134,7 +148,7 @@ export class Player {
       if (s.phase === 'walk') {
         v.doorPoint(s.side, tmp); const dx = tmp.x - this.pos.x, dz = tmp.z - this.pos.z, d = Math.hypot(dx, dz);
         if (d > 9 || s.t > 2.2 || (v.driver === 'player')) { this.abortSeq(); return; }
-        if (d < 0.25 || s.t > 1.6) { this.pos.x = tmp.x; this.pos.z = tmp.z; s.phase = 'open'; s.t = 0; s.yaw0 = this.yaw; }
+        if (d < 0.25 || s.t > 1.6) { this.pos.x = tmp.x; this.pos.z = tmp.z; s.phase = quick(v) && !v.driver ? 'in' : 'open'; s.t = 0; s.yaw0 = this.yaw; s.from.copy(this.pos); }
         else {
           const sp = Math.min(6, d / dt); this.pos.x += dx / d * sp * dt; this.pos.z += dz / d * sp * dt; this.yaw += angDiff(Math.atan2(dx, dz), this.yaw) * Math.min(1, dt * 14);
           this.phase += dt * 12; animate(P, dt, { mode: 'run', phase: this.phase, time: G.now });
@@ -157,12 +171,12 @@ export class Player {
         g.position.copy(this.pos); g.rotation.set(0, this.yaw + (s.t >= 0.22 ? s.side * 0.7 : 0), 0);
         if (s.t >= 0.5) { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
       } else if (s.phase === 'in') {
-        const k = ease(Math.min(1, s.t / 0.5)); v.seatWorld(tmp); tmp.y += 0.1 - P.hipsH;
-        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * 0.18;
+        const T = v.kind === 'cycle' ? 0.3 : 0.5, k = ease(Math.min(1, s.t / T)); v.seatWorld(tmp); tmp.y += 0.1 - P.hipsH;
+        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * (v.kind === 'boat' ? 0.7 : 0.18);
         g.rotation.set(0, s.yaw0 + angDiff(v.yaw, s.yaw0) * k, 0);
         animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
         this.pos.copy(v.pos);
-        if (s.t >= 0.5) {
+        if (s.t >= T) {
           this.sit(v); v.driver = 'player'; v.wake(); this.vehicle = v; s.phase = 'close'; s.t = 0; v.doorT[di] = 0;
           G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v);
         }
@@ -176,8 +190,8 @@ export class Player {
           v.seatWorld(s.from); s.from.y += 0.1 - P.hipsH; s.phase = 'out'; s.t = 0;
         }
       } else if (s.phase === 'out') {
-        const k = ease(Math.min(1, s.t / 0.45)); v.doorPoint(s.side, tmp); tmp.y = Math.max(groundY(tmp.x, tmp.z), v.pos.y - 0.4);
-        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * 0.15;
+        const k = ease(Math.min(1, s.t / 0.45)); if (s.to) tmp.copy(s.to); else { v.doorPoint(s.side, tmp); tmp.y = Math.max(groundY(tmp.x, tmp.z), v.pos.y - 0.4); }
+        g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * (s.to ? 0.6 : 0.15);
         this.yaw = v.yaw + s.side * 0.9 * k; g.rotation.set(0, this.yaw, 0);
         animate(P, dt, { mode: k < 0.5 ? seatMode(v) : 'idle', time: G.now, recline: v.recline }, 9);
         this.pos.copy(g.position);
@@ -228,7 +242,7 @@ export class Player {
       return;
     }
     const fNow = !!k.KeyF;
-    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else if (!this.swim) { const v = this.nearestVehicle(); if (v) this.startEnter(v); } }
+    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else { const v = this.nearestVehicle(); if (v) this.startEnter(v); } }   // (swimming: boats only)
     fPrev = fNow;
     if (this.rag) return;   // bailed out of a moving vehicle this frame
     this.punchT = Math.max(0, this.punchT - dt * 2.6); this.aimT -= dt;
@@ -317,7 +331,7 @@ export class Player {
     const ax = G.axis;   // analogue touch stick: steer / roll on x; heli forward-back and plane pitch (pull back = nose up) on y
     if (ax) { i.s = clamp(i.s - ax.x, -1, 1); if (v.kind === 'heli') i.t = clamp(i.t + ax.y, -1, 1); else if (v.kind === 'plane') i.pitch = clamp(i.pitch - ax.y, -1, 1); }
     this.pos.copy(v.pos); this.vel.copy(v.vel); this.yaw = v.yaw; this.onGround = v.onGround; this.vy = 0; this.swim = false; this.speedNow = 0;
-    if (this.person.group.visible) animate(this.person, dt, { mode: seatMode(v), steer: v.steer, recline: v.recline }, 10);
+    if (this.person.group.visible) animate(this.person, dt, { mode: seatMode(v), steer: v.steer, recline: v.recline, crank: v.crank, cyc: v.spec.cyc, seat: v.spec.seat }, 10);
   }
 }
 
@@ -348,6 +362,7 @@ export function updateCamera(dt) {
   cam.position.set(tx - camDir.x * dist, tY - camDir.y * dist, tz - camDir.z * dist);
   const gy = groundY(cam.position.x, cam.position.z) + 0.35; if (cam.position.y < gy) cam.position.y = gy;
   if (cam.position.y < 0.3 && getH(cam.position.x, cam.position.z) < 0) cam.position.y = 0.3;
+  if (G.camClamp) G.camClamp(cam.position);   // inside a shop / bank (js/interiors.js)
   if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2.5); }
   tmp.copy(cam.position).add(camDir); cam.lookAt(tmp);
   if (v && v.kind === 'plane' && !v.onGround) cam.rotateZ(-v.roll * 0.35);   // lean with the aircraft a little so a bank reads as a bank

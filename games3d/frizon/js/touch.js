@@ -18,11 +18,11 @@ const DEFS = [
   { id: 'aim', label: 'SIKTA', slots: { foot: 'C' }, when: s => !s.w.melee },
   { id: 'reload', label: 'LADDA', slots: { foot: 'D', car: 'G' }, when: s => s.ranged && (s.c === 'foot' || s.gun) },
   { id: 'weapon', icon: true, slots: { foot: 'E', car: 'E', heli: 'E' } },
-  { id: 'enter', label: 'KÖR', k: 'KeyF', slots: { foot: 'F' }, when: s => !!s.near, cls: 'pill gold' },
+  { id: 'enter', label: 'KÖR', k: 'KeyF', slots: { foot: 'F', swim: 'F' }, when: s => !!s.near, cls: 'pill gold' },
   { id: 'exit', label: 'KLIV UR', k: 'KeyF', slots: { car: 'F', heli: 'F', plane: 'F' }, cls: 'pill' },
   { id: 'gas', label: 'GAS', k: 'KeyW', slots: { car: 'A' }, cls: 'green' },
   { id: 'brake', label: 'BROMS', sub: 'back', k: 'KeyS', slots: { car: 'B' } },
-  { id: 'hb', label: 'HAND-<br>BROMS', k: 'Space', slots: { car: 'C' } },
+  { id: 'hb', label: 'HAND-<br>BROMS', k: 'Space', slots: { car: 'C' }, when: s => s.vk !== 'boat' && s.vk !== 'cycle' },   // boats and bicycles have no handbrake
   { id: 'up', label: '▲<br>UPP', k: 'Space', slots: { heli: 'A' }, cls: 'green' },
   { id: 'down', label: '▼<br>NER', k: 'KeyC', slots: { heli: 'B' } },
   { id: 'left', label: '◀', k: 'KeyQ', slots: { heli: 'G', plane: 'G' }, subs: { heli: 'sidled', plane: 'roder' } },
@@ -143,13 +143,13 @@ export function touchUpdate() {
   if (fireRel) { fireRel = false; if (!held(q => q.role === 'fire')) G.mouse.left = false; }
   const p = G.player, v = p.vehicle;
   const c = p.dead || p.down ? 'down' : p.seq ? 'busy' : v ? (v.kind === 'heli' || v.kind === 'plane' ? v.kind : 'car') : p.chute ? 'chute' : p.freefall ? 'fall' : p.swim ? 'swim' : 'foot';
-  const near = c === 'foot' ? p.nearestVehicle() : null, w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli') && (inv.cur === 'pistol' || inv.cur === 'smg');
+  const near = c === 'foot' || c === 'swim' ? p.nearestVehicle() : null, vk = v ? v.kind : '', w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli') && (inv.cur === 'pistol' || inv.cur === 'smg');
   const ranged = !w.melee && !w.thrown, act = c === 'foot' || c === 'car' ? G.econAct || '' : '';
   if (c !== 'foot') aimOn = false;
   G.mouse.right = aimOn;
   if (c !== ctx) { ctx = c; applyAxis(); }
-  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen, act].join('|');
-  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act }); }
+  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen, act, vk].join('|');
+  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act, vk }); }
   if (curIcon !== inv.cur) { curIcon = inv.cur; wIcon.setAttribute('d', ICONS[inv.cur] || ''); }
   root.querySelector('[data-b=aim]').classList.toggle('lit', aimOn);
   if (!root.classList.contains('live')) root.classList.add('live');
@@ -162,6 +162,7 @@ function layout(s) {
     if (d.subs) b.sub.textContent = d.subs[s.c] || '';
   }
   if (s.act) { const b = btns.find(q => q.d.id === 'act'); b.lab.textContent = s.act; b.e.classList.toggle('red', s.act === 'RÅNA'); b.e.classList.toggle('gold', s.act !== 'RÅNA'); }
+  if (s.c === 'car') { const g = btns.find(q => q.d.id === 'gas'), b = btns.find(q => q.d.id === 'brake'); g.lab.textContent = s.vk === 'cycle' ? 'TRAMPA' : 'GAS'; b.lab.textContent = s.vk === 'boat' ? 'BACK' : 'BROMS'; b.sub.textContent = s.vk === 'cycle' || s.vk === 'boat' ? '' : 'back'; }
   if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.spec.name.toLowerCase(); }
 }
 

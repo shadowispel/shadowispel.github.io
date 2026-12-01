@@ -29,6 +29,15 @@ function path(pts, closed) { const b = walkPoints.length; pts.forEach(([x, z], i
 const car = (type, x, z, yaw = 0, o) => spawns.push({ type, x, z, yaw, ...o });
 const pick = (kind, x, z) => pickupSpots.push({ kind, x, z });
 const plant = (type, x, z, s = 1) => veg.push({ type, x, z, yaw: rnd() * TAU, s, mine: true });
+// wooden dock over the water, deck at height y (walkable: a flat addRamp platform), on piles with a bollard at the far end
+function dock(k, x0, z0, x1, z1, y) {
+  const alongX = x1 - x0 > z1 - z0, r = addRamp((x0 + x1) / 2, (z0 + z1) / 2, alongX ? Math.PI / 2 : 0, alongX ? x1 - x0 : z1 - z0, alongX ? z1 - z0 : x1 - x0, 0); r.y0 = y;
+  ground('planks', x0, z0, x1, z1, y + 0.02, 3);
+  const L = alongX ? x1 - x0 : z1 - z0;
+  for (let t = 0.3; t <= L; t += 4) for (const e of [0, 1]) { const x = alongX ? x0 + t : e ? x1 - 0.2 : x0 + 0.2, z = alongX ? (e ? z1 - 0.2 : z0 + 0.2) : z0 + t; k.box(x, -6, z, 0.32, y + 6.2, 0.32, C.dwood); }
+  for (const e of [0, 1]) { if (alongX) k.box((x0 + x1) / 2, y - 0.32, e ? z1 - 0.1 : z0 + 0.1, L, 0.32, 0.2, C.dwood); else k.box(e ? x1 - 0.1 : x0 + 0.1, y - 0.32, (z0 + z1) / 2, 0.2, 0.32, L, C.dwood); }
+  k.cyl(alongX ? x1 - 0.6 : (x0 + x1) / 2, y, alongX ? (z0 + z1) / 2 : z1 - 0.6, 0.16, 0.13, 0.5, C.dark, 8);
+}
 
 function site(name, x, z, r, fn, clearR = r) {
   const k = new Kit();
@@ -129,6 +138,7 @@ function wagon(k, x, y, z, type) {   // rolling stock standing on a track that r
 
 function port(k) {
   const P = PADS.port, y = P.y;
+  dock(k, -2003, 2082, -1999, 2142, y); car('speedboat', -2005.0, 2126, 0); car('motorboat', -1996.6, 2120, 0);   // boats at the quay
   ground('concrete', P.x0, P.z0, P.x1, P.z1, y + 0.1, 8, 1);
   for (const Q of [PADS.pierA, PADS.pierB]) ground('concrete', Q.x0, P.z1, Q.x1, Q.z1, y + 0.1, 8, 1);
   // fence + gate
@@ -243,6 +253,8 @@ function beachTown(k) {
   k.house(-4.5, 2500, Math.PI / 2, 6, 5, 2.8, 1.2, C.white, C.blue, { y: Q.y, lit: 0.9 });
   ramp(k, 3, Q.z1 - 12, 0, 13, 5.5, 3.3, C.wood);
   for (let i = 0; i < 14; i++) plant('palm', -310 + i * 48 + (Math.abs(-310 + i * 48) < 20 ? 30 : 0), 2313, 0.9 + rnd() * 0.3);
+  dock(k, 12, 2553, 31, 2557, 2.0); car('motorboat', 26, 2549.6, Math.PI / 2); car('jetski', 23.5, 2560.2, Math.PI / 2); car('jetski', 29.5, 2560.2, Math.PI / 2);   // finger dock off the pier
+  car('bicycle', -122, 2304, Math.PI / 2); car('bicycle', 74, 2304.5, -Math.PI / 2); car('bicycle', 196, 2304, Math.PI / 2);
   for (const [t, x, z, yw] of [['sport', -40, 2291, 1.57], ['motorcycle', -52, 2291, 1.57], ['muscle', 40, 2291, 1.57], ['sport', 120, 2291, -1.57], ['quad', -60, 2345, 0.5], ['quad', 80, 2400, 2], ['sedan', -180, 2291, 1.57], ['suv', 210, 2291, -1.57], ['motorcycle', 30, 2420, 0]]) car(t, x, z, yw);
   pick('health', 22, 2318); pick('pistol', -150, 2330); pick('smg', 0, 2585); pick('armor', 262, 2372); pick('shotgun', -250, 2410);
   const b = path([[-290, 2308], [-200, 2308], [-100, 2308], [0, 2308], [100, 2308], [200, 2308], [290, 2308]]); const b2 = path([[0, 2340], [0, 2410], [-3, 2480], [-3, 2560]]); walkPoints[b + 3].links.push(b2); walkPoints[b2].links.push(b + 3);
@@ -261,7 +273,10 @@ function fishing(k) {
   const J = PADS.jettyA; ground('planks', J.x0 + 3, J.z0, J.x1 - 3, J.z1 - 3, J.y + 0.12, 3, 3);
   for (let z = J.z0 + 5; z < J.z1; z += 9) for (const s of [-1, 1]) k.box(1620 + s * 5.2, -4, z, 0.5, J.y + 5, 0.5, C.dwood);
   const boat = (x, yb, z, yaw, c, L = 6) => { const F = k.frame(x, yb, z, yaw); k.box(x, yb, z, 1.9, 0.8, L * 0.7, c, yaw, C.wood); k.g.tri(F(-0.95, 0.8, L * 0.35), F(0.95, 0.8, L * 0.35), F(0, 0.9, L * 0.62), C.wood); k.g.quad(F(0.95, 0, L * 0.35), F(0, 0.1, L * 0.62), F(0, 0.9, L * 0.62), F(0.95, 0.8, L * 0.35), null, c); k.g.quad(F(0, 0.1, L * 0.62), F(-0.95, 0, L * 0.35), F(-0.95, 0.8, L * 0.35), F(0, 0.9, L * 0.62), null, c); if (L > 7) { k.box(x, yb + 0.8, z, 1.5, 1.6, 2, C.white, yaw); k.cyl(x, yb + 2.4, z, 0.05, 0.05, 2.5, C.dark, 4, false); } };
-  for (let i = 0; i < 7; i++) boat(1620 + (i % 2 ? 9.5 : -9.5), -0.35, 2030 + i * 11, rnd() * 0.3 - 0.15, pickr([C.white, C.blue, C.red, C.green, C.yellow]), i % 3 === 0 ? 9 : 6);
+  dock(k, 1618, 2104, 1622, 2176, J.y);   // the jetty stands on the spit: the dock carries on out to deep water
+  const slots = [[-4.3, 2132], [4.3, 2145], [-4.3, 2158], [-4.3, 2171], [4.3, 2171]];
+  for (let i = 0; i < 7; i++) { const yw = rnd() * 0.3 - 0.15, c = pickr([C.white, C.blue, C.red, C.green, C.yellow]); if (i < 5) boat(1620 + slots[i][0], -0.35, slots[i][1], yw * 0.2, c, i % 3 === 0 ? 9 : 6); }
+  car('motorboat', 1623.6, 2132, 0); car('speedboat', 1616.0, 2146, 0); car('jetski', 1623.0, 2158, 0);
   for (let i = 0; i < 4; i++) boat(1540 + i * 7, getH(1540 + i * 7, 2040) + 0.1, 2040, 0.3 * i, pickr([C.white, C.blue, C.red]));
   // drying racks, crates, nets
   for (let i = 0; i < 5; i++) { const x = 1545 + i * 6, z = 1968; for (const s of [-1, 1]) { k.beam([x - 2, getH(x, z), z + s * 0.8], [x - 2, getH(x, z) + 2.2, z], 0.1, C.wood); k.beam([x + 2, getH(x, z), z + s * 0.8], [x + 2, getH(x, z) + 2.2, z], 0.1, C.wood); } k.beam([x - 2, getH(x, z) + 2.2, z], [x + 2, getH(x, z) + 2.2, z], 0.08, C.wood); for (let f = 0; f < 6; f++) k.box(x - 1.6 + f * 0.64, getH(x, z) + 1.55, z, 0.12, 0.6, 0.3, [0.75, 0.7, 0.6]); }
@@ -450,7 +465,7 @@ function lake(k) {
   for (const a of [2.75, 3.2, 3.7, 4.25]) { const r = 108, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r; k.house(cx, cz, Math.atan2(x - cx, z - cz), 7, 6, 2.7, 2.2, pickr([C.falu, C.wood, C.yellow]), C.roofG, { chimney: true, porch: true, lit: 0.8, gap: 2.6 }); clears.push({ x: cx, z: cz, r: 10 }); }
   // jetties are platforms (addRamp with zero slope) so you can walk out on them
   for (const a of [3.0, 3.95]) { const sx = x + Math.cos(a) * 80, sz = z + Math.sin(a) * 80, yaw = Math.atan2(-Math.cos(a), -Math.sin(a)), mx = x + Math.cos(a) * 71, mz = z + Math.sin(a) * 71; const r = addRamp(mx, mz, yaw, 20, 2.6, 0); r.y0 = Math.max(r.y0, 0.7); const F = k.frame(mx, r.y0, mz, yaw); k.g.quad(F(-1.3, 0, 10), F(1.3, 0, 10), F(1.3, 0, -10), F(-1.3, 0, -10), null, C.wood); for (let l = -8; l <= 9; l += 4) for (const s of [-1, 1]) { const p = F(s * 1.3, 0, l); k.box(p[0], -3, p[2], 0.25, r.y0 + 3.4, 0.25, C.dwood); }
-    const p = F(2.4, 0, 6); k.box(p[0], -0.3, p[2], 1.4, 0.6, 3.4, pickr([C.red, C.blue, C.white]), yaw, C.wood); }
+    const p = F(2.4, 0, 6); k.box(p[0], -0.3, p[2], 1.4, 0.6, 3.4, pickr([C.red, C.blue, C.white]), yaw, C.wood); if (a === 3.0) { const q = F(-2.6, 0, 4); car('jetski', q[0], q[2], yaw); } }
   { const fx = x - 96, fz = z + 30, y = getH(fx, fz); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; k.box(fx + Math.cos(a) * 0.7, y, fz + Math.sin(a) * 0.7, 0.3, 0.25, 0.3, C.conc); } k.cyl(fx, y + 0.1, fz, 0.35, 0.05, 0.7, [1, 0.6, 0.15], 6, false, k.glow); for (const a of [0.5, 2.5, 4.5]) k.box(fx + Math.cos(a) * 2.2, y, fz + Math.sin(a) * 2.2, 1.6, 0.4, 0.4, C.dwood, -a + 1.57); }
   car('quad', x - 122, z - 6, 1); car('motorcycle', x - 128, z + 20, 0.4); car('pickup', x - 134, z + 4, 1.4); pick('health', x - 100, z + 24); pick('pistol', x - 82, z - 12);
   path([[x - 118, z + 36], [x - 110, z - 4], [x - 96, z - 44], [x - 60, z - 88]]);

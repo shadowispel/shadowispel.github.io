@@ -11,6 +11,7 @@ const WHITE = [0.95, 0.95, 0.93], GLASS = [0.14, 0.2, 0.27], CONC = [0.56, 0.56,
 const ao = (C, cx, cz, hx, hz, y, d = 1.6) => { for (const f of frames(cx, cz, hx, hz)) C.B.ao.quad(FP(f, -d * 0.4, y, d), FP(f, f.w + d * 0.4, y, d), FP(f, f.w, y, 0), FP(f, 0, y, 0), C.B.AOUV); };
 function win(C, f, s0, y0, w, h, lit) { obox(C.flat, f, s0 - 0.1, s0 + w + 0.1, y0 - 0.1, y0 + h + 0.1, 0, 0.07, WHITE, 15); if (lit) obox(C.lit, f, s0, s0 + w, y0, y0 + h, 0.07, 0.09, null, 1); else obox(C.flat, f, s0, s0 + w, y0, y0 + h, 0.07, 0.09, GLASS, 1); obox(C.flat, f, s0 + w / 2 - 0.03, s0 + w / 2 + 0.03, y0, y0 + h, 0.09, 0.1, WHITE, 1); }
 
+let houseN = 0;
 function house(C, sx, z, s) {
   const hx = 5.5 + rnd() * 1.5, hz = 5 + rnd() * 2, cx = sx + s * 24, cz = z, yb = getH(cx, cz) + 0.02, two = rnd() < 0.45, y1 = yb + (two ? 5.8 : 3.2), wc = pick(WALLS, rnd), rc = pick(ROOFS, rnd), g = C.flat;
   g.box(cx, cz, hx, hz, yb - 0.8, y1, { col: wc, top: false }); gable(g, cx, cz, hx + 0.6, hz + 0.6, y1 - 0.12, 2.9, rc, false, wc);
@@ -33,6 +34,7 @@ function house(C, sx, z, s) {
   const xa = s > 0 ? sx + 5 : cx + 3.3, xb = s > 0 ? cx - 3.3 : sx - 5;
   C.gq(C.pave, xa, gz - 2.5, xb, gz + 2.5, yb + 0.05); C.gq(C.pave, s > 0 ? sx + 5 : cx + hx + 2.2, cz - 0.6, s > 0 ? cx - hx - 2.2 : sx - 5, cz + 0.6, yb + 0.05);
   if (rnd() < 0.55) C.spawns.push({ type: pick(['sedan', 'suv', 'pickup', 'motorcycle', 'muscle', 'quad', 'sedan', 'van'], rnd), x: sx + s * 13, z: gz, yaw: s * Math.PI / 2 });
+  if (++houseN % 4 === 2) C.spawns.push({ type: 'bicycle', x: sx + s * 8.6, z: gz + 1.9, yaw: s * Math.PI / 2 });   // a bike on every fourth driveway
   // garden
   const px = sx + s * 7.5, hedge = rnd() < 0.5;
   for (let t = -17; t <= 17; t += hedge ? 2.9 : 4) { const zz = cz + t; if (Math.abs(zz - cz) < 1.6 || Math.abs(zz - gz) < 3.6) continue; if (hedge) C.prop('bush', px, zz, rnd() * 6, 1.05, yb, true); else C.prop('fence', px, zz, Math.PI / 2, 1, yb); }

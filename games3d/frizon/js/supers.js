@@ -49,6 +49,7 @@ const K = {
     C.wl(ns[1], lp[10]); C.wl(ns[1], lp[11]); C.wl(ns2[0], lp[3]); C.wl(ns2[0], lp[4]); C.wl(ns2[1], ew[1]); C.wl(ns2[1], ew[2]);
     const d1 = P([[x0 + 8, z1 - 8], [pad.x + 14, pad.z - 10], [cx - 10, cz + 12]]), d2 = P([[x1 - 8, z1 - 8], [cx + 30, cz + 50], [cx + 10, cz + 12]]); C.wl(d1[2], ns2[1]); C.wl(d2[2], ns2[1]);
     C.gq(C.pave, cx - 13, cz - 13, cx + 13, cz + 13, SY + 0.03); fountain(C, cx, cz, 5.5);
+    C.spawns.push({ type: 'bicycle', x: cx + 2.5, z: cz + 30, yaw: 0.15 }, { type: 'bicycle', x: cx - 34, z: cz - 2.5, yaw: Math.PI / 2 });
     // pond with stone rim
     disc(C.water, pond.x, pond.z, 1, SY + 0.05, null, 28, pond.rx, pond.rz);
     for (let k = 0; k < 28; k++) { const a0 = k / 28 * TAU, a1 = (k + 1) / 28 * TAU, p = (a, e, y) => [pond.x + Math.cos(a) * (pond.rx + e), y, pond.z + Math.sin(a) * (pond.rz + e)]; C.flat.quad(p(a1, 1, SY + 0.3), p(a0, 1, SY + 0.3), p(a0, 0, SY + 0.3), p(a1, 0, SY + 0.3), null, STONE); C.flat.quad(p(a1, 1, SY), p(a0, 1, SY), p(a0, 1, SY + 0.3), p(a1, 1, SY + 0.3), null, STONE); }
@@ -97,6 +98,7 @@ const K = {
       }
       for (let n = 0; n < 2; n++) {   // moored boats
         const bx = xa + 30 + rnd() * (xb - xa - 60), bz = n ? R.z0 + 4.5 : R.z1 - 4.5, col = pick([[0.9, 0.9, 0.88], [0.15, 0.3, 0.5], [0.6, 0.15, 0.12], [0.85, 0.75, 0.3]], rnd);
+        if (n) { const sl = R.slips.find(s => s > xa && s < xb), t = ['motorboat', 'speedboat', 'jetski', 'motorboat'][R.slips.indexOf(sl)]; if (sl !== undefined) C.spawns.push({ type: t, x: sl + { motorboat: 9.4, speedboat: 9.9, jetski: 8 }[t], z: 773.5, yaw: Math.PI / 2 }); continue; }   // the north-side boat is a real one, moored by the slip
         if (R.slips.some(s => Math.abs(bx - s) < 14)) continue;
         C.flat.box(bx, bz, 4.2, 1.5, -0.5, 0.75, { col, topCol: WOOD }); C.flat.box(bx - 1, bz, 1.6, 1.1, 0.75, 2.2, { col: [0.92, 0.92, 0.9], topCol: col }); C.lit.box(bx - 1, bz, 1.62, 0.8, 1.3, 1.9, { top: false });
       }

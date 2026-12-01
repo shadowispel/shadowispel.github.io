@@ -37,7 +37,7 @@ export const hud = {
       set('speed', Math.round(Math.hypot(v.vel.x, v.vel.y * (air ? 1 : 0), v.vel.z) * 3.6) + ' km/h' + (air ? '   ↑ ' + Math.round(Math.max(0, v.pos.y)) + ' m' : '') + (v.kind === 'plane' ? '   gas ' + Math.round(v.throttle * 100) + '%   ' + (v.vel.y >= 0 ? '+' : '') + Math.round(v.vel.y) + ' m/s   ' + v.gLoad.toFixed(1) + ' g' : ''));
       $('vhp').style.width = Math.max(0, v.hp / v.maxHp * 100) + '%'; $('vbar').style.display = 'block';
       const T = G.touch;
-      set('hint', G.econHint ? G.econHint : v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : '');
+      set('hint', G.econHint ? G.econHint : v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : v.kind === 'boat' ? (T ? 'Spaken styr · GAS · BACK' : 'W gas · S back · A/D styr · F kliv ur') : v.kind === 'cycle' ? (T ? 'Spaken styr · TRAMPA · BROMS' : 'W trampa · S/Mellanslag broms · A/D styr · F kliv av') : '');
     } else {
       set('speed', ''); $('vbar').style.display = 'none';
       const n = p.dead || p.down ? null : p.nearestVehicle(), T = G.touch;
@@ -80,10 +80,12 @@ function blips(ctx, tf, sizeK, range, placeRange = range) {
     if (v.destroyed || v.driver === 'player' || Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) > range) continue;
     const [x, y] = tf(v.pos.x, v.pos.z), air = v.kind === 'heli' || v.kind === 'plane';
     if (v.cop && v.driver) { ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 4.2 * sizeK, 0, 7); ctx.fill(); }
+    else if (v.kind === 'boat') { const k = sizeK * (range < 1e4 ? 1 : 0.9); ctx.fillStyle = '#9fe6ff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 3.8 * k); ctx.lineTo(x + 2.8 * k, y + 2.8 * k); ctx.lineTo(x - 2.8 * k, y + 2.8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); }   // boats: also on the big map
     else if (air) { ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * sizeK}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v.kind === 'heli' ? 'H' : '✈', x, y); }
     else if (range < 1e4) { ctx.fillStyle = v.driver ? 'rgba(255,255,255,0.75)' : 'rgba(190,200,210,0.6)'; ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2); }
   }
   for (const n of G.peds) if (n.cop && !n.dead) { const [x, y] = tf(n.pos.x, n.pos.z); ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 3 * sizeK, 0, 7); ctx.fill(); }
+  if (G.mpBlips) G.mpBlips(ctx, tf, sizeK);   // other online players (js/online.js)
 }
 function arrow(ctx, x, y, ang, s) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(0, -8 * s); ctx.lineTo(5.5 * s, 6 * s); ctx.lineTo(0, 3 * s); ctx.lineTo(-5.5 * s, 6 * s); ctx.closePath();

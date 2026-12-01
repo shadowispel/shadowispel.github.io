@@ -72,6 +72,7 @@ function rayEntities(o, d, maxT, ignoreVeh) {
     const qx = o.x + d.x * t, qy = o.y + d.y * t, qz = o.z + d.z * t;
     if (Math.hypot(qx - p.pos.x, qz - p.pos.z) < 0.42 && qy > p.pos.y - 0.1 && qy < p.pos.y + 1.9) { bt = t; best = { ped: p, head: qy > p.pos.y + 1.5, leg: qy < p.pos.y + 0.8 }; }
   }
+  if (G.mpRay) { const r = G.mpRay(o, d, bt); if (r) { bt = r.t; best = r; } }   // other online players (js/online.js)
   for (const v of G.vehicles) {
     if (!v.active || v === ignoreVeh) continue;
     const air = v.kind === 'heli' || v.kind === 'plane', cy = v.pos.y + (air ? 1.6 : 0.8), r = v.spec.r * (air ? 0.8 : 0.85);
@@ -112,7 +113,7 @@ function fireBullet(w, kind) {
     const t = he ? he.t : ts; c.copy(o).addScaledVector(d, t);
     const dmg = w.dmg * (1 - 0.6 * smoothstep(w.falloff[0], w.falloff[1], t));
     if (i % 2 === 0 || !w.pellets) fx.tracer(o, c);
-    if (he && he.ped) { const was = he.ped.dead; he.ped.hurt(dmg * (he.head ? 2.6 : he.leg ? 0.7 : 1), true, d.x, d.z); fx.spawn(c.x, c.y, c.z, -d.x, 0.5, -d.z, 0.25, 0.14, 0.5, 0.45, 0.05, 0.05, 0.7); hitAny = true; if (!was && he.ped.dead) killed = true; }
+    if (he && he.ped) { const was = he.ped.dead; he.ped.hurt(dmg * (he.head ? 2.6 : he.leg ? 0.7 : he.ped.swat ? 0.65 : 1), true, d.x, d.z); fx.spawn(c.x, c.y, c.z, -d.x, 0.5, -d.z, 0.25, 0.14, 0.5, 0.45, 0.05, 0.05, 0.7); hitAny = true; if (!was && he.ped.dead) killed = true; }
     else if (he && he.veh) { he.veh.damage(dmg * 0.8, true); fx.sparks(c, 4); if (i === 0) sfx.ping(t); hitAny = true; if (G.onVehicleShot) G.onVehicleShot(he.veh); }
     else if (ts < w.range) { staticNormal(c.x, c.y, c.z, d.x, d.y, d.z, nrm); decal(c, nrm); if (nrm.y > 0.9) fx.dust(c.x, c.y, c.z, 0.55, 0.5, 0.42); else { fx.sparks(c, 2); fx.spawn(c.x, c.y, c.z, nrm.x, 0.4, nrm.z, 0.5, 0.15, 0.6, 0.62, 0.62, 0.6, 0.5); } if (i === 0) sfx.thud(t); }
   }
@@ -154,20 +155,22 @@ function melee(w) {
     if (n.dead) continue; const dx = n.pos.x - p.pos.x, dz = n.pos.z - p.pos.z, dist = Math.hypot(dx, dz);
     if (dist < w.reach && Math.abs(n.pos.y - p.pos.y) < 1.5 && (dx * fx_ + dz * fz) / (dist || 1) > 0.3) { n.hurt(w.dmg, true, fx_, fz, true); sfx.hit(); addShake(0.06); inv.hit = 0.15; return; }
   }
+  if (G.mpMelee && G.mpMelee(p, w, fx_, fz)) { sfx.hit(); addShake(0.06); inv.hit = 0.15; return; }   // other online players
   for (const v of G.vehicles) if (v.active && Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) < v.spec.r + 0.9) { v.damage(w.model ? 8 : 2, true); sfx.punch(); if (w.model) { t3.copy(p.pos); t3.y += 1; fx.sparks(t3, 3); } return; }
 }
 
 export function explodeAt(p, radius, byPlayer, src) {
+  if (G.mpBlast) G.mpBlast(p, radius, byPlayer, src);   // other online players: hits + the blast on their screens
   for (const v of G.vehicles) {
     if (v === src || v.destroyed || !v.active) continue; const dist = v.pos.distanceTo(p); if (dist > radius + v.spec.r) continue;
     const k = clamp(1 - dist / (radius + v.spec.r), 0, 1); v.damage(420 * k, byPlayer);
     const dx = v.pos.x - p.x, dz = v.pos.z - p.z, l = Math.hypot(dx, dz) || 1; v.vel.x += dx / l * 9 * k / v.spec.mass; v.vel.z += dz / l * 9 * k / v.spec.mass; v.vel.y += 4 * k; v.wake();
   }
-  for (const n of G.peds) { const dist = n.pos.distanceTo(p); if (dist < radius) { const k = 1 - dist / radius; n.hurt(220 * k, byPlayer, n.pos.x - p.x, n.pos.z - p.z, false, 4 + 12 * k, 3 + 6 * k); } }
+  for (const n of G.peds) { const dist = n.pos.distanceTo(p); if (dist < radius && !(G.wallBetween && G.wallBetween(p, n.pos))) { const k = 1 - dist / radius; n.hurt(220 * k, byPlayer, n.pos.x - p.x, n.pos.z - p.z, false, 4 + 12 * k, 3 + 6 * k); } }
   const pl = G.player, dist = pl.pos.distanceTo(p);
-  if (dist < radius) { const k = 1 - dist / radius, dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, l = Math.hypot(dx, dz) || 1; if (!pl.dead) pl.damage(120 * k * (pl.vehicle ? 0.35 : 1)); if (!pl.vehicle && k > 0.12) pl.knock(dx / l * (3 + 11 * k), 3 + 5 * k, dz / l * (3 + 11 * k), 0.3); }
+  if (dist < radius && !(G.wallBetween && G.wallBetween(p, pl.pos))) { const k = 1 - dist / radius, dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, l = Math.hypot(dx, dz) || 1; if (!pl.dead) pl.damage(120 * k * (pl.vehicle ? 0.35 : 1)); if (!pl.vehicle && k > 0.12) pl.knock(dx / l * (3 + 11 * k), 3 + 5 * k, dz / l * (3 + 11 * k), 0.3); }
   addShake(clamp(1.2 - dist / 60, 0, 1));
-  if (byPlayer && G.police) G.police.crime(1.0);
+  if (byPlayer && G.police) G.police.crime(2);
   if (G.onGunfire) G.onGunfire(p);
 }
 
@@ -203,7 +206,26 @@ export function addPickup(kind, x, z, o = {}) {
 }
 export function dropWeapon(kind, pos, amount) { if (WEAPONS[kind]) addPickup(kind, pos.x + (Math.random() - 0.5), pos.z + (Math.random() - 0.5), { drop: true, life: 90, amount }); }
 
+// ---------------- saved loadout: weapons, ammunition, the selected weapon and the vest survive closing the page ----------------
+let saveT = 0, saved = '';
+export function saveLoadout() {
+  if (!G.player) return; const s = JSON.stringify({ cur: inv.cur, has: inv.has, mag: inv.mag, ammo: inv.ammo, armor: Math.round(G.player.armor) });
+  if (s === saved) return; saved = s; try { localStorage.setItem('frizon_inv', s); } catch (e) { /* private mode: nothing is kept */ }
+}
+export function loadLoadout() {
+  try {
+    const d = JSON.parse(localStorage.getItem('frizon_inv') || 'null'); if (!d || typeof d !== 'object' || !d.has) return;
+    for (const k in WEAPONS) {
+      const w = WEAPONS[k]; if (!d.has[k]) continue; inv.has[k] = true;
+      if (!w.melee) { inv.mag[k] = clamp(Math.round(+(d.mag || {})[k] || 0), 0, w.mag || 0); inv.ammo[k] = clamp(Math.round(+(d.ammo || {})[k] || 0), 0, w.max || 0); }
+    }
+    if (WEAPONS[d.cur] && inv.has[d.cur]) inv.cur = d.cur;
+    G.player.armor = clamp(+d.armor || 0, 0, 100);
+  } catch (e) { /* damaged save: start fresh */ }
+}
+
 export function initWeapons() {
+  addEventListener('pagehide', saveLoadout);
   G.explodeAt = explodeAt; G.inv = inv;
   const cnt = {};
   for (const s of pickupSpots) {
@@ -213,12 +235,13 @@ export function initWeapons() {
     else addPickup(kind, s.x, s.z);
   }
   G.onPedDied = n => {
-    if (n.cop && n.person.gun) { dropWeapon(n.person.gunLong ? 'smg' : 'pistol', n.pos, n.person.gunLong ? 30 : 17); setGun(n.person, null); }
+    if (n.cop && n.person.gun) { const k = n.gun || (n.person.gunLong ? 'smg' : 'pistol'); dropWeapon(k, n.pos, k === 'pistol' ? 17 : 30); setGun(n.person, null); }
     else if (!n.cop && Math.random() < 0.55 && groundY(n.pos.x, n.pos.z) > -0.5) addPickup('cash', n.pos.x + (Math.random() - 0.5), n.pos.z + (Math.random() - 0.5), { drop: true, life: 60, amount: cashAmount(20, 150) });   // a wallet
   };
 }
 
 export function updateWeapons(dt) {
+  saveT -= dt; if (saveT <= 0) { saveT = 2; saveLoadout(); }
   const p = G.player, m = G.mouse, kind = usable(), w = kind ? WEAPONS[kind] : null, cur = WEAPONS[inv.cur];
   inv.cool -= dt; inv.hit -= dt; inv.kill -= dt;
   inv.bloom = Math.max(0, inv.bloom - dt * 0.07);
@@ -258,8 +281,10 @@ export function updateWeapons(dt) {
     const r = rockets[i], q = r.m.position; r.life -= dt; q.addScaledVector(r.v, dt);
     fx.spawn(q.x, q.y, q.z, 0, 0.3, 0, 0.7, 0.35, 0.9, 0.75, 0.75, 0.75, 0.5); fx.spawn(q.x, q.y, q.z, 0, 0, 0, 0.12, 0.4, 0, 1, 0.6, 0.1, 1);
     let hit = r.life <= 0 || pointBlocked(q.x, q.y, q.z);
+    if (!hit && G.wallBetween) { t3.copy(q).addScaledVector(r.v, -dt); if (G.wallBetween(t3, q)) { q.copy(t3); hit = true; } }   // room walls are thin (js/interiors.js)
     if (!hit) for (const v2 of G.vehicles) if (v2.active && v2 !== p.vehicle && v2.pos.distanceTo(q) < v2.spec.r + 0.6) { hit = true; break; }
     if (!hit) for (const n of G.peds) if (!n.dead && Math.hypot(n.pos.x - q.x, n.pos.z - q.z) < 0.8 && Math.abs(n.pos.y + 1 - q.y) < 1.2) { hit = true; break; }
+    if (!hit && G.mpNear) hit = G.mpNear(q);
     if (hit) { G.scene.remove(r.m); rockets.splice(i, 1); fx.boom(q, 10); sfx.boom(G.camera.position.distanceTo(q)); explodeAt(q.clone(), 10, r.byPlayer, null); }
   }
   for (let i = grenades.length - 1; i >= 0; i--) {

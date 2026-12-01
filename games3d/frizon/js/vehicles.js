@@ -16,8 +16,15 @@ export const SPECS = {
   pickup:     { seat: [0.38, 0.63, 0.25], model: 'car_pickup', kind: 'car',  max: 41, acc: 9,  grip: 6.5, off: 0.88, hp: 150, r: 2.1, mass: 1.8, cam: 9,   name: 'Pickup' },
   van:        { seat: [0.38, 0.55, 0.55], model: 'car_van',    kind: 'car',  max: 35, acc: 7,  grip: 6.0, off: 0.50, hp: 140, r: 2.1, mass: 2.0, cam: 9.5, name: 'Skåpbil' },
   police:     { seat: [0.355, 0.46, 0.12], model: 'car_police', kind: 'car',  max: 55, acc: 14, grip: 9.0, off: 0.65, hp: 140, r: 1.9, mass: 1.5, cam: 7.5, name: 'Polisbil', color: 0x14151a },
+  swat:       { seat: [0.38, 0.55, 0.55], model: 'car_van',    kind: 'car',  max: 42, acc: 10, grip: 7.0, off: 0.60, hp: 260, r: 2.1, mass: 2.6, cam: 9.5, name: 'Insatsbil', color: 0x101113 },
   quad:       { seat: [0, 0.85, -0.45], model: 'quad',       kind: 'quad', max: 31, acc: 12, grip: 8.0, off: 1.0,  hp: 70,  r: 1.0, mass: 0.5, cam: 5.5, name: 'Fyrhjuling' },
   motorcycle: { seat: [0, 0.83, -0.33], model: 'motorcycle', kind: 'bike', max: 62, acc: 17, grip: 8.5, off: 0.50, hp: 60,  r: 0.9, mass: 0.35, cam: 5.5, name: 'Motorcykel' },
+  // pedal power (tops out around 11 m/s on the flat, more downhill): crash = speed (m/s) that throws you off, brake = m/s² on S / Space, rev = how fast you can roll it backwards (share of max), cyc = rider IK targets (bottom bracket y/z, crank length, grip x/y/z)
+  bicycle:    { seat: [0, 0.86, -0.24], model: 'bicycle',    kind: 'cycle', max: 15.5, acc: 4.2, grip: 8.0, off: 0.55, hp: 25, r: 0.8, mass: 0.15, cam: 5, crash: 6, brake: 7, rev: 0.1, name: 'Cykel', cyc: { bb: [0.28, -0.04], cr: 0.17, bar: [0.26, 0.99, 0.27] } },
+  // boats: draft = how deep the keel sits below the water surface, turn = rudder authority, ride = sit astride (jet ski)
+  motorboat:  { seat: [0, 0.80, -0.75], model: 'motorboat',  kind: 'boat', max: 14, acc: 4.2, grip: 2.4, turn: 1.3, draft: 0.30, hp: 80, r: 2.1, mass: 1.0, cam: 8.5, crash: 20, name: 'Motorbåt' },
+  speedboat:  { seat: [-0.45, 0.78, -0.62], model: 'speedboat', kind: 'boat', max: 28, acc: 7.5, grip: 2.8, turn: 1.25, draft: 0.32, hp: 100, r: 2.6, mass: 1.4, cam: 10, crash: 20, name: 'Racerbåt' },
+  jetski:     { seat: [0, 0.86, -0.45], model: 'jetski',     kind: 'boat', ride: true, max: 20, acc: 8, grip: 3.6, turn: 1.9, draft: 0.20, hp: 45, r: 1.2, mass: 0.35, cam: 6, crash: 9, name: 'Vattenskoter' },
   heli:       { seat: [0.33, 0.75, 1.5], model: 'helicopter', kind: 'heli', hp: 170, r: 3.0, mass: 2.0, cam: 17, name: 'Helikopter' },
   plane:      { seat: [0.3, 1.05, 0.6], model: 'plane',      kind: 'plane', hp: 120, r: 3.6, mass: 1.5, cam: 17, name: 'Propellerplan',
                 fl: { vs: 24, vmax: 62, thrust: 5.0, pitch: 2.4, stab: 7, dp: 2.6, roll: 5.5, dr: 3.6, yaw: 1.2, wv: 3, dy: 2, gmax: 5.5, vne: 82, sink: 5.5, vc: 45, stick: 2.2 } },
@@ -45,6 +52,15 @@ const charred = new THREE.MeshStandardMaterial({ color: 0x151412, roughness: 1 }
 const dP = new THREE.Vector3(), dD = new THREE.Vector3(), dPL = new THREE.Vector3(), dDL = new THREE.Vector3();
 const m4 = new THREE.Matrix4(), vR = new THREE.Vector3(), vF = new THREE.Vector3(), vN = new THREE.Vector3(), probe = { x: 0, z: 0 };
 const isAir = k => k === 'heli' || k === 'plane';
+export const seatMode = v => v.kind === 'bike' || v.spec.ride ? 'ride' : v.kind === 'quad' ? 'quad' : v.kind === 'cycle' ? 'cycle' : 'sit';
+const cycS = { mode: 'cycle', crank: 0, cyc: null, seat: null };
+// A hard enough crash throws the driver out: over the handlebars of a motorcycle / quad easily, through the windscreen of a car
+// only in a heavy head-on hit. front: how straight into the nose the hit was (1 = dead ahead). Never from aircraft.
+function crashOut(c, vx, vz, imp, front, byP) {
+  const k = c.kind, lim = c.spec.crash || (k === 'bike' || k === 'quad' ? 9 : k === 'car' && front > 0.7 ? 22 : 1e9);   // bicycle 6, jet ski 9, boats 20
+  if (imp <= lim || !c.driver) return;
+  if (c.driver === 'player') G.player.thrown(c, vx, vz, imp, k === 'car'); else if (G.throwOut) G.throwOut(c, vx, vz, imp, byP);
+}
 
 export class Vehicle {
   constructor(type, x, z, yaw = 0, color) {
@@ -57,12 +73,15 @@ export class Vehicle {
     this.driver = null; this.onGround = true; this.destroyed = false; this.inScene = false; this.asleep = false; this.fuse = -1; this.wreckT = 0; this.fxT = 0; this.lean = 0;
     this.wheelR = info[s.model].wheelR || 0.34; this.len = info[s.model].size.z; this.byPlayer = false; this.lastHitT = -99;
     for (const w of this.wheels) { w.rotation.order = 'YXZ'; w.userData.y0 = w.position.y; }
-    const roof = { sedan: 1.45, police: 1.45, sport: 1.15, muscle: 1.35, suv: 1.85, pickup: 1.85, van: 2.2 }[type];
+    const roof = { sedan: 1.45, police: 1.45, sport: 1.15, muscle: 1.35, suv: 1.85, pickup: 1.85, van: 2.2, swat: 2.2 }[type];
     this.recline = roof ? Math.acos(clamp((roof - 0.1 - (s.seat[1] + 0.1)) / 0.88, 0.55, 1)) : 0;
     this.doorA = [0, 0]; this.doorT = [0, 0]; this.bodyPitch = 0; this.bodyRoll = 0; this.prevVf = 0; this.rider = null;
     this.group.rotation.order = 'YXZ';
     this.q = new THREE.Quaternion().setFromEuler(eul.set(0, yaw, 0, 'YXZ')); this.wp = this.wy = this.wr = 0; this.cE = this.cA = this.cR = 0; this.spinD = 0; this.warn = ''; this.gLoad = 1;
     this.gear = this.group.getObjectByName('gear') || null; this.gearOut = true;
+    this.bobP = Math.random() * 20; this.fxW = 0; this.hb = info[s.model].size.x / 2; this.crank = 0; this.crankN = this.standN = null;   // (same fields on every vehicle: keeps them one shape for the JIT)
+    if (s.kind === 'boat') this.pos.y = -s.draft;   // afloat
+    if (s.kind === 'cycle') { this.lean = -0.17; this.crankN = this.group.getObjectByName('crank'); this.standN = this.group.getObjectByName('stand'); }   // on its kick stand
     this.place();
   }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -76,7 +95,7 @@ export class Vehicle {
   // put a seated dummy driver in the vehicle (NPC traffic / police)
   addRider(o) {
     if (this.rider) return; const R = makePerson(o), s = this.spec.seat, k = this.kind;
-    animate(R, 0, { mode: k === 'bike' ? 'ride' : k === 'quad' ? 'quad' : 'sit', recline: this.recline }, 0);
+    animate(R, 0, { mode: seatMode(this), recline: this.recline, crank: this.crank, cyc: this.spec.cyc, seat: s }, 0);
     R.group.position.set(s[0], s[1] + 0.1 - R.hipsH, s[2]); this.chassis.add(R.group); this.rider = R;
   }
   removeRider() { if (this.rider) { this.chassis.remove(this.rider.group); freePerson(this.rider); this.rider = null; } }
@@ -129,15 +148,16 @@ export class Vehicle {
   update(dt) {
     const p = this.pos;
     if (this.destroyed) {
-      this.wreckT -= dt; this.vel.multiplyScalar(1 - Math.min(1, dt * 2)); this.vel.y -= 20 * dt;
-      p.addScaledVector(this.vel, dt); const gy = this.sunk ? getH(p.x, p.z) - 0.5 : groundY(p.x, p.z);
+      this.wreckT -= dt; this.vel.multiplyScalar(1 - Math.min(1, dt * 2)); this.vel.y -= 20 * dt; if (this.kind === 'boat' && p.y < 0) this.vel.y = Math.max(this.vel.y, -0.5);   // a burnt-out boat goes down slowly
+      p.addScaledVector(this.vel, dt); const gy = this.sunk || this.kind === 'boat' ? getH(p.x, p.z) - 0.5 : groundY(p.x, p.z);
       if (p.y < gy) { p.y = gy; this.vel.y = 0; }
-      this.fxT -= dt; if (!this.sunk && this.fxT < 0 && this.wreckT > 15) { this.fxT = 0.12; vR.copy(p).y += 1.2; fx.smoke(vR, 0.1, 1.1); if (this.wreckT > 30) fx.fire(vR); }
+      this.fxT -= dt; if (!this.sunk && this.fxT < 0 && this.wreckT > 15 && p.y > -1.2) { this.fxT = 0.12; vR.copy(p).y += 1.2; fx.smoke(vR, 0.1, 1.1); if (this.wreckT > 30) fx.fire(vR); }
       this.group.position.copy(p); return;
     }
     for (let i = 0; i < 2; i++) this.doorA[i] += clamp(this.doorT[i] - this.doorA[i], -dt * 5, dt * 5);
     if (this.fuse >= 0) { this.fuse -= dt; if (this.fuse < 0) { this.explode(); return; } }
-    if (this.kind === 'heli') this.updateHeli(dt); else if (this.kind === 'plane') this.updatePlane(dt); else this.updateGround(dt);
+    if (this.kind === 'heli') this.updateHeli(dt); else if (this.kind === 'plane') this.updatePlane(dt); else if (this.kind === 'boat') this.updateBoat(dt); else this.updateGround(dt);
+    if (this.rider && this.crankN) { cycS.crank = this.crank; cycS.cyc = this.spec.cyc; cycS.seat = this.spec.seat; animate(this.rider, dt, cycS, 10); }   // NPC cyclist pedals
     p.x = clamp(p.x, -HALF + 20, HALF - 20); p.z = clamp(p.z, -HALF + 20, HALF - 20);
     // damage smoke / fire
     if (this.hp < this.maxHp * 0.4) {
@@ -163,6 +183,7 @@ export class Vehicle {
       m4.makeBasis(vR, vN, vF); g.quaternion.setFromRotationMatrix(m4);
       this.wheels.forEach((w, i) => { w.rotation.x = this.spin; if (i < 2 && (this.wheels.length === 4 || i === 0)) w.rotation.y = this.steer * 0.45; });
       this.chassis.rotation.set(this.bodyPitch, 0, this.bodyRoll);
+      if (this.crankN) { this.crankN.rotation.x = this.crank; this.standN.rotation.x = this.driver ? 1.2 : 0; }   // pedals turn, kick stand folds up while ridden
     }
     for (let i = 0; i < 2; i++) { const d = this.doors[i]; if (d) d.rotation.y = (i === 0 ? -1 : 1) * this.doorA[i]; }
     if (this.rotorMain) this.rotorMain.rotation.y += this.rotor * 0.9;
@@ -182,7 +203,7 @@ export class Vehicle {
     if (!h) return 0;
     p.x += probe.x - ox; p.z += probe.z - oz;
     const vn = v.x * h.nx + v.z * h.nz; if (vn >= 0) return 0;
-    if (vn < -9 && this.driver === 'player' && (this.kind === 'bike' || this.kind === 'quad')) G.player.thrown(this, v.x, v.z, -vn);   // over the handlebars
+    if (off >= 0 && this.driver) crashOut(this, v.x, v.z, -vn, -(sy * h.nx + cy * h.nz), this.byPlayer && G.now - this.lastHitT < 4);   // over the handlebars / through the windscreen
     v.x -= h.nx * vn * 1.2; v.z -= h.nz * vn * 1.2; v.x *= 0.985; v.z *= 0.985;
     const imp = -vn;
     if (off !== 0) this.yaw += clamp(cy * h.nx - sy * h.nz, -1, 1) * Math.min(imp, 12) * 0.035 * Math.sign(off);
@@ -207,21 +228,22 @@ export class Vehicle {
       const maxV = s.max * offK;
       if (parked) { vf -= vf * Math.min(1, dt * 2.5); vr -= vr * Math.min(1, dt * 6); }
       else {
-        if (inp.t > 0) vf += vf < -0.5 ? 24 * dt : s.acc * inp.t * offK * Math.max(0, 1 - vf / maxV) * dt;
-        else if (inp.t < 0) vf += vf > 0.5 ? 28 * inp.t * dt : s.acc * 0.6 * inp.t * Math.max(0, 1 + vf / (maxV * 0.3)) * dt;
-        vf -= vf * (0.1 + (1 - offK) * 0.8 + (inp.t === 0 ? 0.3 : 0)) * dt;
-        if (inp.hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
-        vr -= vr * Math.min(1, s.grip * gripK * (inp.hb ? 0.2 : 1) * dt);
+        if (inp.t > 0) vf += vf < -0.5 ? 24 * dt : s.acc * inp.t * offK * (this.npc && this.crankN ? 0.55 : 1) * Math.max(0, 1 - vf / maxV) * dt;   // (town cyclists take it easy)
+        else if (inp.t < 0) vf += vf > 0.5 ? (s.brake || 28) * inp.t * dt : s.acc * 0.6 * inp.t * Math.max(0, 1 + vf / (maxV * (s.rev || 0.3))) * dt;
+        vf -= vf * (0.1 + (1 - offK) * 0.8 + (inp.t === 0 ? (s.brake ? 0.06 : 0.3) : 0)) * dt;   // a bicycle freewheels
+        if (inp.hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (s.brake || 9) * dt);
+        vr -= vr * Math.min(1, s.grip * gripK * (inp.hb && !s.brake ? 0.2 : 1) * dt);
       }
       v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr;
       if (!parked) { v.x += this.up.x * 11 * dt; v.z += this.up.z * 11 * dt; }
       this.spin += vf * dt / this.wheelR;
-      if (this.kind !== 'bike') {
+      if (this.crankN && !parked && inp.t > 0) this.crank += Math.max(vf, 1.5) * dt / this.wheelR / 2.2;   // pedalling (it freewheels when you stop)
+      if (this.kind !== 'bike' && this.kind !== 'cycle') {
         const acc = clamp((vf - this.prevVf) / Math.max(dt, 0.001), -40, 40), kb = Math.min(1, dt * 7);
         this.bodyPitch += (clamp(-acc * 0.0045, -0.07, 0.06) - this.bodyPitch) * kb; this.bodyRoll += (clamp(turn * vf * 0.0045, -0.08, 0.08) - this.bodyRoll) * kb;
       }
       this.prevVf = vf;
-      if (this.kind === 'bike') this.lean = lerp(this.lean, clamp(-this.steer * vf * 0.03, -0.6, 0.6), Math.min(1, dt * 6));
+      if (this.kind === 'bike' || this.kind === 'cycle') this.lean = lerp(this.lean, parked && this.crankN && Math.abs(vf) < 1.5 ? -0.17 : clamp(-this.steer * vf * 0.03, -0.6, 0.6), Math.min(1, dt * 6));
       // tyre dust / smoke
       if (this.driver && Math.abs(vf) > 6 && (!paved || Math.abs(vr) > 5) && Math.random() < dt * 20) paved ? fx.dust(p.x - sy * this.len * 0.4, p.y, p.z - cy * this.len * 0.4, 0.75, 0.75, 0.75) : fx.dust(p.x - sy * this.len * 0.4, p.y, p.z - cy * this.len * 0.4);
     }
@@ -248,7 +270,62 @@ export class Vehicle {
         w.position.y += (w.userData.y0 + clamp(groundY(wx, wz) - plane, -0.1, 0.14) - w.position.y) * Math.min(1, dt * 14);
       }
     }
-    if (parked && this.onGround && v.lengthSq() < 0.01 && this.fuse < 0 && this.hp >= s.hp * 0.45 && this.doorA[0] === this.doorT[0] && this.doorA[1] === this.doorT[1]) { v.set(0, 0, 0); this.bodyPitch = this.bodyRoll = 0; this.asleep = true; }
+    if (parked && this.onGround && v.lengthSq() < 0.01 && (!this.crankN || this.lean < -0.16) && this.fuse < 0 && this.hp >= s.hp * 0.45 && this.doorA[0] === this.doorT[0] && this.doorA[1] === this.doorT[1]) { v.set(0, 0, 0); this.bodyPitch = this.bodyRoll = 0; this.asleep = true; }
+  }
+
+  // Boats float at the sea surface (y = 0): they bob and roll, lift the bow with speed, steer only while moving and drift to a
+  // stop on water drag. Shallow water grounds them (sharp slow-down, damage at speed); a quay, jetty or the shore stops them dead.
+  updateBoat(dt) {
+    const s = this.spec, inp = this.input, p = this.pos, v = this.vel, on = !!this.driver, base = -s.draft, t = G.now + this.bobP;
+    this.steer += clamp((on ? inp.s : 0) - this.steer, -dt * 3, dt * 3);
+    const gy = groundY(p.x, p.z), wet = gy < base - 0.12, air = p.y > base + 0.7;   // keel clear of the bottom / jumping off a wave
+    let sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), vf = v.x * sy + v.z * cy, vr = v.x * cy - v.z * sy;
+    const mv = Math.abs(vf) < 1.2 && on && inp.t ? inp.t * 1.2 : vf;   // (the propeller wash still swings the stern when you are pinned against a jetty)
+    const turn = air ? 0 : this.steer * clamp(mv / 4, -1, 1) * s.turn * (wet ? 1 : 0.3) / (1 + Math.abs(vf) / 45);
+    this.yaw += turn * dt; sy = Math.sin(this.yaw); cy = Math.cos(this.yaw); vf = v.x * sy + v.z * cy; vr = v.x * cy - v.z * sy;
+    if (!air) {
+      const mx = s.max * 1.15, k = wet ? 1 : 0.35;   // aground the propeller barely bites: back off with S
+      if (on && inp.t > 0) vf += s.acc * inp.t * k * Math.max(0, 1 - vf / mx) * dt;
+      else if (on && inp.t < 0) vf += (vf > 0.5 ? s.acc * 1.3 : s.acc * 0.5 * Math.max(0, 1 + vf / (s.max * 0.25))) * inp.t * k * dt;
+      vf -= vf * (0.04 + (on && inp.t ? 0 : 0.3)) * dt; vr -= vr * Math.min(1, s.grip * dt);
+      if (!wet) { const kb = Math.min(1, dt * 3.5); vf -= vf * kb; vr -= vr * kb; if (Math.abs(vf) > 5) this.damage((Math.abs(vf) - 5) * 4 * dt); }
+    }
+    v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr;
+    const ox = p.x, oz = p.z; p.x += v.x * dt; p.z += v.z * dt;
+    // keep the hull in the water: probe the bow (or stern) and the side it slides towards; dry land there undoes the move
+    const dir = vf >= 0 ? 1 : -1, L = this.len * 0.46, bx = p.x + sy * L * dir, bz = p.z + cy * L * dir;
+    if (groundY(bx, bz) > -0.05 || groundY(p.x, p.z) > base + 0.3) {
+      const imp = Math.abs(vf), vx0 = v.x, vz0 = v.z; p.x = ox; p.z = oz; vf *= -0.15; v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr;
+      if (imp > 3) {
+        this.damage((imp - 3) * 3.5); fx.dust(bx, 0, bz, 0.9, 0.93, 0.95); sfx.crash(imp / 20, G.camera.position.distanceTo(p));
+        this.dent(bx, bz, -sy * dir, -cy * dir, clamp((imp - 3) * 0.03, 0.05, 0.3));
+        if (this.driver) crashOut(this, vx0, vz0, imp, 1, this.byPlayer && G.now - this.lastHitT < 4);
+      }
+    } else if (Math.abs(vr) > 0.2) {
+      const sd = Math.sign(vr) * (this.hb + 0.15);
+      if (groundY(p.x + cy * sd, p.z - sy * sd) > -0.05) { p.x = ox; p.z = oz; vr *= -0.2; v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr; }
+    }
+    this.hitStatic(this.len * 0.3, this.hb, dt); this.hitStatic(-this.len * 0.3, this.hb, dt);   // ships, piles, crane legs
+    // float: a gentle swell, a little higher when planing; resting on the bottom in the shallows
+    const sp = Math.hypot(v.x, v.z), calm = 1 - Math.min(1, sp / 10), pl = clamp(vf / s.max, 0, 1);
+    const fy = Math.max(base + Math.sin(t * 1.3) * 0.05 * (0.4 + calm) + 0.1 * pl, gy + 0.02);
+    if (p.y > fy + 0.15 || v.y > 0) { v.y -= 20 * dt; p.y += v.y * dt; if (p.y <= fy) { if (v.y < -4) for (let i = 0; i < 10; i++) fx.spawn(p.x, 0.1, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.8, 0.5, 1, 0.92, 0.95, 0.97, 0.7, 9); p.y = fy; v.y = 0; } }
+    else { p.y += (fy - p.y) * Math.min(1, dt * 5); v.y = 0; }
+    this.onGround = !air;
+    // the hull: bow up with speed (most of it while climbing onto the plane), squat on the throttle, bank into turns, roll on the swell
+    const acc = clamp((vf - this.prevVf) / Math.max(dt, 0.001), -10, 10); this.prevVf = vf;
+    const pitchT = (vf > 0.5 ? -(0.02 + 0.1 * Math.sin(Math.min(1, pl * 1.7) * Math.PI / 2) - 0.045 * pl) : 0) - acc * 0.006 + Math.sin(t * 1.1) * 0.02 * calm;
+    const rollT = clamp(-turn * Math.min(Math.abs(vf), 20) * (s.ride ? 0.035 : 0.018), -0.35, 0.35) + Math.sin(t * 0.9 + 1) * 0.04 * calm, kb = Math.min(1, dt * 3);
+    this.bodyPitch += (pitchT - this.bodyPitch) * kb; this.bodyRoll += (rollT - this.bodyRoll) * kb;
+    // wake: foam spreading from the stern in a V, spray off the bow at speed (only where you can see it)
+    if (this.inScene && wet && !air && (sp > 1.2 || (on && inp.t)) && p.distanceTo(G.camera.position) < 160) {
+      this.fxW += dt * (8 + sp * 3); const L2 = this.len * 0.5;
+      while (this.fxW > 1) {   // (small flecks: the water surface hides the lower half of each)
+        this.fxW -= 1; const sd = Math.random() < 0.5 ? 1 : -1, w = this.hb * (0.2 + Math.random() * 0.7) * sd, o = 0.5 + sp * 0.06, b = Math.random() * 0.8;
+        fx.spawn(p.x - sy * (L2 + b) + cy * w, 0.05, p.z - cy * (L2 + b) - sy * w, -sy * sp * 0.1 + cy * sd * o, 0, -cy * sp * 0.1 - sy * sd * o, 1.4 + Math.random() * 1.2, 0.28 + sp * 0.012, 0.55, 0.94, 0.97, 0.99, 0.5);
+      }
+      if (sp > 7 && Math.random() < dt * sp * 0.9) { const sd = Math.random() < 0.5 ? 1 : -1, bz = L2 * 0.45, w = this.hb * 0.9 * sd; fx.spawn(p.x + sy * bz + cy * w, 0.25, p.z + cy * bz - sy * w, sy * sp * 0.25 + cy * sd * 3, 2 + Math.random() * 2, cy * sp * 0.25 - sy * sd * 3, 0.6, 0.3, 0.9, 0.95, 0.97, 1, 0.7, 9); }
+    }
   }
 
   updateHeli(dt) {
@@ -378,7 +455,7 @@ export function updateVehicles(dt) {
       const vn = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
       a.asleep = b.asleep = false;
       if (vn < 0) {
-        for (const c of [a, b]) if (vn < -9 && c.driver === 'player' && (c.kind === 'bike' || c.kind === 'quad')) G.player.thrown(c, c.vel.x, c.vel.z, -vn);
+        const avx = a.vel.x, avz = a.vel.z, bvx = b.vel.x, bvz = b.vel.z, byP0 = a.driver === 'player' || b.driver === 'player';
         const jm = -(1.3) * vn / (1 / ma + 1 / mb);
         a.vel.x -= nx * jm / ma; a.vel.z -= nz * jm / ma; b.vel.x += nx * jm / mb; b.vel.z += nz * jm / mb;
         if (a.kind === 'plane') a.fs = a.speed; if (b.kind === 'plane') b.fs = b.speed;
@@ -389,6 +466,10 @@ export function updateVehicles(dt) {
           a.dent(a.pos.x + nx * 9, a.pos.z + nz * 9, -nx, -nz, clamp((imp - 4) * 0.045 * mb / t, 0.05, 0.3)); b.dent(b.pos.x - nx * 9, b.pos.z - nz * 9, nx, nz, clamp((imp - 4) * 0.045 * ma / t, 0.05, 0.3));
           vR.set(a.pos.x + nx * a.spec.r * 0.8, a.pos.y + 0.8, a.pos.z + nz * a.spec.r * 0.8); fx.sparks(vR, 10); sfx.crash(imp / 18, G.camera.position.distanceTo(a.pos));
           if (byP && G.onPlayerRam) G.onPlayerRam(a.driver === 'player' ? b : a, imp);
+        }
+        if (imp > 8 || a.kind === 'cycle' || b.kind === 'cycle') {   // the hit each one takes depends on the other's mass (equal masses: the closing speed); a cyclist goes flying from much less
+          crashOut(a, avx, avz, imp * 2 * mb / t, Math.sin(a.yaw) * nx + Math.cos(a.yaw) * nz, byP0 && a.driver !== 'player');
+          crashOut(b, bvx, bvz, imp * 2 * ma / t, -(Math.sin(b.yaw) * nx + Math.cos(b.yaw) * nz), byP0 && b.driver !== 'player');
         }
       }
     }

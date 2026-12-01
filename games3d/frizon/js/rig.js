@@ -124,6 +124,47 @@ export function makePerson(o = {}) {
 // give the geometry back when a person is removed (it is reused for the next one)
 export function freePerson(R) { if (R && R.mesh && !R.freed) { R.freed = true; R.tpl.pool.push(R.mesh.geometry); } }
 
+// ---- worn gear: body-armour vest / helmet ----
+// A shell cut out of the character's own torso (or scalp) triangles, pushed out along the smoothed normals and skinned
+// to the same skeleton, so it follows every animation and the ragdoll exactly. One geometry per body template, one
+// material for everyone, one extra draw call per wearer.
+const gearMats = {};
+function gearGeo(tpl, kind) {
+  const key = 'gear_' + kind; if (tpl[key] !== undefined) return tpl[key];
+  const P = tpl.aPos.array, N = tpl.aNor.array, SI = tpl.aSI.array, sl = tpl.slots, n = tpl.slot.length;
+  let neck = 9, brow = -9; for (let i = 0; i < n; i++) { if (tpl.ov[i]) continue; const s = sl[tpl.slot[i]], y = P[i * 3 + 1]; if (s === 'skin' && SI[i * 4] === CH) neck = Math.min(neck, y); if (s === 'brows') brow = Math.max(brow, y); }
+  if (neck > 8) neck = tpl.joints[HD].y - 0.02; if (brow < -8) brow = tpl.joints[HD].y + 0.17;
+  const vest = kind === 'vest', sel = i => !tpl.ov[i] && (vest ? sl[tpl.slot[i]] === 'torso' && P[i * 3 + 1] < neck - 0.015 : (sl[tpl.slot[i]] === 'skin' || sl[tpl.slot[i]] === 'brows') && SI[i * 4] === HD && P[i * 3 + 1] > brow + 0.004 - 0.075 * Math.min(1, Math.max(0, (0.06 - P[i * 3 + 2]) / 0.1)));   // helmet: down to the brows in front, over the ears and the back of the head
+  const idx = []; for (let i = 0; i < tpl.idx.length; i += 3) { const a = tpl.idx[i], b = tpl.idx[i + 1], c = tpl.idx[i + 2]; if (sel(a) && sel(b) && sel(c)) idx.push(a, b, c); }
+  if (!idx.length) return tpl[key] = null;
+  // smoothed normals (seams share a position) so the pushed-out shell has no cracks
+  const acc = new Map(), k3 = i => Math.round(P[i * 3] * 500) + ',' + Math.round(P[i * 3 + 1] * 500) + ',' + Math.round(P[i * 3 + 2] * 500);
+  for (const i of idx) { const k = k3(i); let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]); a[0] += N[i * 3]; a[1] += N[i * 3 + 1]; a[2] += N[i * 3 + 2]; }
+  const used = [...new Set(idx)], remap = new Map(), pos = [], nor = [], si = [], sw = [], off = vest ? 0.028 : 0.032;
+  for (const i of used) {
+    const a = acc.get(k3(i)), l = Math.hypot(a[0], a[1], a[2]) || 1, nx = a[0] / l, ny = a[1] / l, nz = a[2] / l, y = P[i * 3 + 1];
+    const o = vest ? off + Math.max(0, 0.05 - Math.abs(y - (neck - 0.015))) * 0.12 : off + Math.max(0, ny) * 0.012;   // a little thicker over the shoulders / crown
+    remap.set(i, pos.length / 3); pos.push(P[i * 3] + nx * o, y + ny * o * (vest ? 0.6 : 1), P[i * 3 + 2] + nz * o); nor.push(nx, ny, nz);
+    for (let q = 0; q < 4; q++) { si.push(SI[i * 4 + q]); sw.push(tpl.aSW.array[i * 4 + q]); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setIndex(idx.map(i => remap.get(i)));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 1.2);
+  return tpl[key] = g;
+}
+// on: show / hide the gear piece ('vest' or 'helmet') on a person from makePerson()
+export function setGear(R, kind, on) {
+  let m = R[kind];
+  if (!m) {
+    if (!on) return; const g = gearGeo(R.tpl, kind); if (!g) return;
+    const mt = gearMats[kind] ||= new THREE.MeshStandardMaterial({ color: kind === 'vest' ? 0x3c4247 : 0x24282d, roughness: kind === 'vest' ? 0.92 : 0.55, metalness: 0, side: THREE.DoubleSide });
+    m = R[kind] = new THREE.SkinnedMesh(g, mt); m.bind(R.mesh.skeleton, R.mesh.bindMatrix); m.frustumCulled = false; m.castShadow = true; R.group.add(m);
+  }
+  m.visible = !!on;
+}
+export const setVest = (R, on) => setGear(R, 'vest', on);
+export const setHelmet = (R, on) => setGear(R, 'helmet', on);
+
 const SHORT = { gun_pistol: 1, grenade: 1, bat: 1 };
 export function setGun(R, model, scale = 1) {
   if (R.gun) { R.mount.remove(R.gun); R.gun = null; }
@@ -133,7 +174,12 @@ export function setGun(R, model, scale = 1) {
   R.mount.add(R.gun);
 }
 
-// s: { mode, phase, time, aim, aimPitch, punch (1..0), guard, reload (0..1), throwing (1..0), steer, recline }   rate: smoothing speed (0 = snap)
+// two-bone chain hanging down from joint b1 (rotation.x only): reach (ty, tz) relative to the joint, bending forward at the knee (bend = 1) or back at the elbow (-1)
+function ik(t, b1, b2, ty, tz, l1, l2, bend) {
+  const D = clamp(Math.hypot(ty, tz), Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.002), al = Math.atan2(-tz, -ty);
+  t[b1 * 3] = al - bend * Math.acos(clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1)); t[b2 * 3] = bend * (Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2), -1, 1)));
+}
+// s: { mode, phase, time, aim, aimPitch, punch (1..0), guard, reload (0..1), throwing (1..0), steer, recline, crank / cyc / seat (bicycle) }   rate: smoothing speed (0 = snap)
 export function animate(R, dt, s, rate = 14) {
   const t = R.tgt; t.fill(0);
   const ph = s.phase || 0, sn = Math.sin(ph), time = (s.time || 0) + R.seed;
@@ -157,6 +203,21 @@ export function animate(R, dt, s, rate = 14) {
     case 'sit': { const rc = s.recline || 0;
       t[THL * 3] = t[THR * 3] = -1.42; t[SHL * 3] = t[SHR * 3] = 1.25; t[UAL * 3] = t[UAR * 3] = -1.1 + rc * 0.92; t[UAL * 3 + 2] = 0.1; t[UAR * 3 + 2] = -0.1; t[FAL * 3] = t[FAR * 3] = -0.5 - rc * 0.25;   // the chest leans back by rc, so the arms come down by as much to stay on the wheel t[CH * 3] = -0.1 - rc; t[HD * 3] = 0.08 + rc * 0.85;
       t[UAL * 3] += (s.steer || 0) * 0.25; t[UAR * 3] -= (s.steer || 0) * 0.25; break; }
+    case 'cycle': if (s.cyc) {   // pedalling: the feet follow the pedals and the hands hold the grips (IK in the bicycle's frame, see SPECS.bicycle.cyc)
+      const J = R.tpl.joints, L = R.look, C = s.cyc, S = s.seat, gy = S[1] + 0.1 - R.hipsH, a = s.crank || 0, lean = 0.42, cl = Math.cos(lean), sl = Math.sin(lean);
+      t[CH * 3] = lean; t[HD * 3] = -0.34; t[CH * 3 + 2] = -(s.steer || 0) * 0.06;
+      for (let i = 0; i < 2; i++) {
+        const th = i ? THR : THL, sh = th + 1, b = a + i * Math.PI;
+        ik(t, th, sh, (C.bb[0] + Math.cos(b) * C.cr - gy) / L.h - J[th].y, (C.bb[1] + Math.sin(b) * C.cr - S[2]) / L.w - J[th].z, J[th].y - J[sh].y, J[sh].y - 0.06, 1);
+      }
+      const l2 = Math.hypot(R.tpl.hand.x, R.tpl.hand.y, R.tpl.hand.z);
+      for (let i = 0; i < 2; i++) {
+        const ua = i ? UAR : UAL, ry = J[ua].y - J[CH].y, rz = J[ua].z - J[CH].z, shy = J[CH].y + ry * cl - rz * sl, shz = J[CH].z + ry * sl + rz * cl;   // shoulder after the lean
+        const hy = (C.bar[1] - gy) / L.h - shy, hz = (C.bar[2] - S[2]) / L.w - shz, ly = hy * cl + hz * sl, lz = -hy * sl + hz * cl;   // grip seen from the leaning chest
+        const dx = C.bar[0] / L.w - Math.abs(J[ua].x), l1 = J[ua].y - J[ua + 1].y, D = Math.hypot(ly, lz, dx), g = Math.asin(clamp(dx / D, -0.6, 0.6)), k = Math.cos(g);
+        ik(t, ua, ua + 1, ly, lz, l1 * k, l2 * k, -1); t[ua * 3 + 2] = i ? -g : g;
+      }
+      break; }   // (no targets: the motorcycle pose)
     case 'ride': t[THL * 3] = t[THR * 3] = -1.0; t[THL * 3 + 2] = 0.32; t[THR * 3 + 2] = -0.32; t[SHL * 3] = t[SHR * 3] = 1.5; t[CH * 3] = 0.48; t[HD * 3] = -0.4; t[UAL * 3] = t[UAR * 3] = -1.1; t[UAL * 3 + 2] = 0.22; t[UAR * 3 + 2] = -0.22; t[FAL * 3] = t[FAR * 3] = -0.3;
       t[CH * 3 + 2] = -(s.steer || 0) * 0.12; break;
     case 'quad': t[THL * 3] = t[THR * 3] = -1.15; t[THL * 3 + 2] = 0.42; t[THR * 3 + 2] = -0.42; t[SHL * 3] = t[SHR * 3] = 1.3; t[CH * 3] = 0.22; t[HD * 3] = -0.18; t[UAL * 3] = t[UAR * 3] = -1.0; t[UAL * 3 + 2] = 0.2; t[UAR * 3 + 2] = -0.2; t[FAL * 3] = t[FAR * 3] = -0.45; break;
@@ -179,7 +240,7 @@ export function animate(R, dt, s, rate = 14) {
       t[HD * 3 + 1] = 0.3 * Math.sin(time * 0.37) * Math.sin(time * 0.11); t[FAL * 3] = t[FAR * 3] = -0.14 - 0.03 * Math.sin(time * 1.7); t[THL * 3] = -0.03; t[SHL * 3] = 0.06;
   }
   if (s.guard) { t[UAL * 3] = -0.7; t[FAL * 3] = -1.9; t[UAR * 3] = -0.55; t[FAR * 3] = -1.9; t[CH * 3 + 1] = -0.25; }
-  const seated = s.mode === 'sit' || s.mode === 'ride' || s.mode === 'quad';
+  const seated = s.mode === 'sit' || s.mode === 'ride' || s.mode === 'quad' || s.mode === 'cycle';
   if (R.gun && R.gunLong && !s.aim && !seated && s.mode !== 'swim' && s.mode !== 'dead') {   // low ready: both hands on the weapon
     const sw = s.mode === 'run' ? 0.12 * sn : 0.04 * sn;
     t[UAR * 3] = -0.3 + sw; t[UAR * 3 + 2] = -0.05; t[FAR * 3] = -1.05; t[UAL * 3] = -0.75 + sw; t[UAL * 3 + 2] = -0.55; t[FAL * 3] = -1.1; t[CH * 3 + 1] += -0.15;

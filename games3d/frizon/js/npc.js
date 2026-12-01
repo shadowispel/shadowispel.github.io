@@ -2,7 +2,7 @@ import { THREE, clamp, angDiff, pick } from './util.js';
 import { G } from './state.js';
 import { CITY, groundY, getH, nodes, inRect, surfaceAt } from './terrain.js';
 import { resolveStatic, lineOfSight } from './collide.js';
-import { makePerson, animate, setGun, freePerson } from './rig.js';
+import { makePerson, animate, setGun, freePerson, setVest, setHelmet } from './rig.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw } from './ragdoll.js';
 import { Vehicle } from './vehicles.js';
 import * as fx from './fx.js';
@@ -14,6 +14,9 @@ const q = { x: 0, z: 0 }, a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), sm
 const P = CITY.pitch;
 let copHitT = -9;
 export const COP = { shirt: 0x1c2740, sleeve: 'tee', bottom: 'trousers', pants: 0x14181f, shoes: 0x0c0c0e, acc: 0x141a2c, on: ['acc_cap', 'hair_short'] };
+// insatsstyrkan: dark long-sleeved uniform; vest and helmet are worn gear (rig.js setVest / setHelmet)
+export const SWAT = { shirt: 0x1b2230, sleeve: 'long', bottom: 'trousers', pants: 0x1a202c, shoes: 0x0a0a0b, on: [] };
+const COP_RUN = 6.0, SWAT_RUN = 6.5;   // the player sprints at 8.2 m/s and walks at 4.4: a sprint gets away
 const cornerPos = (c, off = 9.5) => ({ x: CITY.x0 + 7 + c.i * P + c.sx * off + (Math.random() - 0.5) * 2.2, z: CITY.z0 + 7 + c.j * P + c.sz * off + (Math.random() - 0.5) * 2.2 });
 const validC = cornerOK;
 function nextCorner(c, prev) {
@@ -26,14 +29,15 @@ function nextCorner(c, prev) {
 
 export class Ped {
   constructor(x, z, o = {}) {
-    this.cop = !!o.cop;
-    this.person = makePerson(this.cop ? COP : (o.look || {}));
-    this.pos = new THREE.Vector3(x, groundY(x, z), z); this.yaw = o.yaw ?? Math.random() * 6.28; this.hp = this.cop ? 90 : 55;
+    this.cop = !!o.cop; this.swat = this.cop && !!o.swat;
+    this.person = makePerson(this.swat ? SWAT : this.cop ? COP : (o.look || {}));
+    this.pos = new THREE.Vector3(x, groundY(x, z), z); this.yaw = o.yaw ?? Math.random() * 6.28; this.hp = this.swat ? 180 : this.cop ? 90 : 55;
     this.state = o.state || 'walk'; this.act = o.act || 'idle'; this.tough = Math.random() < 0.22; this.phase = Math.random() * 6;
     this.speed = 1.15 + Math.random() * 0.75; if (Math.random() < 0.07) this.speed = 3.4;   // a few joggers
     this.corner = o.corner || null; this.prevCorner = null; this.home = { x, z }; this.target = o.corner && this.state === 'walk' ? cornerPos(o.corner) : null;
     this.wp = null; this.wpPrev = -1; this.dead = false; this.deadT = 0; this.timer = o.timer || 0; this.shootT = 1 + Math.random(); this.punchT = 0; this.stuckT = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.flung = false; this.threat = null; this.dist = 0; this.rag = null; this.rise = null; this.downT = 0; this.stagT = 0; this.stagFwd = false; this.hitT = 0;
-    if (this.cop) setGun(this.person, Math.random() < 0.3 ? 'gun_smg' : 'gun_pistol');
+    if (this.cop) { this.gun = this.swat ? (Math.random() < 0.5 ? 'rifle' : 'smg') : Math.random() < 0.3 ? 'smg' : 'pistol'; setGun(this.person, 'gun_' + this.gun); this.stand = false; this.steady = 0; this.squad = 0; this.raise = 0.4 + Math.random() * 0.2; }
+    if (this.swat) { setVest(this.person, true); setHelmet(this.person, true); }
     this.person.group.position.copy(this.pos); this.person.group.rotation.y = this.yaw;
     G.scene.add(this.person.group); G.peds.push(this);
   }
@@ -41,7 +45,7 @@ export class Ped {
   die(byPlayer) {
     if (this.dead) return; this.dead = true; this.deadT = 0; if (G.onPedDied) G.onPedDied(this);
     if (!this.rag) this.knock(this.vx, this.vy, this.vz, 0.8);
-    if (byPlayer && G.police) G.police.crime(this.cop ? 3 : 1.2);
+    if (byPlayer && G.police) G.police.kill(this);
   }
   // fall over: the body is handed to the ragdoll physics (bias > 0 pushes the upper body, < 0 the legs)
   knock(vx, vy, vz, bias = 0, from = null) {
@@ -60,7 +64,7 @@ export class Ped {
     this.hp -= dmg;
     if (this.rag) pushRagdoll(this.rag, ix * 0.5, up * 0.5, iz * 0.5); else { this.vx += ix; this.vz += iz; }
     if (this.hp <= 0) { this.vy = up; this.die(byPlayer); return; }
-    if (byPlayer && G.police) G.police.crime(this.cop ? 1.5 : 0.3);
+    if (byPlayer && G.police) G.police.crime(this.cop ? 3 : 1);
     if (!this.rag && !this.rise) {
       if (force > 5 || (melee && (dmg >= 30 || this.stagT > 0 || this.hp < 20))) this.knock(this.vx, 1 + up, this.vz, 0.7);
       else if (melee) { this.stagT = 0.7; this.stagFwd = Math.sin(this.yaw) * ix + Math.cos(this.yaw) * iz > 0; }   // hit from behind: stumble forwards
@@ -82,7 +86,7 @@ export class Ped {
     if (this.rag) return;
     sfx.punch(); if (speed > 9) this.hp = 0; else this.hp -= speed * 5;
     this.knock(vx * 0.9, 1.6 + speed * 0.1, vz * 0.9, -0.4);
-    if (this.hp <= 0) this.die(byPlayer); else if (byPlayer && G.police) G.police.crime(this.cop ? 1.5 : 0.4);
+    if (this.hp <= 0) this.die(byPlayer); else if (byPlayer && G.police) G.police.crime(this.cop ? 3 : 1);
   }
 
   update(dt) {
@@ -128,23 +132,25 @@ export class Ped {
       if (w > 0 && !pl.dead) {
         const range = 26 + w * 6, see = dp < 75 && lineOfSight(p.x, p.y + 1.5, p.z, pl.pos.x, pl.pos.y + 1.2, pl.pos.z);
         if (w === 1) {   // one star: they run you down and use their fists, nobody shoots
-          if (dp > 1.5) { tx = pl.pos.x; tz = pl.pos.z; sp = 5.8; }
+          if (dp > 1.5) { tx = pl.pos.x; tz = pl.pos.z; sp = COP_RUN; }
           else { this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 12); this.hitT -= dt; if (this.hitT <= 0 && G.now - copHitT > 0.9 && !pl.vehicle && !pl.down) { this.hitT = 1.3 + Math.random() * 0.7; copHitT = G.now; this.punchT = 1; pl.damage(4); sfx.punch(); } }   // one at a time
           punch = this.punchT;
-        } else {
-          if (dp > 16 || !see) { tx = pl.pos.x; tz = pl.pos.z; sp = 5.6; }
-          else this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 10);
-          aim = see && dp < range; aimPitch = -Math.atan2(pl.pos.y - p.y, dp || 1); this.shootT -= dt;
-          if (aim && this.shootT <= 0) {
-            const smg = this.person.gunLong;
-            this.shootT = Math.max(0.5, 1.4 - w * 0.13) * (0.7 + Math.random() * 0.6) * (smg ? 0.5 : 1);
+        } else {   // two stars and up: chase until in range with a clear line of sight, stop, raise the weapon, then fire - never on the move
+          const R = range + (this.swat ? 12 : 0);
+          if (this.stand ? (!see || dp > R + 3) : (see && dp < R * 0.85)) { this.stand = !this.stand; this.steady = 0; }
+          if (!this.stand) { tx = pl.pos.x + (this.swat ? Math.sin(this.squad * 1.7) * 3 : 0); tz = pl.pos.z + (this.swat ? Math.cos(this.squad * 1.7) * 3 : 0); sp = this.swat ? SWAT_RUN : COP_RUN; }
+          else { this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 10); this.steady += dt; }
+          aim = this.stand; aimPitch = -Math.atan2(pl.pos.y - p.y, dp || 1); this.shootT -= dt;
+          if (aim && this.steady >= this.raise && this.shootT <= 0) {
+            const smg = this.person.gunLong, rifle = this.gun === 'rifle';
+            this.shootT = Math.max(0.5, 1.4 - w * 0.13) * (0.7 + Math.random() * 0.6) * (smg ? 0.5 : 1) * (this.swat ? 0.85 : 1);
             this.yaw = Math.atan2(dxp, dzp);
-            // accuracy falls off with distance: close to nothing at the edge of their range
-            const ch = ((0.08 + 0.03 * w) * (1 - dp / range) + 0.02) * (pl.vehicle ? 0.5 : 1) * (pl.vel.lengthSq() > 30 ? 0.6 : 1);
+            // accuracy falls off with distance: close to nothing at the edge of their range (the insatsstyrka aims better)
+            const ch = ((0.08 + 0.03 * w) * (1 - dp / R) + 0.02) * (pl.vehicle ? 0.5 : 1) * (pl.vel.lengthSq() > 30 ? 0.6 : 1) * (this.swat ? 1.6 : 1);
             a3.set(p.x + Math.sin(this.yaw) * 0.7, p.y + 1.4, p.z + Math.cos(this.yaw) * 0.7); b3.copy(pl.pos); b3.y += 1.1;
             const hit = Math.random() < ch; if (!hit) { b3.x += (Math.random() - 0.5) * 4; b3.y += Math.random() * 1.8; b3.z += (Math.random() - 0.5) * 4; }
-            fx.tracer(a3, b3); fx.flash(a3, 12, 0.04); sfx.shot(smg ? 'smg' : 'pistol', dp);
-            if (hit) { if (pl.vehicle) { pl.vehicle.damage(4 + w); if (Math.random() < 0.25) pl.damage(2 + w); } else pl.damage((smg ? 2 : 3) + w * 0.8); }
+            fx.tracer(a3, b3); fx.flash(a3, 12, 0.04); sfx.shot(rifle ? 'rifle' : smg ? 'smg' : 'pistol', dp); if (G.onCopShot) G.onCopShot(this);
+            if (hit) { if (pl.vehicle) { pl.vehicle.damage(4 + w); if (Math.random() < 0.25) pl.damage(2 + w); } else pl.damage((rifle ? 3.5 : smg ? 2 : 3) + w * 0.8); }
           }
         }
       }
@@ -175,12 +181,14 @@ export class Ped {
       if (this.state === 'walk') { tx = this.target.x; tz = this.target.z; }
     }
     let moving = false;
+    if (G.route && (tx !== null || (this.cop && G.wanted > 0))) { const r = G.route(this, tx ?? pl.pos.x, tz ?? pl.pos.z); if (r) { tx = r.x; tz = r.z; } }   // through the door of a shop / bank (js/interiors.js)
     if (tx !== null) {
       const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz);
       if (l > 0.3) {
         this.yaw += angDiff(Math.atan2(dx, dz), this.yaw) * Math.min(1, dt * 7);
         const ox = p.x, oz = p.z; p.x += Math.sin(this.yaw) * sp * dt; p.z += Math.cos(this.yaw) * sp * dt; moving = true;
         if (near) { q.x = p.x; q.z = p.z; if (resolveStatic(q, 0.33, p.y)) { p.x = q.x; p.z = q.z; } }
+        if (this.cop && groundY(p.x, p.z) < -1.1) { p.x = ox; p.z = oz; }   // police stop at the water's edge (you in a boat / swimming)
         if (Math.hypot(p.x - ox, p.z - oz) < sp * dt * 0.3) { this.stuckT += dt; if (this.stuckT > 0.8) { this.stuckT = 0; this.target = null; this.yaw += 1.5; if (this.state === 'flee') this.threat = { x: p.x + Math.sin(this.yaw), z: p.z + Math.cos(this.yaw) }; } } else this.stuckT = 0;
       }
     }
@@ -255,7 +263,7 @@ export function updatePeds(dt) {
 
 // ---------------- traffic ----------------
 export const drivers = [];
-const TYPES = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup', 'van', 'sport', 'muscle', 'motorcycle', 'sedan', 'van'];
+const TYPES = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup', 'van', 'sport', 'muscle', 'motorcycle', 'sedan', 'van', 'bicycle'];   // (cyclists only in the city)
 class Driver {
   constructor(v, prev, next, look) { this.v = v; this.prev = prev; this.next = next; this.panic = 0; this.stuckT = 0; this.wait = 0; this.hornT = 0; v.driver = this; v.npc = true; v.addRider(look); }
   pickNext() {
@@ -311,6 +319,15 @@ export function ejectDriver(v, scared = true, side = 1, pulled = false) {
   return n;
 }
 
+// a hard crash throws the NPC driver out through the windscreen (or over the handlebars) with the vehicle's speed
+export function throwOut(v, vx, vz, imp, byPlayer) {
+  const d = v.driver; if (!d || d === 'player' || !d.update || v.kind === 'heli' || v.kind === 'plane') return null;
+  const n = ejectDriver(v, false, 1, true); if (!n) return null;
+  if (n.rag) pushRagdoll(n.rag, vx * 0.75, 2.6, vz * 0.75); sfx.punch();
+  n.hp -= Math.max(0, (imp - 8) * 3);
+  if (n.hp <= 0) n.die(byPlayer); else { if (byPlayer && G.police) G.police.crime(n.cop ? 3 : 1); if (!n.cop) n.scare(v.pos, 12); }
+  return n;
+}
 export function scareAround(pos, radius) {
   for (const n of G.peds) if (!n.cop && !n.dead && Math.hypot(n.pos.x - pos.x, n.pos.z - pos.z) < radius) n.scare(pos, 6 + Math.random() * 6);
   for (const d of drivers) if (Math.hypot(d.v.pos.x - pos.x, d.v.pos.z - pos.z) < radius) d.panic = 8;
@@ -335,7 +352,7 @@ export function updateTraffic(dt) {
     let dx = b.x - n.x, dz = b.z - n.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const x = n.x - dz * 3.3 + dx * 4, z = n.z + dx * 3.3 + dz * 4;
     if (G.vehicles.some(v => Math.abs(v.pos.x - x) < 13 && Math.abs(v.pos.z - z) < 13)) continue;
-    const cop = Math.random() < 0.07, v = new Vehicle(cop ? 'police' : pick(TYPES), x, z, Math.atan2(dx, dz));
+    const cop = Math.random() < 0.07, ty = pick(TYPES), v = new Vehicle(cop ? 'police' : ty === 'bicycle' && !n.city ? 'sedan' : ty, x, z, Math.atan2(dx, dz));
     v.vel.set(dx * 8, 0, dz * 8); G.vehicles.push(v); drivers.push(new Driver(v, n, b, cop ? COP : undefined)); if (cop) { v.cop = true; v.patrol = true; }
   }
 }

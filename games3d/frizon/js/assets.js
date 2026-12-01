@@ -5,7 +5,7 @@ import { nightMats } from './env.js';
 export const T = {};            // templates by model name
 export const info = {};         // per model: wheel radius etc.
 export const sirenMats = [];
-const VEH = ['car_sedan', 'car_sport', 'car_muscle', 'car_suv', 'car_pickup', 'car_van', 'car_police', 'quad', 'motorcycle', 'helicopter', 'plane', 'plane_jet', 'plane_bizjet', 'plane_airliner'];
+const VEH = ['car_sedan', 'car_sport', 'car_muscle', 'car_suv', 'car_pickup', 'car_van', 'car_police', 'quad', 'motorcycle', 'helicopter', 'plane', 'plane_jet', 'plane_bizjet', 'plane_airliner', 'bicycle', 'motorboat', 'speedboat', 'jetski'];
 const GUNS = ['gun_pistol', 'gun_smg', 'gun_shotgun', 'gun_rifle', 'gun_rocket', 'gun_sniper', 'grenade', 'bat', 'weapon_case', 'medkit', 'armor_vest', 'ammo_box'];
 export const PROPS = ['tree_oak', 'tree_pine', 'palm', 'cactus', 'rock', 'bush', 'streetlight',
   'traffic_light', 'bench', 'trash_can', 'hydrant', 'bus_stop', 'mailbox', 'planter', 'street_tree', 'billboard', 'cone', 'dumpster', 'newsstand', 'parking_meter', 'stop_sign', 'fence', 'ac_unit', 'water_tank', 'antenna'];
@@ -44,7 +44,7 @@ function fallback(name) {
     else if (!/tree|palm|cactus|bush/.test(name)) g.add(part('body', new THREE.BoxGeometry(name === 'billboard' ? 8 : name === 'fence' ? 4 : 0.6, h, 0.6).translate(0, h / 2, 0), std(0x667077)));
     else g.add(part('body', new THREE.ConeGeometry(h * 0.28, h, 7).translate(0, h * 0.55, 0), std(name === 'cactus' ? 0x4f7f3a : 0x2f6a2a)));
   } else {
-    const air = name === 'helicopter' || name.startsWith('plane'), bike = name === 'motorcycle';
+    const air = name === 'helicopter' || name.startsWith('plane'), bike = name === 'motorcycle' || name === 'bicycle';
     const L = air ? 8 : bike ? 2 : name === 'quad' ? 1.9 : 4.6, W = bike ? 0.4 : air ? 1.5 : name === 'quad' ? 1.1 : 1.85, Hh = air ? 1.8 : 1.1, r = 0.34;
     g.add(part('body', B(W, Hh, L).translate(0, r + Hh / 2, 0), paint));
     const wg = new THREE.CylinderGeometry(r, r, 0.24, 14).rotateZ(Math.PI / 2);

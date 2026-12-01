@@ -76,7 +76,7 @@ export function updateAudio(o) {
   if (!ctx) return; const t = ctx.currentTime;
   const ev = o.engine;   // 0..1 or -1 (off)
   eng.g.gain.setTargetAtTime(ev < 0 ? 0 : 0.07 + ev * 0.07, t, 0.08);
-  if (ev >= 0) { const f = (o.bike ? 70 : 48) + ev * (o.bike ? 190 : 130); eng.o1.frequency.setTargetAtTime(f, t, 0.05); eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05); eng.f.frequency.setTargetAtTime(350 + ev * 1400, t, 0.05); }
+  if (ev >= 0) { const f = o.boat ? 58 + ev * 150 : (o.bike ? 70 : 48) + ev * (o.bike ? 190 : 130); eng.o1.frequency.setTargetAtTime(f, t, 0.05); eng.o2.frequency.setTargetAtTime(f * (o.boat ? 1.5 : 0.5), t, 0.05); eng.f.frequency.setTargetAtTime((o.boat ? 650 : 350) + ev * (o.boat ? 2400 : 1400), t, 0.05); }   // outboard: higher, raspier buzz
   siren.g.gain.setTargetAtTime(o.siren * 0.07, t, 0.2);
   rotor.g.gain.setTargetAtTime(o.rotor * 0.5 + o.wind * 0.25, t, 0.15);
   rotor.cg.gain.setTargetAtTime(o.rotor > 0.01 ? 0.5 : 0, t, 0.1); rotor.cl.frequency.setTargetAtTime(o.prop ? 38 : 13, t, 0.1); rotor.rf.frequency.setTargetAtTime(o.rotor > 0.01 ? 320 : 700, t, 0.1);

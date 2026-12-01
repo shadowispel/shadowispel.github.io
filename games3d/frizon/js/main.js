@@ -9,7 +9,7 @@ import { initAudio, updateAudio, updateAmbience, setMuted, isMuted, suspendAudio
 import { inRect, CITY } from './terrain.js';
 import { updateVehicles, spawnParked } from './vehicles.js';
 import { Player, updateCamera } from './player.js';
-import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS } from './weapons.js';
+import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS, loadLoadout } from './weapons.js';
 import { updatePeds, updateTraffic } from './npc.js';
 import { initPolice, updatePolice, sirenNear } from './police.js';
 import { hud } from './hud.js';
@@ -20,6 +20,8 @@ import { updateProps } from './props.js';
 import * as CityMod from './city.js';
 import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
 import { initEconomy, updateEconomy } from './economy.js';
+import { initInteriors, updateInteriors } from './interiors.js';
+import { initOnline } from './online.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -85,12 +87,14 @@ async function start() {
   const t2 = performance.now(); for (const s of spawns) spawnParked(s); G.timing.cars = performance.now() - t2;
   G.player = new Player(); G.hud = hud;
   initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset });
-  give('pistol', true);
+  try { initInteriors(); } catch (e) { console.error('initInteriors failed', e); }
+  give('pistol', true); loadLoadout(); equip();
   G.onLeaveVehicle = () => equip();
   headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
   G.camYaw = Math.PI; scene.background = null;
   $('menu').style.display = 'none'; G.paused = false;
   hud.msg('Välkommen till FRIZON'); if (!TEST) setTimeout(() => { if (!G.keys.used) hud.toggleHelp(); }, 600);
+  try { initOnline(); } catch (e) { console.warn('online', e); }   // automatic drop-in multiplayer, only on the Spelhallen site (js/online.js)
   last = performance.now(); requestAnimationFrame(frame);
 }
 let basePR = 1, placesBroken = false;
@@ -107,7 +111,8 @@ function step(dt) {
   p.update(dt);
   updateVehicles(dt);
   if (p.vehicle) { p.pos.copy(p.vehicle.pos); p.vel.copy(p.vehicle.vel); }
-  updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt);
+  if (G.mp) G.mp.step(dt);
+  updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
   updateProps(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
@@ -122,7 +127,7 @@ function step(dt) {
   hud.update(dt);
   if (touch.on) touchUpdate();
   const air = v && (v.kind === 'heli' || v.kind === 'plane');
-  updateAudio({ engine: v && !air ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', siren: sirenNear,
+  updateAudio({ engine: v && !air && v.kind !== 'cycle' ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', boat: v && v.kind === 'boat', siren: sirenNear,
     rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
   updateAmbience(dt, { city: inRect(p.pos.x, p.pos.z, CITY, 40) && p.pos.y < 60 ? 1 : 0, night: G.night });
   G.renderer.render(G.scene, G.camera);

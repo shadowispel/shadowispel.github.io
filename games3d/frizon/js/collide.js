@@ -10,6 +10,31 @@ function put(c, x0, z0, x1, z1) {
 }
 export function addBox(x0, z0, x1, z1, top) { put({ box: true, x0, z0, x1, z1, top }, x0, z0, x1, z1); }
 export function addCircle(x, z, r, top, meta) { const c = { box: false, x, z, r, top, meta, dead: false }; put(c, x - r, z - r, x + r, z + r); return c; }
+// Walk-in rooms (js/interiors.js): a hole { x0,z0,x1,z1,y0,y1 } switches off the building boxes it overlaps for points inside it
+// (the room's own walls are ordinary boxes added afterwards); thin boxes are the room walls / ceiling, tested exactly by rays.
+export function addHole(x0, z0, x1, z1, y0, y1) {
+  const h = { x0, z0, x1, z1, y0, y1 };
+  for (let iz = Math.floor(z0 / CG); iz <= Math.floor(z1 / CG); iz++) for (let ix = Math.floor(x0 / CG); ix <= Math.floor(x1 / CG); ix++) { const a = grid.get(key(ix, iz)); if (a) for (const c of a) if (c.box && c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0) { c.holes ||= []; if (!c.holes.includes(h)) c.holes.push(h); } }
+}
+const inHole = (c, x, y, z) => { for (const h of c.holes) if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y >= h.y0 && y < h.y1) return true; return false; };
+const thin = [];   // groups { b: [x0,y0,z0,x1,y1,z1], boxes: [[x0,y0,z0,x1,y1,z1], ...] }
+export function addThin(b, boxes) { thin.push({ b, boxes }); }
+// slab test: entry distance of the ray into box B within [0, maxD] (maxD if missed)
+function slab(B, ox, oy, oz, dx, dy, dz, maxD) {
+  let t0 = 0, t1 = maxD;
+  for (let k = 0; k < 3; k++) {
+    const o = k === 0 ? ox : k === 1 ? oy : oz, d = k === 0 ? dx : k === 1 ? dy : dz, lo = B[k], hi = B[k + 3];
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return maxD; continue; }
+    let a = (lo - o) / d, b = (hi - o) / d; if (a > b) { const t = a; a = b; b = t; }
+    if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return maxD;
+  }
+  return t0;
+}
+export function rayThin(ox, oy, oz, dx, dy, dz, maxD) {
+  let best = maxD;
+  for (const g of thin) { if (slab(g.b, ox, oy, oz, dx, dy, dz, best) >= best) continue; for (const B of g.boxes) { const t = slab(B, ox, oy, oz, dx, dy, dz, best); if (t < best) best = t; } }
+  return best;
+}
 
 const hit = { nx: 0, nz: 0, depth: 0, c: null };
 // Push a circle (p.x, p.z, radius r, feet height y) out of static colliders. Returns hit info or null.
@@ -21,7 +46,7 @@ export function resolveStatic(p, r, y, skipBreakable = false) {
   for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
     const a = grid.get(key(ix, iz)); if (!a) continue;
     for (const c of a) {
-      if (c.dead || c.top < y + 0.4) continue;
+      if (c.dead || c.top < y + 0.4 || (c.holes && inHole(c, p.x, y, p.z))) continue;
       if (skipBreakable && c.meta && c.meta.breakable) { const dx = p.x - c.x, dz = p.z - c.z; if (dx * dx + dz * dz < (r + c.r) * (r + c.r)) brk = c; continue; }
       let nx, nz, depth;
       if (c.box) {
@@ -48,18 +73,21 @@ export function resolveStatic(p, r, y, skipBreakable = false) {
   return res;
 }
 
+// the box collider (a building) containing a point, or null
+export function boxAt(x, y, z) { const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (a) for (const c of a) if (c.box && !c.dead && y < c.top && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return c; return null; }
 export function pointBlocked(x, y, z) {
   if (y < groundY(x, z)) return true;
   const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (!a) return false;
   for (const c of a) {
     if (c.dead || y > c.top) continue;
-    if (c.box) { if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true; }
+    if (c.box) { if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) return true; }
     else if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return true;
   }
   return false;
 }
 // March a ray against terrain + static colliders. Returns hit distance (maxD if nothing).
 export function rayStatic(ox, oy, oz, dx, dy, dz, maxD, step = 1.2) {
+  if (thin.length) maxD = rayThin(ox, oy, oz, dx, dy, dz, maxD);
   for (let d = step; d < maxD; d += step) {
     if (pointBlocked(ox + dx * d, oy + dy * d, oz + dz * d)) {
       let lo = d - step, hi = d;
@@ -78,7 +106,7 @@ export function lineOfSight(ax, ay, az, bx, by, bz) {
 export function supportY(x, z, y) {
   let h = groundY(x, z);
   const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (!a) return h;
-  for (const c of a) if (c.box && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) h = c.top;
+  for (const c of a) if (c.box && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top;
   return h;
 }
 // Surface normal at a static hit point (for bullet holes). dx,dy,dz = incoming ray direction.
@@ -88,6 +116,7 @@ export function staticNormal(x, y, z, dx, dy, dz, out) {
   if (a) for (const c of a) {
     if (c.dead || y > c.top + 0.3) continue;
     if (c.box) {
+      if (c.holes && inHole(c, x, y, z)) continue;
       if (x < c.x0 - 0.3 || x > c.x1 + 0.3 || z < c.z0 - 0.3 || z > c.z1 + 0.3) continue;
       const l = Math.abs(x - c.x0), r = Math.abs(c.x1 - x), t = Math.abs(z - c.z0), b = Math.abs(c.z1 - z), u = Math.abs(c.top - y), m = Math.min(l, r, t, b, u);
       return m === u ? out.set(0, 1, 0) : m === l ? out.set(-1, 0, 0) : m === r ? out.set(1, 0, 0) : m === t ? out.set(0, 0, -1) : out.set(0, 0, 1);

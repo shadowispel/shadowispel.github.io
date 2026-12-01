@@ -6,7 +6,7 @@ import { groundY } from './terrain.js';
 import { pointBlocked, rayStatic, addCircle } from './collide.js';
 import { WEAPONS, inv, give } from './weapons.js';
 import { Vehicle, SPECS, COLORS, removeVehicle } from './vehicles.js';
-import { info } from './assets.js';
+import { info, vehMat } from './assets.js';
 import { scareAround } from './npc.js';
 import { police } from './police.js';
 import { sfx, suspendAudio } from './audio.js';
@@ -52,11 +52,12 @@ export const PLACES = [
 const GUNS = [['pistol', 500], ['smg', 2000], ['shotgun', 2500], ['rifle', 5000], ['sniper', 9000], ['rocket', 18000], ['grenade', 400], ['armor', 1000], ['health', 300]];
 export const CAR_PRICE = { van: 4000, quad: 5000, sedan: 6000, motorcycle: 8000, pickup: 9000, suv: 12000, muscle: 22000, sport: 40000 };
 export const AIR_PRICE = { plane: 90000, stunt: 110000, heli: 120000, bizjet: 300000, jet: 600000, airliner: 900000 };
-const REPAIR = 500, COOL = 240, R_IN = 1.6, R_CAR = 4.2;
+const REPAIR = 500, RESPRAY = 1500, COOL = 240, R_IN = 1.6, R_CAR = 4.2;
 const refill = p => Math.round(p * 0.15 / 5) * 5;
 
 let hooks = {}, shopAt = null, near = null, mode = '', ePrev = false, rob = null, robEl, robBar, robTxt, lastCar = null, visT = 0, mats = [], flashEl, money = 500, status = '';
 const save = () => { try { localStorage.setItem('frizon_money', String(money)); } catch (e) { /* private mode: money just is not kept */ } };
+export const robNow = () => rob;   // the robbery in progress ({ q, t, dur, ... }) or null – read by js/interiors.js
 export function addMoney(n) {
   n = Math.round(n); if (!n) return; money = Math.max(0, money + n); G.money = money; save();
   flashEl.textContent = (n > 0 ? '+' : '−') + kr(Math.abs(n)).replace(' kr', ''); flashEl.className = ''; void flashEl.offsetWidth; flashEl.className = n > 0 ? 'plus' : 'minus';
@@ -110,7 +111,7 @@ function buildWorld() {
     q.hShop = [q.name + ' · E – handla', q.name + ' · tryck HANDLA'];
     if (T.rob) { const st = ' (larmet ger ' + '★'.repeat(T.rob[3]) + ')'; q.hRob = [q.name + ' · E – råna' + st, q.name + ' · tryck RÅNA' + st]; q.hGun = q.name + ' · du behöver ett skjutvapen för att råna'; q.hCool = q.name + ' · nyss rånad – kom tillbaka senare'; }
     if (q.type === 'car') q.hSell = [q.name + ' · E – sälj bilen eller köp', q.name + ' · tryck HANDLA för att sälja'];
-    if (q.type === 'repair') { q.hRep = [q.name + ' · E – laga fordonet (' + kr(REPAIR) + ')', q.name + ' · tryck REPARERA (' + kr(REPAIR) + ')']; q.hFull = q.name + ' · fordonet är helt'; q.hFoot = q.name + ' · kör hit ett skadat fordon'; }
+    if (q.type === 'repair') { q.hSpray = [q.name + ' · E – lacka om och bli av med stjärnorna (' + kr(RESPRAY) + ')', q.name + ' · tryck LACKA OM (' + kr(RESPRAY) + ')']; q.hRep = [q.name + ' · E – laga fordonet (' + kr(REPAIR) + ')', q.name + ' · tryck REPARERA (' + kr(REPAIR) + ')']; q.hFull = q.name + ' · fordonet är helt'; q.hFoot = q.name + ' · kör hit ett skadat fordon'; }
   }
 }
 
@@ -200,6 +201,14 @@ function interact() {
   if (mode === 'shop' || mode === 'sell') openShop(q);
   else if (mode === 'repair') {
     const v = p.vehicle; if (!v) return;
+    if (G.wanted > 0) {   // a new coat of paint: the police no longer recognise the car, as long as none of them is watching
+      if (police.seen) { G.hud.msg('Polisen ser dig – skaka av dem först'); sfx.click(); return; }
+      if (money < RESPRAY) { G.hud.msg('Omlackering kostar ' + kr(RESPRAY) + ' – du har för lite pengar'); sfx.click(); return; }
+      if (!police.respray()) return;
+      let c = v.color; while (c === v.color) c = COLORS[Math.random() * COLORS.length | 0];
+      v.color = c; const m = vehMat(c); v.group.traverse(o => { if (o.isMesh && o.userData.veh) o.material = m; });
+      v.repair(); addMoney(-RESPRAY); sfx.pickup(); G.hud.msg('Omlackad och lagad – polisen har tappat spåret'); return;
+    }
     if (v.hp >= v.maxHp && !v.dentGeos) { G.hud.msg('Fordonet är redan helt'); return; }
     if (money < REPAIR) { G.hud.msg('Lagning kostar ' + kr(REPAIR) + ' – du har för lite pengar'); sfx.click(); return; }
     v.repair(); addMoney(-REPAIR); sfx.pickup(); G.hud.msg(v.spec.name + ' lagad');
@@ -256,7 +265,7 @@ export function updateEconomy(dt) {
   else if (mode === 'shop') { hint = near.hShop[ti]; act = 'HANDLA'; }
   else if (mode === 'sell') { hint = near.hSell[ti]; act = 'HANDLA'; }
   else if (mode === 'info') hint = near.hFoot;
-  else if (mode === 'repair') { const full = v.hp >= v.maxHp && !v.dentGeos; hint = full ? near.hFull : near.hRep[ti]; act = full ? '' : 'REPARERA'; }
+  else if (mode === 'repair') { const full = v.hp >= v.maxHp && !v.dentGeos; if (G.wanted > 0) { hint = near.hSpray[ti]; act = 'LACKA OM'; } else { hint = full ? near.hFull : near.hRep[ti]; act = full ? '' : 'REPARERA'; } }
   else if (mode === 'rob') { if (near.cool > G.now) hint = near.hCool; else if (!firearm()) hint = near.hGun; else { hint = near.hRob[ti]; act = 'RÅNA'; } }
   G.econHint = hint; G.econAct = act;
   const e = !!G.keys.KeyE, air = v && (v.kind === 'heli' || v.kind === 'plane');
