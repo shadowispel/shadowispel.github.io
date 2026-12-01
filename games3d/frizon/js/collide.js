@@ -8,15 +8,23 @@ function put(c, x0, z0, x1, z1) {
     const k = key(ix, iz); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(c);
   }
 }
-export function addBox(x0, z0, x1, z1, top) { put({ box: true, x0, z0, x1, z1, top }, x0, z0, x1, z1); }
+export function addBox(x0, z0, x1, z1, top) { const c = { box: true, x0, z0, x1, z1, top, dead: false }; put(c, x0, z0, x1, z1); return c; }
 export function addCircle(x, z, r, top, meta) { const c = { box: false, x, z, r, top, meta, dead: false }; put(c, x - r, z - r, x + r, z + r); return c; }
 // Walk-in rooms (js/interiors.js): a hole { x0,z0,x1,z1,y0,y1 } switches off the building boxes it overlaps for points inside it
 // (the room's own walls are ordinary boxes added afterwards); thin boxes are the room walls / ceiling, tested exactly by rays.
 export function addHole(x0, z0, x1, z1, y0, y1) {
-  const h = { x0, z0, x1, z1, y0, y1 };
-  for (let iz = Math.floor(z0 / CG); iz <= Math.floor(z1 / CG); iz++) for (let ix = Math.floor(x0 / CG); ix <= Math.floor(x1 / CG); ix++) { const a = grid.get(key(ix, iz)); if (a) for (const c of a) if (c.box && c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0) { c.holes ||= []; if (!c.holes.includes(h)) c.holes.push(h); } }
+  const h = { x0, z0, x1, z1, y0, y1, off: false };
+  for (let iz = Math.floor(z0 / CG); iz <= Math.floor(z1 / CG); iz++) for (let ix = Math.floor(x0 / CG); ix <= Math.floor(x1 / CG); ix++) { const a = grid.get(key(ix, iz)); if (a) for (const c of a) if (c.box && !c.solidHole && c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0) { c.holes ||= []; if (!c.holes.includes(h)) c.holes.push(h); } }
+  return h;
 }
-const inHole = (c, x, y, z) => { for (const h of c.holes) if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y >= h.y0 && y < h.y1) return true; return false; };
+// damage holes (js/destruct.js) are switched off again when the hole is repaired
+export function removeHole(h) { h.off = true; }
+// every collider whose bounds come within r of (x, z) (rare queries: allocates)
+export function collidersNear(x, z, r, out = []) {
+  for (let iz = Math.floor((z - r) / CG); iz <= Math.floor((z + r) / CG); iz++) for (let ix = Math.floor((x - r) / CG); ix <= Math.floor((x + r) / CG); ix++) { const a = grid.get(key(ix, iz)); if (a) for (const c of a) { if (out.includes(c)) continue; if (c.box ? x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r : (c.x - x) ** 2 + (c.z - z) ** 2 < (r + c.r) ** 2) out.push(c); } }
+  return out;
+}
+const inHole = (c, x, y, z) => { for (const h of c.holes) if (!h.off && x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y >= h.y0 && y < h.y1) return true; return false; };
 const thin = [];   // groups { b: [x0,y0,z0,x1,y1,z1], boxes: [[x0,y0,z0,x1,y1,z1], ...] }
 export function addThin(b, boxes) { thin.push({ b, boxes }); }
 // slab test: entry distance of the ray into box B within [0, maxD] (maxD if missed)
@@ -106,7 +114,7 @@ export function lineOfSight(ax, ay, az, bx, by, bz) {
 export function supportY(x, z, y) {
   let h = groundY(x, z);
   const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (!a) return h;
-  for (const c of a) if (c.box && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top;
+  for (const c of a) if (c.box && !c.dead && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top;
   return h;
 }
 // Surface normal at a static hit point (for bullet holes). dx,dy,dz = incoming ray direction.

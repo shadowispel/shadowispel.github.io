@@ -2,11 +2,12 @@ import { THREE, clamp, lerp } from './util.js';
 import { G } from './state.js';
 import { groundY, getH, surfaceAt, HALF } from './terrain.js';
 import { resolveStatic, supportY, lastBreak } from './collide.js';
-import { breakProp } from './props.js';
+import { breakProp, propMass } from './props.js';
 import { makeVehicleMesh, info } from './assets.js';
 import { makePerson, animate, freePerson } from './rig.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
+import { dentWorld, dentLocal, bulletHit, repairParts, stepDamage, startRoll, breakup, blowParts, hardLanding, heliStrike, splinter } from './damage.js';
 
 export const SPECS = {
   sedan:      { seat: [0.355, 0.46, 0.12], model: 'car_sedan',  kind: 'car',  max: 44, acc: 10, grip: 7.5, off: 0.55, hp: 100, r: 1.9, mass: 1.3, cam: 7.5, name: 'Sedan' },
@@ -79,7 +80,7 @@ export class Vehicle {
     this.group.rotation.order = 'YXZ';
     this.q = new THREE.Quaternion().setFromEuler(eul.set(0, yaw, 0, 'YXZ')); this.wp = this.wy = this.wr = 0; this.cE = this.cA = this.cR = 0; this.spinD = 0; this.warn = ''; this.gLoad = 1;
     this.gear = this.group.getObjectByName('gear') || null; this.gearOut = true;
-    this.bobP = Math.random() * 20; this.fxW = 0; this.hb = info[s.model].size.x / 2; this.crank = 0; this.crankN = this.standN = null;   // (same fields on every vehicle: keeps them one shape for the JIT)
+    this.bobP = Math.random() * 20; this.fxW = 0; this.hb = info[s.model].size.x / 2; this.crank = 0; this.crankN = this.standN = null; this.dmg = null; this.rotorLost = this.tailLost = this.gearLost = false; this.tipLost = 0;   // (same fields on every vehicle: keeps them one shape for the JIT)
     if (s.kind === 'boat') this.pos.y = -s.draft;   // afloat
     if (s.kind === 'cycle') { this.lean = -0.17; this.crankN = this.group.getObjectByName('crank'); this.standN = this.group.getObjectByName('stand'); }   // on its kick stand
     this.place();
@@ -105,39 +106,20 @@ export class Vehicle {
     this.hp -= a; this.asleep = false; if (byPlayer) { this.byPlayer = true; this.lastHitT = G.now; }
     if (this.hp <= 0) { this.hp = 0; if (this.fuse < 0) this.fuse = 0.6 + Math.random() * 1.2; }
   }
-  // Crumple the bodywork where something hit it. (wx, wz): world contact point, (nx, nz): direction the metal is pushed, depth in metres.
-  dent(wx, wz, nx, nz, depth) {
-    if (this.destroyed || G.now - (this.dentT ?? -9) < 0.12 || this.pos.distanceTo(G.camera.position) > 150) return; this.dentT = G.now;
-    const inf = info[this.spec.model], sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), dx = wx - this.pos.x, dz = wz - this.pos.z;
-    const lx = clamp(cy * dx - sy * dz, inf.min.x, inf.max.x), lz = clamp(sy * dx + cy * dz, inf.min.z, inf.max.z), ly = inf.max.y * (0.25 + Math.random() * 0.3);
-    const R = 0.55 + depth * 2.2, R2 = R * R, g0 = this.group; g0.updateWorldMatrix(false, true);
-    dP.set(lx, ly, lz).applyMatrix4(g0.matrixWorld); dD.set(cy * nx - sy * nz, -0.12, sy * nx + cy * nz).transformDirection(g0.matrixWorld);
-    this.chassis.traverse(m => {
-      if (!m.isMesh || !m.userData.veh) return;
-      let g = m.geometry; m4.copy(m.matrixWorld).invert(); dPL.copy(dP).applyMatrix4(m4); dDL.copy(dD).transformDirection(m4);
-      if (g.boundingSphere && g.boundingSphere.center.distanceTo(dPL) > g.boundingSphere.radius + R) return;
-      if (!g.userData.own) { const o = g; g = m.geometry = o.clone(); g.userData = { own: true, orig: new Float32Array(o.attributes.position.array), src: o }; (this.dentGeos ||= []).push(g); }
-      const P = g.attributes.position.array, O = g.userData.orig, C = g.attributes.color && g.attributes.color.array, F = g.attributes.vinfo && g.attributes.vinfo.array; let hit = false;
-      for (let i = 0, n = P.length / 3; i < n; i++) {
-        const k = i * 3, ex = P[k] - dPL.x, ey = P[k + 1] - dPL.y, ez = P[k + 2] - dPL.z, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= R2) continue;
-        const w = 1 - Math.sqrt(d2) / R, h = Math.sin(O[k] * 12.9898 + O[k + 1] * 78.233 + O[k + 2] * 37.719) * 43758.5453, s = depth * w * w * (0.7 + 0.6 * (h - Math.floor(h)));
-        let ax = P[k] + dDL.x * s - O[k], ay = P[k + 1] + dDL.y * s - O[k + 1], az = P[k + 2] + dDL.z * s - O[k + 2];
-        const al = Math.hypot(ax, ay, az); if (al > 0.36) { const q = 0.36 / al; ax *= q; ay *= q; az *= q; }   // never further than this from the factory shape
-        P[k] = O[k] + ax; P[k + 1] = O[k + 1] + ay; P[k + 2] = O[k + 2] + az; hit = true;
-        if (C) { const q = 1 - 0.3 * w; C[k] *= q; C[k + 1] *= q; C[k + 2] *= q; }
-        if (F) { F[i * 4] *= 1 - 0.22 * w; F[i * 4 + 1] = Math.min(1, F[i * 4 + 1] + 0.35 * w); }   // scuffed paint
-      }
-      if (hit) { g.attributes.position.needsUpdate = true; if (C) g.attributes.color.needsUpdate = true; if (F) g.attributes.vinfo.needsUpdate = true; g.computeVertexNormals(); }
-    });
-  }
-  freeDents() { if (this.dentGeos) { for (const g of this.dentGeos) g.dispose(); this.dentGeos = null; } }
+  // Crumple the bodywork where something hit it (js/damage.js). (wx, wz): world contact point, (nx, nz): direction the metal is pushed, depth in metres.
+  dent(wx, wz, nx, nz, depth) { dentWorld(this, wx, null, wz, nx, 0, nz, depth); }
+  dentWorld(wx, wy, wz, dx, dy, dz, depth) { dentWorld(this, wx, wy, wz, dx, dy, dz, depth); }
+  dentLocal(c, n, depth) { dentLocal(this, c, n, depth); }
+  bulletHit(p) { if (this.kind === 'car' && !this.destroyed) bulletHit(this, p); }
+  freeDents() { if (this.dmg) for (const k in this.dmg.lid) { const me = this.dmg.lid[k]; if (me) { me.geometry.dispose(); this.dmg.lid[k] = null; } } if (this.dentGeos) { for (const g of this.dentGeos) if (!g.userData.fly) g.dispose(); this.dentGeos = null; } }
   // workshop: back to the factory shape (the shared original geometry), full health, no smoke or fire
-  repair() { this.chassis.traverse(m => { if (m.isMesh && m.geometry.userData.own) m.geometry = m.geometry.userData.src; }); this.freeDents(); this.hp = this.maxHp; this.fuse = -1; this.asleep = false; }
+  repair() { repairParts(this); this.chassis.traverse(m => { if (m.isMesh && m.geometry.userData.own) m.geometry = m.geometry.userData.src; }); this.freeDents(); this.hp = this.maxHp; this.fuse = -1; this.asleep = false; }
   explode() {
     if (this.destroyed) return;
     this.destroyed = true; this.hp = 0; this.wreckT = 40; this.input.t = 0;
     const p = vR.copy(this.pos); p.y += 1;
     fx.boom(p); sfx.boom(G.camera.position.distanceTo(p));
+    if (isAir(this.kind)) breakup(this); else blowParts(this);
     if (G.onVehicleDestroyed) G.onVehicleDestroyed(this);
     this.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) o.material = charred; });
     if (G.explodeAt) G.explodeAt(p.clone(), 9, this.byPlayer, this);
@@ -157,6 +139,7 @@ export class Vehicle {
     for (let i = 0; i < 2; i++) this.doorA[i] += clamp(this.doorT[i] - this.doorA[i], -dt * 5, dt * 5);
     if (this.fuse >= 0) { this.fuse -= dt; if (this.fuse < 0) { this.explode(); return; } }
     if (this.kind === 'heli') this.updateHeli(dt); else if (this.kind === 'plane') this.updatePlane(dt); else if (this.kind === 'boat') this.updateBoat(dt); else this.updateGround(dt);
+    if (this.dmg) stepDamage(this, dt);
     if (this.rider && this.crankN) { cycS.crank = this.crank; cycS.cyc = this.spec.cyc; cycS.seat = this.spec.seat; animate(this.rider, dt, cycS, 10); }   // NPC cyclist pedals
     p.x = clamp(p.x, -HALF + 20, HALF - 20); p.z = clamp(p.z, -HALF + 20, HALF - 20);
     // damage smoke / fire
@@ -173,7 +156,7 @@ export class Vehicle {
 
   place() {
     const g = this.group; g.position.copy(this.pos);
-    if (this.kind === 'plane') { g.quaternion.copy(this.q); if (this.gear) this.gear.visible = this.gearOut; }
+    if (this.kind === 'plane') { g.quaternion.copy(this.q); if (this.gear && !this.gearLost) this.gear.visible = this.gearOut; if (this.gearLost && this.onGround) g.position.y -= this.spec.hr ? this.spec.hr * 0.55 : 1; }
     else if (isAir(this.kind)) g.rotation.set(-this.pitch, this.yaw, this.roll);
     else {
       vF.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); vN.copy(this.up);
@@ -181,11 +164,14 @@ export class Vehicle {
       if (this.lean) { vN.addScaledVector(vR, -Math.tan(this.lean)).normalize(); vR.crossVectors(vN, vF).normalize(); }
       vF.crossVectors(vR, vN);
       m4.makeBasis(vR, vN, vF); g.quaternion.setFromRotationMatrix(m4);
-      this.wheels.forEach((w, i) => { w.rotation.x = this.spin; if (i < 2 && (this.wheels.length === 4 || i === 0)) w.rotation.y = this.steer * 0.45; });
-      this.chassis.rotation.set(this.bodyPitch, 0, this.bodyRoll);
+      const d = this.dmg;
+      this.wheels.forEach((w, i) => { if (w.userData.off) return; w.rotation.x = this.spin; if (i < 2 && (this.wheels.length === 4 || i === 0)) w.rotation.y = this.steer * 0.45; if (d && d.wheel[i] === 1) w.rotation.z = 0.12 * Math.sin(this.spin); });
+      if (d) { this.chassis.rotation.set(this.bodyPitch + d.tiltP, 0, this.bodyRoll + d.tiltR); this.chassis.position.y = -d.sag;
+        if (d.roll) { const hc = 0.75; dq.setFromAxisAngle(w3.set(0, 0, 1), d.roll); g.quaternion.multiply(dq); g.position.y += hc - hc * Math.cos(d.roll) + Math.abs(Math.sin(d.roll)) * 0.25; } }
+      else this.chassis.rotation.set(this.bodyPitch, 0, this.bodyRoll);
       if (this.crankN) { this.crankN.rotation.x = this.crank; this.standN.rotation.x = this.driver ? 1.2 : 0; }   // pedals turn, kick stand folds up while ridden
     }
-    for (let i = 0; i < 2; i++) { const d = this.doors[i]; if (d) d.rotation.y = (i === 0 ? -1 : 1) * this.doorA[i]; }
+    for (let i = 0; i < 2; i++) { const d = this.doors[i]; if (d && !d.userData.off) d.rotation.y = (i === 0 ? -1 : 1) * this.doorA[i]; }
     if (this.rotorMain) this.rotorMain.rotation.y += this.rotor * 0.9;
     if (this.rotorTail) this.rotorTail.rotation.x += this.rotor * 1.3;
     if (this.prop) this.prop.rotation.z += this.throttle * 1.1 + (this.driver ? 0.25 : 0);
@@ -196,8 +182,8 @@ export class Vehicle {
     probe.x = p.x + sy * off; probe.z = p.z + cy * off; const ox = probe.x, oz = probe.z;
     let h = resolveStatic(probe, r, p.y, true);
     if (lastBreak) {
-      const sp = Math.hypot(v.x, v.z);
-      if (sp * this.spec.mass > 5.5) { breakProp(lastBreak, v.x, v.z); v.x *= 0.93; v.z *= 0.93; this.damage(2 + sp * 0.12); }
+      const sp = Math.hypot(v.x, v.z), c = lastBreak, pm = propMass(c);
+      if (sp * this.spec.mass > 5.5 * (pm > 1.2 ? pm * 0.8 : 1) && breakProp(c, v.x, v.z, sp * this.spec.mass) !== false) { const k = Math.min(0.5, pm * 0.07 / this.spec.mass); v.x *= 1 - k; v.z *= 1 - k; this.damage(1 + sp * pm * 0.2); if (pm > 0.4 && sp > 6) this.dent(c.x, c.z, v.x / sp, v.z / sp, clamp(sp * pm * 0.012, 0.04, 0.4)); }
       else h = resolveStatic(probe, r, p.y, false);
     }
     if (!h) return 0;
@@ -209,8 +195,11 @@ export class Vehicle {
     if (off !== 0) this.yaw += clamp(cy * h.nx - sy * h.nz, -1, 1) * Math.min(imp, 12) * 0.035 * Math.sign(off);
     if (imp > 4) {
       this.damage((imp - 5) * 1.5, false); vR.set(ox - h.nx * r, p.y + 0.7, oz - h.nz * r); fx.sparks(vR, 8);
-      this.dent(vR.x, vR.z, h.nx, h.nz, clamp((imp - 4) * 0.03, 0.05, 0.3));
+      this.dent(vR.x, vR.z, h.nx, h.nz, clamp((imp - 4) * 0.032, 0.04, 0.95) * (this.kind === 'car' ? 1 : 0.6));
       sfx.crash(imp / 20, G.camera.position.distanceTo(p));
+      if (G.onVehicleImpact) G.onVehicleImpact(this, imp, vR.x, p.y + (isAir(this.kind) ? 1.5 : 0.8), vR.z, h.nx, h.nz, h.c);
+      if (this.kind === 'car' && imp > 15 && this.onGround && Math.abs(cy * h.nx - sy * h.nz) > 0.75) startRoll(this, Math.sign(cy * h.nx - sy * h.nz));
+      if (this.kind === 'boat' || this.kind === 'cycle') splinter(this, vR, imp);
     }
     return imp;
   }
@@ -225,10 +214,11 @@ export class Vehicle {
       const turn = this.steer * clamp(vf / 5, -1, 1) * 2.4 / (1 + Math.abs(vf) / (this.kind === 'car' ? 21 : 26)) * (inp.hb ? 1.5 : 1);
       this.yaw += turn * dt; sy = Math.sin(this.yaw); cy = Math.cos(this.yaw);
       vf = v.x * sy + v.z * cy; let vr = v.x * cy - v.z * sy;
-      const maxV = s.max * offK;
-      if (parked) { vf -= vf * Math.min(1, dt * 2.5); vr -= vr * Math.min(1, dt * 6); }
+      const dm = this.dmg, maxV = s.max * offK * (dm ? dm.maxK : 1), aK = dm ? dm.accK : 1;
+      if (dm && dm.pull) this.yaw += dm.pull * clamp(vf / 12, -1, 1) * dt;
+      if (parked || (dm && dm.rollW)) { vf -= vf * Math.min(1, dt * 2.5); vr -= vr * Math.min(1, dt * 6); }
       else {
-        if (inp.t > 0) vf += vf < -0.5 ? 24 * dt : s.acc * inp.t * offK * (this.npc && this.crankN ? 0.55 : 1) * Math.max(0, 1 - vf / maxV) * dt;   // (town cyclists take it easy)
+        if (inp.t > 0) vf += vf < -0.5 ? 24 * dt : s.acc * aK * inp.t * offK * (this.npc && this.crankN ? 0.55 : 1) * Math.max(0, 1 - vf / maxV) * dt;   // (town cyclists take it easy)
         else if (inp.t < 0) vf += vf > 0.5 ? (s.brake || 28) * inp.t * dt : s.acc * 0.6 * inp.t * Math.max(0, 1 + vf / (maxV * (s.rev || 0.3))) * dt;
         vf -= vf * (0.1 + (1 - offK) * 0.8 + (inp.t === 0 ? (s.brake ? 0.06 : 0.3) : 0)) * dt;   // a bicycle freewheels
         if (inp.hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (s.brake || 9) * dt);
@@ -265,7 +255,7 @@ export class Vehicle {
     if (this.wheels.length === 4 && this.onGround && (this.driver || v.lengthSq() > 0.05)) {
       const up = this.up;
       for (const w of this.wheels) {
-        const lx = w.position.x, lz = w.position.z, wx = p.x + cy * lx + sy * lz, wz = p.z - sy * lx + cy * lz;
+        if (w.userData.off) continue; const lx = w.position.x, lz = w.position.z, wx = p.x + cy * lx + sy * lz, wz = p.z - sy * lx + cy * lz;
         const plane = p.y - (up.x * (wx - p.x) + up.z * (wz - p.z)) / up.y;
         w.position.y += (w.userData.y0 + clamp(groundY(wx, wz) - plane, -0.1, 0.14) - w.position.y) * Math.min(1, dt * 14);
       }
@@ -331,8 +321,9 @@ export class Vehicle {
   updateHeli(dt) {
     const inp = this.input, p = this.pos, v = this.vel, on = !!this.driver;
     this.rotor += ((on ? 1 : 0) - this.rotor) * Math.min(1, dt * (on ? 0.9 : 0.35));
-    const gy = supportY(p.x, p.z, p.y), air = p.y > gy + 0.15, fly = this.rotor > 0.7 && on;
-    if (fly) this.yaw += inp.s * 1.5 * dt * (air ? 1 : 0.3);
+    const gy = supportY(p.x, p.z, p.y), air = p.y > gy + 0.15, fly = this.rotor > 0.7 && on && !this.rotorLost;
+    if (fly) this.yaw += inp.s * 1.5 * dt * (air ? 1 : 0.3) * (this.tailLost ? 0.3 : 1);
+    if (this.tailLost && air) this.yaw += 2.6 * this.rotor * dt;   // no tail rotor: the torque spins it
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); let vf = v.x * sy + v.z * cy, vr = v.x * cy - v.z * sy;
     if (fly && air) { vf += (inp.t * 50 - vf) * Math.min(1, dt * 0.8); vr += (-inp.strafe * 20 - vr) * Math.min(1, dt * 1.2); }
     else if (!air) { vf -= vf * Math.min(1, dt * 4); vr -= vr * Math.min(1, dt * 4); }
@@ -340,11 +331,11 @@ export class Vehicle {
     if (fly) v.y += (inp.up * 14 - v.y) * Math.min(1, dt * 1.7); else v.y -= 16 * dt * (1 - this.rotor * 0.5);
     v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr;
     p.addScaledVector(v, dt); if (p.y > 900) { p.y = 900; v.y = Math.min(v.y, 0); }
-    const imp = this.hitStatic(0, 2.4, dt); if (imp > 4) this.damage(imp * 5);
+    const imp = this.hitStatic(0, 2.4, dt); if (imp > 4) { this.damage(imp * 5); heliStrike(this, imp); }
     const g2 = supportY(p.x, p.z, p.y - v.y * dt + 0.1);
     if (p.y <= g2) {
       const hs = Math.hypot(v.x, v.z);
-      if (v.y < -8 || hs > 16) this.damage((Math.max(0, -v.y - 8) + Math.max(0, hs - 16)) * 14 + 10);
+      if (v.y < -8 || hs > 16) { this.damage((Math.max(0, -v.y - 8) + Math.max(0, hs - 16)) * 14 + 10); heliStrike(this, Math.max(-v.y, hs) - 2); }
       p.y = g2; v.y = 0; this.onGround = true;
       if (groundY(p.x, p.z) < -1.2) this.sink();
     } else this.onGround = false;
@@ -391,6 +382,7 @@ export class Vehicle {
     } else {
       if (stalled > 0) { if (!this.spinD) this.spinD = (this.roll || Math.random() - 0.5) > 0 ? 1 : -1; } else this.spinD = 0;   // a stalled wing drops to one side
       this.wp += ((this.cE * A.pitch - da * A.stab) * qd - this.wp * A.dp * (0.35 + qd)) * dt;
+      if (this.tipLost) this.wr += this.tipLost * 0.9 * qd * dt;   // one wing tip gone: it wants to roll
       this.wr += (this.cA * A.roll * qd * (1 - 0.6 * stalled) - this.wr * A.dr * (0.3 + qd) - beta * A.wv * 0.5 * qd - this.spinD * 1.7 * stalled) * dt;   // (a little dihedral: a slip rolls the wings back, it does not level them for you)
       this.wy += (this.cR * A.yaw * qd + beta * A.wv * qd - this.wy * A.dy * (0.3 + qd)) * dt;
       w3.set(-this.wp, this.wy, -this.wr); const wl = w3.length();   // rotate about the aircraft's own axes: X left, Y up, Z forward
@@ -408,6 +400,7 @@ export class Vehicle {
     if (p.y > 2200) { p.y = 2200; if (v.y > 0) v.y = 0; }
     // the airframe has limits
     const g = aL / 9.8; this.gLoad = g; this.warn = '';
+    if (this.gearLost && ground && V > 3 && Math.random() < dt * 20) fx.sparks(p, 4);   // on its belly
     if (!ground) {
       if (Math.abs(g) > A.gmax) { this.damage(((Math.abs(g) - A.gmax) * 60 + 4) * dt); this.warn = 'ÖVERBELASTNING – planet håller inte!'; }
       else if (V > A.vne) { this.damage((V - A.vne) * 3 * dt); this.warn = 'FÖR HÖG FART'; }
@@ -421,7 +414,7 @@ export class Vehicle {
       if (!ground) {   // touchdown: this is where bad flying is punished
         const sink = -v.y, bank = Math.abs(this.roll), side = Math.abs(v.dot(vR));
         if (sink > A.sink || bank > 0.42 || this.pitch < -0.2 || this.pitch > 0.5 || side > 15 || vN.y < 0.3) { this.explode(); return; }
-        if (sink > A.sink * 0.55) this.damage((sink - A.sink * 0.55) * 45);
+        if (sink > A.sink * 0.55) { this.damage((sink - A.sink * 0.55) * 45); hardLanding(this, sink, bank); } else if (bank > 0.24) hardLanding(this, 0, bank);
         if (bank > 0.2 || side > 8) this.damage(35);   // a wingtip or the tyres scraping
         sfx.crash(clamp(sink / 12, 0.15, 0.6), G.camera.position.distanceTo(p)); this.wp = this.wr = this.wy = 0; this.pitch = clamp(this.pitch, 0, 0.26);
       }
@@ -463,7 +456,9 @@ export function updateVehicles(dt) {
         if (imp > 5) {
           const byP = a.driver === 'player' || b.driver === 'player';
           a.damage((imp - 5) * 1.6 * mb / t * 2, byP && a.driver !== 'player'); b.damage((imp - 5) * 1.6 * ma / t * 2, byP && b.driver !== 'player');
-          a.dent(a.pos.x + nx * 9, a.pos.z + nz * 9, -nx, -nz, clamp((imp - 4) * 0.045 * mb / t, 0.05, 0.3)); b.dent(b.pos.x - nx * 9, b.pos.z - nz * 9, nx, nz, clamp((imp - 4) * 0.045 * ma / t, 0.05, 0.3));
+          a.dent(a.pos.x + nx * 9, a.pos.z + nz * 9, -nx, -nz, clamp((imp - 4) * 0.055 * mb / t, 0.04, 0.95)); b.dent(b.pos.x - nx * 9, b.pos.z - nz * 9, nx, nz, clamp((imp - 4) * 0.055 * ma / t, 0.04, 0.95));
+          if (imp * mb / t > 9) { const sa = Math.cos(a.yaw) * nx - Math.sin(a.yaw) * nz; if (Math.abs(sa) > 0.8 && a.onGround) startRoll(a, -Math.sign(sa)); }
+          if (imp * ma / t > 9) { const sb = Math.cos(b.yaw) * nx - Math.sin(b.yaw) * nz; if (Math.abs(sb) > 0.8 && b.onGround) startRoll(b, Math.sign(sb)); }
           vR.set(a.pos.x + nx * a.spec.r * 0.8, a.pos.y + 0.8, a.pos.z + nz * a.spec.r * 0.8); fx.sparks(vR, 10); sfx.crash(imp / 18, G.camera.position.distanceTo(a.pos));
           if (byP && G.onPlayerRam) G.onPlayerRam(a.driver === 'player' ? b : a, imp);
         }

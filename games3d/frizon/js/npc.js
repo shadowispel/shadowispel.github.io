@@ -154,6 +154,8 @@ export class Ped {
           }
         }
       }
+    } else if (this.state === 'report' && this.report) {   // a mugging victim on the way to the police (updateReports)
+      tx = this.report.tx; tz = this.report.tz; sp = REP_RUN;
     } else if (this.state === 'flee') {
       if (this.timer <= 0) { this.state = 'walk'; this.target = null; }
       else { const fxd = p.x - this.threat.x, fzd = p.z - this.threat.z, l = Math.hypot(fxd, fzd) || 1; tx = p.x + fxd / l * 10; tz = p.z + fzd / l * 10; sp = 6.4; }
@@ -226,8 +228,41 @@ function trySpawnPed(pl) {
     for (const [dx, dz] of [[12, 0], [-12, 0], [0, 12], [0, -12]]) if (surfaceAt(x + dx, z + dz) === 1) { if (Math.random() < 0.6) new Ped(x, z); return; }
   }
 }
+// ---- a mugging victim runs to the nearest police (officer on foot, police car with a crew or station) and reports you ----
+export const reports = [];
+const REP_RUN = 6, REP_MAX = 45;
+function policeNear(x, z) {
+  let bx = 0, bz = 0, bd = Infinity; const take = (px, pz) => { const d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; bx = px; bz = pz; } };
+  for (const n of G.peds) if (n.cop && !n.dead && !n.rag) take(n.pos.x, n.pos.z);
+  for (const v of G.vehicles) if (v.cop && v.driver && v.driver !== 'player' && !v.destroyed && v.kind === 'car') take(v.pos.x, v.pos.z);
+  for (const S of G.stations || []) take(S.fx ?? S.x, S.fz ?? S.z);
+  return bd < Infinity ? { x: bx, z: bz, d: bd } : null;
+}
+export function startReport(n) {
+  const r = { n, t0: G.now, tx: n.pos.x, tz: n.pos.z, d0: 0, retT: 0, eta: 0, gone: false, last: null }; n.report = r; n.state = 'report'; reports.push(r);
+  const t = policeNear(n.pos.x, n.pos.z); if (t) { r.tx = t.x; r.tz = t.z; r.d0 = t.d; }
+  G.hud.msg('»Hjälp! Polis!«');
+}
+function updateReports(dt) {
+  for (let i = reports.length - 1; i >= 0; i--) {
+    const r = reports[i], n = r.n, age = G.now - r.t0;
+    if (n.dead) { n.report = null; reports.splice(i, 1); continue; }   // stopped for good
+    if (!r.gone && n.removed) { r.gone = true; r.last = { x: n.pos.x, z: n.pos.z }; r.eta = G.now + Math.hypot(r.tx - n.pos.x, r.tz - n.pos.z) / REP_RUN; }   // out of range: the rest of the run still happens
+    if (!r.gone && (r.retT -= dt) < 0) { r.retT = 1; const t = policeNear(n.pos.x, n.pos.z); if (t) { r.tx = t.x; r.tz = t.z; } }
+    const there = r.gone ? G.now >= r.eta : Math.hypot(r.tx - n.pos.x, r.tz - n.pos.z) < 4;
+    if (there || age >= REP_MAX) {
+      if (!G.player.dead && G.police) { G.police.atLeast(1); G.hud.msg('Någon har anmält dig till polisen!'); }
+      r.done = { t: age, d: r.d0 }; G.lastReport = r.done; n.report = null; reports.splice(i, 1);
+      if (!r.gone && n.state === 'report') { n.state = 'stand'; n.act = 'phone'; n.timer = 8; n.face = null; }
+      continue;
+    }
+    if (!r.gone && !n.rag && (n.state === 'walk' || n.state === 'stand')) n.state = 'report';   // scared off course / knocked down: back on the way
+  }
+}
+G.reports = reports;
 export function updatePeds(dt) {
   const pl = G.player, L = G.peds;
+  if (reports.length) updateReports(dt);
   for (let i = L.length - 1; i >= 0; i--) {
     const n = L[i], d = n.dist = Math.hypot(n.pos.x - pl.pos.x, n.pos.z - pl.pos.z);
     if (d > (n.cop ? 150 : 175) || (n.cop && G.wanted === 0 && d > 60)) { n.remove(); continue; }

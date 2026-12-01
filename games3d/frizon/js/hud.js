@@ -90,6 +90,7 @@ function blips(ctx, tf, sizeK, range, placeRange = range) {
     else if (range < 1e4) { ctx.fillStyle = v.driver ? 'rgba(255,255,255,0.75)' : 'rgba(190,200,210,0.6)'; ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2); }
   }
   for (const n of G.peds) if (n.cop && !n.dead) { const [x, y] = tf(n.pos.x, n.pos.z); ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 3 * sizeK, 0, 7); ctx.fill(); }
+  if (G.reports) for (const r of G.reports) { if (r.gone) continue; const [x, y] = tf(r.n.pos.x, r.n.pos.z); ctx.fillStyle = blink ? '#ffd23a' : '#ff8a1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 4.2 * sizeK, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = `900 ${7 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', x, y + 0.5); }   // a mugging victim on the way to the police
   if (G.mpBlips) G.mpBlips(ctx, tf, sizeK);   // other online players (js/online.js)
 }
 function arrow(ctx, x, y, ang, s) {

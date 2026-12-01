@@ -17,6 +17,8 @@ import { initWheel, openWheel, closeWheel, wheelMove } from './wheel.js';
 import { setGun } from './rig.js';
 import { loadPlaceAssets, buildPlaces, cleanVegetation, updatePlaces } from './places.js';
 import { updateProps } from './props.js';
+import { updateDebris } from './debris.js';
+import { updateDestruct, warmDestruct } from './destruct.js';
 import * as CityMod from './city.js';
 import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
 import { initEconomy, updateEconomy } from './economy.js';
@@ -89,6 +91,7 @@ async function start() {
   G.player = new Player(); G.hud = hud;
   initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset });
   try { initInteriors(); } catch (e) { console.error('initInteriors failed', e); }
+  warmDestruct();   // (js/destruct.js: idle-time prep for breakable buildings)
   give('pistol', true); loadLoadout(); equip();
   G.onLeaveVehicle = () => equip();
   headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
@@ -115,7 +118,7 @@ function step(dt) {
   if (G.mp) G.mp.step(dt);
   updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
-  updateProps(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
+  updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
   G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 3.2, G.night);

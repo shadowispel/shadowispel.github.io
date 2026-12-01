@@ -24,7 +24,7 @@ import { HALF } from './terrain.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '2';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '3';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];
@@ -61,6 +61,14 @@ function defineAll() {
   net.define('pdie', { schema: V.obj({ k: V.int(0, 3) }), rate: 6, maxBytes: 60 });
   net.onMsg('pol', onPol); net.onMsg('phit', onPhit); net.onMsg('pdie', onPdie);
   net.onMsg('st', onState); net.onMsg('shot', onShot); net.onMsg('boom', onBoom); net.onMsg('hit', onHit); net.onMsg('died', onDied);
+  // destruction of the world (js/destruct.js, js/props.js): holes / collapses / destroyed structures and fallen props; dl = the whole list for a late joiner
+  const P = HALF + 1000, rec = V.obj({ k: V.oneOf(['h', 'c', 'f', 's']), p: N(3, -P, P), n: N(2, -1.01, 1.01), w: V.num(0.5, 40), h: V.num(0.5, 120), d: V.num(0.3, 16), s: V.int(0, 2e9), t: V.num(-100, 3000) });
+  net.define('dh', { schema: rec, rate: 6, maxBytes: 300 });
+  net.define('dp', { schema: V.obj({ p: N(2, -P, P), v: N(2, -80, 80) }), rate: 30, maxBytes: 120 });
+  net.define('dl', { schema: V.obj({ h: V.arr(rec, 40), p: V.arr(N(2, -P, P), 120) }), rate: 2, maxBytes: 12000 });
+  net.onMsg('dh', (d, from) => applyDest(d, from)); net.onMsg('dl', (d, from) => { for (const r of d.h) applyDest(r, from, true); for (const q of d.p) applyProp(q, [0, 0]); });
+  net.onMsg('dp', d => applyProp(d.p, d.v));
+  net.on('peerjoin', p => { if (p && p.id) setTimeout(() => sendDestList(p.id), 1500 + Math.random() * 1500); });
   net.onMsg('tod', t => { if (!net.isHost) todErr = ((t - G.time + 36) % 24) - 12; });
 }
 const lookSchema = () => V.obj({ m: V.str(24, /^[a-z_]*$/), c: V.nums(9, 0, 0xffffff), s: V.str(8, /^[a-z]*$/), b: V.str(10, /^[a-z]*$/), o: V.arr(V.str(24, /^[a-z_]+$/), 12), h: V.num(0.8, 1.2), w: V.num(0.8, 1.3) });
@@ -74,9 +82,25 @@ function lookOpts(m) {
 }
 
 // ---------------- connection ----------------
+const destIn = new Map();   // per sender: recent holes (receiver-side cap on top of the engine's rate limit)
+const recMsg = r => ({ k: r.k, p: [r2(r.x), r2(r.y), r2(r.z)], n: [r3(r.nx), r3(r.nz)], w: r2(r.w), h: r2(r.h), d: r2(r.d), s: r.s >>> 0, t: r2(r.top) });
+function applyDest(d, from, bulk = false) {
+  const now = performance.now(); let b = destIn.get(from); if (!b) destIn.set(from, b = { tok: 12, t: now });
+  b.tok = Math.min(12, b.tok + (now - b.t) / 1000 * 0.5); b.t = now; if (!bulk) { if (b.tok < 1) return; b.tok--; }
+  const nl = Math.hypot(d.n[0], d.n[1]); if (d.k !== 's' && (nl < 0.9 || nl > 1.1)) return;
+  if (G.destruct) G.destruct.applyRemote({ k: d.k, x: d.p[0], y: d.p[1], z: d.p[2], nx: d.n[0] / (nl || 1), nz: d.n[1] / (nl || 1), w: d.w, h: d.h, d: d.d, s: d.s, c: d.k === 'c' ? 1 : 0, top: d.t });
+}
+function applyProp(p, v) { if (!G.collidersNear || !G.breakProp) return; for (const c of G.collidersNear(p[0], p[1], 0.3)) if (c.meta && !c.dead && Math.abs(c.x - p[0]) < 0.3 && Math.abs(c.z - p[1]) < 0.3) { G.breakPropRemote(c, v[0], v[1]); return; } }
+function sendDestList(to) {
+  if (!live() || !G.destruct) return;
+  const h = G.destruct.records().slice(-40).map(recMsg), p = (G.brokenProps ? G.brokenProps() : []).slice(-120).map(b => [r2(b.c.x), r2(b.c.z)]);
+  if (h.length || p.length) send('dl', { h, p }, to);
+}
 export function initOnline() {
   if (!SITE || G.mp) return;
   G.mp = online;
+  G.onDestruct = r => { if (others()) send('dh', recMsg(r)); };
+  G.onPropBroken = (c, vx, vz) => { if (others()) send('dp', { p: [r2(c.x), r2(c.z)], v: [r2(clamp(vx, -80, 80)), r2(clamp(vz, -80, 80))] }); };
   G.mpRay = mpRay; G.mpMelee = mpMelee; G.mpBlast = mpBlast; G.mpNear = mpNear; G.mpBlips = mpBlips; G.mpBoard = board; G.mpUnboard = unboard;
   const prevFire = G.onGunfire; G.onGunfire = pos => { if (prevFire) prevFire(pos); onLocalFire(pos); };
   buildUI();

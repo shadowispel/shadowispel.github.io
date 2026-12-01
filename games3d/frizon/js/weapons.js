@@ -8,6 +8,7 @@ import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { camDir, addShake } from './player.js';
 import { pickupSpots } from './city.js';
+import { startReport } from './npc.js';
 
 // len = real-world length the model is scaled to. falloff = [full damage until, minimum damage from] in metres.
 export const WEAPONS = {
@@ -115,7 +116,7 @@ function fireBullet(w, kind) {
     const dmg = w.dmg * (1 - 0.6 * smoothstep(w.falloff[0], w.falloff[1], t));
     if (i % 2 === 0 || !w.pellets) fx.tracer(o, c);
     if (he && he.ped) { const was = he.ped.dead; he.ped.hurt(dmg * (he.head ? 2.6 : he.leg ? 0.7 : he.ped.swat ? 0.65 : 1), true, d.x, d.z); fx.spawn(c.x, c.y, c.z, -d.x, 0.5, -d.z, 0.25, 0.14, 0.5, 0.45, 0.05, 0.05, 0.7); hitAny = true; if (!was && he.ped.dead) killed = true; }
-    else if (he && he.veh) { he.veh.damage(dmg * 0.8, true); fx.sparks(c, 4); if (i === 0) sfx.ping(t); hitAny = true; if (G.onVehicleShot) G.onVehicleShot(he.veh); }
+    else if (he && he.veh) { he.veh.damage(dmg * 0.8, true); if (he.veh.bulletHit) he.veh.bulletHit(c); fx.sparks(c, 4); if (i === 0) sfx.ping(t); hitAny = true; if (G.onVehicleShot) G.onVehicleShot(he.veh); }
     else if (ts < w.range) { staticNormal(c.x, c.y, c.z, d.x, d.y, d.z, nrm); decal(c, nrm); if (nrm.y > 0.9) fx.dust(c.x, c.y, c.z, 0.55, 0.5, 0.42); else { fx.sparks(c, 2); fx.spawn(c.x, c.y, c.z, nrm.x, 0.4, nrm.z, 0.5, 0.15, 0.6, 0.62, 0.62, 0.6, 0.5); } if (i === 0) sfx.thud(t); }
   }
   // muzzle flash, shell casing, sound, recoil
@@ -161,11 +162,12 @@ function melee(w) {
 }
 
 export function explodeAt(p, radius, byPlayer, src) {
-  if (G.mpBlast) G.mpBlast(p, radius, byPlayer, src);   // other online players: hits + the blast on their screens
+  if (G.mpBlast) G.mpBlast(p, radius, byPlayer, src);
+  if (G.destruct) G.destruct.blast(p, radius, src);   // other online players: hits + the blast on their screens
   for (const v of G.vehicles) {
     if (v === src || v.destroyed || !v.active) continue; const dist = v.pos.distanceTo(p); if (dist > radius + v.spec.r) continue;
     const k = clamp(1 - dist / (radius + v.spec.r), 0, 1); v.damage(420 * k, byPlayer);
-    const dx = v.pos.x - p.x, dz = v.pos.z - p.z, l = Math.hypot(dx, dz) || 1; v.vel.x += dx / l * 9 * k / v.spec.mass; v.vel.z += dz / l * 9 * k / v.spec.mass; v.vel.y += 4 * k; v.wake();
+    const dx = v.pos.x - p.x, dz = v.pos.z - p.z, l = Math.hypot(dx, dz) || 1; if (v.dentWorld && k > 0.1) v.dentWorld(p.x, p.y, p.z, dx / l, 0, dz / l, Math.min(0.7, k * 0.6)); v.vel.x += dx / l * 9 * k / v.spec.mass; v.vel.z += dz / l * 9 * k / v.spec.mass; v.vel.y += 4 * k; v.wake();
   }
   for (const n of G.peds) { const dist = n.pos.distanceTo(p); if (dist < radius && !(G.wallBetween && G.wallBetween(p, n.pos))) { const k = 1 - dist / radius; n.hurt(220 * k, byPlayer, n.pos.x - p.x, n.pos.z - p.z, false, 4 + 12 * k, 3 + 6 * k); } }
   const pl = G.player, dist = pl.pos.distanceTo(p);
@@ -254,10 +256,11 @@ function mugging(dt) {
   mugT += dt; n.state = 'held'; n.timer = 0.35;   // (js/npc.js: stands still facing you; flees when you stop aiming)
   if (n.refuse && mugT > 0.6) { n.state = 'fight'; n.timer = 15; mugN = null; G.hud.msg('Hen vägrar – och går till attack!'); return; }   // some tough ones fight back instead
   if (mugT < MUG_T) { G.mugHint = MUG_HINT[Math.min(10, mugT / MUG_T * 10 | 0)]; return; }
-  const amt = cashAmount(30, 250); n.mugged = true; mugN = null; n.scare(p.pos, 12); sfx.pickup();
+  const amt = cashAmount(30, 250), seen = G.police && G.police.seen; n.mugged = true; mugN = null; sfx.pickup();
+  if (seen) n.scare(p.pos, 12); else startReport(n);   // unseen: the victim runs to the police and reports you (js/npc.js)
   if (G.addMoney) G.addMoney(amt); G.hud.msg('Du rånade en förbipasserande: ' + amt + '\u00a0kr');
   for (const o of G.peds) if (o !== n && !o.cop && !o.clerk && !o.dead && Math.hypot(o.pos.x - n.pos.x, o.pos.z - n.pos.z) < 25) o.scare(p.pos, 8 + Math.random() * 4);   // the people around run
-  if (G.police && G.police.seen) G.police.crime(1);   // a crime only when the police see it
+  if (seen) G.police.crime(1);   // seen by the police: wanted right away
 }
 
 export function updateWeapons(dt) {

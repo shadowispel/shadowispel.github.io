@@ -50,6 +50,7 @@ const att = d => Math.max(0, 1 - d / 160) ** 2;   // distance attenuation
 export const sfx = {
   shot(kind, dist = 0) { const v = att(dist); if (kind === 'sniper') { noise(0.5, 1800, 1.0 * v); tone(130, 40, 0.35, 0.7 * v); noise(1.2, 300, 0.25 * v); } else if (kind === 'smg') { noise(0.07, 3800, 0.42 * v); tone(380, 120, 0.05, 0.28 * v); } else if (kind === 'shotgun') { noise(0.28, 1400, 0.9 * v); tone(160, 50, 0.2, 0.5 * v); } else if (kind === 'rifle') { noise(0.14, 2600, 0.6 * v); tone(220, 70, 0.1, 0.4 * v); } else if (kind === 'rocket') { noise(0.6, 900, 0.6 * v, 'bandpass'); } else { noise(0.1, 3200, 0.5 * v); tone(300, 90, 0.08, 0.35 * v); } },
   boom(dist = 0) { const v = Math.max(0, 1 - dist / 500); noise(1.3, 380, 1.4 * v); tone(90, 28, 0.9, 0.9 * v); },
+  rumble(power = 1, dist = 0) { const v = Math.min(1, power) * Math.max(0, 1 - dist / 700); noise(2.6, 170, 1.3 * v); tone(55, 24, 2.2, 0.9 * v); noise(1.2, 900, 0.35 * v); },
   crash(power, dist = 0) { const v = Math.min(1, power) * att(dist); noise(0.25, 900, 0.8 * v); tone(120, 50, 0.15, 0.4 * v, 'square'); },
   punch() { noise(0.08, 500, 0.6); tone(140, 60, 0.08, 0.5); },
   pickup() { tone(660, 1320, 0.18, 0.3, 'triangle'); },
