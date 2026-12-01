@@ -97,7 +97,7 @@ export class Vehicle {
       if (!m.isMesh || !m.userData.veh) return;
       let g = m.geometry; m4.copy(m.matrixWorld).invert(); dPL.copy(dP).applyMatrix4(m4); dDL.copy(dD).transformDirection(m4);
       if (g.boundingSphere && g.boundingSphere.center.distanceTo(dPL) > g.boundingSphere.radius + R) return;
-      if (!g.userData.own) { const o = g; g = m.geometry = o.clone(); g.userData = { own: true, orig: new Float32Array(o.attributes.position.array) }; (this.dentGeos ||= []).push(g); }
+      if (!g.userData.own) { const o = g; g = m.geometry = o.clone(); g.userData = { own: true, orig: new Float32Array(o.attributes.position.array), src: o }; (this.dentGeos ||= []).push(g); }
       const P = g.attributes.position.array, O = g.userData.orig, C = g.attributes.color && g.attributes.color.array, F = g.attributes.vinfo && g.attributes.vinfo.array; let hit = false;
       for (let i = 0, n = P.length / 3; i < n; i++) {
         const k = i * 3, ex = P[k] - dPL.x, ey = P[k + 1] - dPL.y, ez = P[k + 2] - dPL.z, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= R2) continue;
@@ -112,6 +112,8 @@ export class Vehicle {
     });
   }
   freeDents() { if (this.dentGeos) { for (const g of this.dentGeos) g.dispose(); this.dentGeos = null; } }
+  // workshop: back to the factory shape (the shared original geometry), full health, no smoke or fire
+  repair() { this.chassis.traverse(m => { if (m.isMesh && m.geometry.userData.own) m.geometry = m.geometry.userData.src; }); this.freeDents(); this.hp = this.maxHp; this.fuse = -1; this.asleep = false; }
   explode() {
     if (this.destroyed) return;
     this.destroyed = true; this.hp = 0; this.wreckT = 40; this.input.t = 0;
@@ -397,6 +399,11 @@ export function updateVehicles(dt) {
   }
 }
 const respawnQ = [];
+// take a vehicle out of the world (sold); a parked one comes back at its spot later
+export function removeVehicle(v) {
+  const i = G.vehicles.indexOf(v); if (i < 0) return; v.setScene(false); v.freeDents(); G.vehicles.splice(i, 1); v.active = false;
+  if (G.onVehicleRemoved) G.onVehicleRemoved(v); if (v.home) respawnQ.push({ ...v.home, t: G.now + 60 });
+}
 export function spawnParked(s) {
   const v = new Vehicle(s.type, s.x, s.z, s.yaw, s.type === 'heli' && s.police ? 0x14151a : undefined);
   if (s.roof) { v.pos.y = supportY(s.x, s.z, 1e4); v.place(); }

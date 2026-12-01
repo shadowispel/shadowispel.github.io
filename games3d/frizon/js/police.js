@@ -28,6 +28,8 @@ function copNear() {
 export const police = {
   // Crimes nobody in uniform saw count for less while you are not wanted yet, and small ones are forgotten after a while.
   crime(n) { if (G.player.dead) return; if (G.wanted === 0 && !copNear()) n *= 0.6; points = Math.min(28, points + n); evade = 0; lastCrimeT = G.now; setWanted(); if (G.wanted > 0 && !units.length) spawnT = Math.min(spawnT, 0.5); },
+  // an alarm (robbery): at least this many stars at once, never fewer than you already have
+  atLeast(s) { if (G.player.dead) return; points = Math.min(28, Math.max(points, THRESH[clamp(s, 0, 5)] + 0.5)); evade = 0; lastCrimeT = G.now; setWanted(); if (G.wanted > 0 && !units.length) spawnT = Math.min(spawnT, 0.5); },
   clear() {
     points = 0; evade = 0; G.wanted = 0;
     for (const u of units) { u.v.npc = true; u.v.driver = null; u.v.input.t = 0; u.v.removeRider(); } units.length = 0;
@@ -167,7 +169,12 @@ export function updatePolice(dt) {
   if (w === 0) { if (points > 0 && G.now - lastCrimeT > 8) { points = Math.max(0, points - dt * 0.12); } return; }
   if (pl.dead) return;
   if (near) evade = 0; else evade += dt;
-  if (evade > 26 + w * 5) { if (G.onEscape) G.onEscape(peakW, G.now - chaseT0); police.clear(); G.hud.msg('Du kom undan polisen!'); return; }
+  // Out of sight long enough: the wanted level drops one star at a time (16 s for the first, 10 s for each one after that).
+  if (evade > 16) {
+    if (w <= 1) { if (G.onEscape) G.onEscape(peakW, G.now - chaseT0); police.clear(); G.hud.msg('Du kom undan polisen!'); return; }
+    points = THRESH[w - 1] + (THRESH[w] - THRESH[w - 1]) * 0.4; evade = 6; setWanted();
+    let hn = 0; for (const h of helis) if (!h.leave && ++hn > HELIS[G.wanted]) h.leave = true;
+  }
   spawnT -= dt;
   if (spawnT <= 0) {
     spawnT = 2.5;

@@ -29,6 +29,7 @@ const DEFS = [
   { id: 'right', label: '▶', k: 'KeyE', slots: { heli: 'D', plane: 'D' }, subs: { heli: 'sidled', plane: 'roder' } },
   { id: 'thrup', label: 'GAS +', k: 'KeyW', slots: { plane: 'A' }, cls: 'green' },
   { id: 'thrdn', label: 'GAS −', sub: 'broms', k: 'KeyS', slots: { plane: 'B' } },
+  { id: 'act', label: 'HANDLA', k: 'KeyE', slots: { foot: 'H', car: 'H' }, when: s => !!s.act, cls: 'pill gold' },   // shops, robberies, workshop (js/economy.js)
   { id: 'chute', label: 'FALL-<br>SKÄRM', k: 'Space', slots: { fall: 'A' }, cls: 'gold' },
 ];
 for (const d of DEFS) DEF[d.id] = d;
@@ -143,12 +144,12 @@ export function touchUpdate() {
   const p = G.player, v = p.vehicle;
   const c = p.dead || p.down ? 'down' : p.seq ? 'busy' : v ? (v.kind === 'heli' || v.kind === 'plane' ? v.kind : 'car') : p.chute ? 'chute' : p.freefall ? 'fall' : p.swim ? 'swim' : 'foot';
   const near = c === 'foot' ? p.nearestVehicle() : null, w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli') && (inv.cur === 'pistol' || inv.cur === 'smg');
-  const ranged = !w.melee && !w.thrown;
+  const ranged = !w.melee && !w.thrown, act = c === 'foot' || c === 'car' ? G.econAct || '' : '';
   if (c !== 'foot') aimOn = false;
   G.mouse.right = aimOn;
   if (c !== ctx) { ctx = c; applyAxis(); }
-  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen].join('|');
-  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w }); }
+  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen, act].join('|');
+  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act }); }
   if (curIcon !== inv.cur) { curIcon = inv.cur; wIcon.setAttribute('d', ICONS[inv.cur] || ''); }
   root.querySelector('[data-b=aim]').classList.toggle('lit', aimOn);
   if (!root.classList.contains('live')) root.classList.add('live');
@@ -160,6 +161,7 @@ function layout(s) {
     b.e.style.display = show ? '' : 'none'; if (show) b.e.dataset.slot = slot;
     if (d.subs) b.sub.textContent = d.subs[s.c] || '';
   }
+  if (s.act) { const b = btns.find(q => q.d.id === 'act'); b.lab.textContent = s.act; b.e.classList.toggle('red', s.act === 'RÅNA'); b.e.classList.toggle('gold', s.act !== 'RÅNA'); }
   if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.spec.name.toLowerCase(); }
 }
 

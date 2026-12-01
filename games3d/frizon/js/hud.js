@@ -37,12 +37,13 @@ export const hud = {
       set('speed', Math.round(Math.hypot(v.vel.x, v.vel.y * (air ? 1 : 0), v.vel.z) * 3.6) + ' km/h' + (air ? '   ↑ ' + Math.round(Math.max(0, v.pos.y)) + ' m' : '') + (v.kind === 'plane' ? '   gas ' + Math.round(v.throttle * 100) + '%   ' + (v.vel.y >= 0 ? '+' : '') + Math.round(v.vel.y) + ' m/s   ' + v.gLoad.toFixed(1) + ' g' : ''));
       $('vhp').style.width = Math.max(0, v.hp / v.maxHp * 100) + '%'; $('vbar').style.display = 'block';
       const T = G.touch;
-      set('hint', v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : '');
+      set('hint', G.econHint ? G.econHint : v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : '');
     } else {
       set('speed', ''); $('vbar').style.display = 'none';
       const n = p.dead || p.down ? null : p.nearestVehicle(), T = G.touch;
-      set('hint', n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
+      set('hint', G.econHint ? G.econHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
+    set('mtxt', kr(G.money || 0));
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
     const showX = !p.dead && !p.seq && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';
     const cr = $('cross'); if (lastTxt.cx !== showX) { lastTxt.cx = showX; cr.style.opacity = showX ? 0.92 : 0; }
@@ -60,8 +61,17 @@ export const hud = {
   },
 };
 
-function blips(ctx, tf, sizeK, range) {
+// 12 500 kr: spaces between the thousands
+export const kr = n => (n < 0 ? '−' : '') + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0kr';
+function blips(ctx, tf, sizeK, range, placeRange = range) {
   const p = G.player, blink = (G.now * 3 % 1) < 0.5;
+  if (G.places) for (const q of G.places) {   // shops (letter on a coloured square) and places to rob ($ on a red disc, faded while recently robbed)
+    if (Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > placeRange) continue; const [x, y] = tf(q.x, q.z), r = 6.5 * sizeK, T = q.T;
+    ctx.globalAlpha = q.cool > G.now ? 0.35 : 1; ctx.fillStyle = T.css; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath();
+    if (T.rob) ctx.arc(x, y, r, 0, 7); else if (ctx.roundRect) ctx.roundRect(x - r, y - r, r * 2, r * 2, 2.5 * sizeK); else ctx.rect(x - r, y - r, r * 2, r * 2);
+    ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = `800 ${9.5 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(T.icon, x, y + 0.5);
+  }
+  ctx.globalAlpha = 1;
   for (const k of G.pickups) {
     if (k.t > 0 || Math.hypot(k.x - p.pos.x, k.z - p.pos.z) > range) continue; const [x, y] = tf(k.x, k.z);
     ctx.fillStyle = WEAPONS[k.kind] ? '#ffd040' : k.kind === 'health' ? '#ff4455' : '#44aaff'; ctx.beginPath(); ctx.arc(x, y, 2.6 * sizeK, 0, 7); ctx.fill();
@@ -87,7 +97,7 @@ function drawMini() {
   mctx.save(); mctx.translate(c, c); mctx.rotate(th); mctx.scale(k, k); mctx.translate(-(p.pos.x + HALF) / SIZE * MAPPX, -(p.pos.z + HALF) / SIZE * MAPPX);
   mctx.imageSmoothingEnabled = true; mctx.drawImage(mapCanvas, 0, 0); mctx.restore();
   const tf = (wx, wz) => { const dx = (wx - p.pos.x) * z, dz = (wz - p.pos.z) * z; let x = dx * cs - dz * sn, y = dx * sn + dz * cs; const r = Math.hypot(x, y), m = c - 6; if (r > m) { x *= m / r; y *= m / r; } return [c + x, c + y]; };
-  blips(mctx, tf, 1, view * 1.6);
+  blips(mctx, tf, 1, view * 1.6, view * 0.56);
   arrow(mctx, c, c, -angDiff(p.yaw, G.camYaw), 1);
   // north marker
   const nx = c + (-sn) * -(c - 9), ny = c + cs * -(c - 9);

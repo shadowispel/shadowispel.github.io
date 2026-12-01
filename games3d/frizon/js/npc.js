@@ -238,7 +238,13 @@ export function updatePeds(dt) {
         else if (!n.dead) { const d = Math.sqrt(d2) || 0.01; n.pos.x += dx / d * (R - d); n.pos.z += dz / d * (R - d); }
       } else if (sp > 7 && !n.dead && !n.cop && d2 < 196 && n.state !== 'flee') {
         const along = (dx * v.vel.x + dz * v.vel.z) / sp, side = (dx * v.vel.z - dz * v.vel.x) / sp;   // ahead of the car and close to its path?
-        if (along > 0 && Math.abs(side) < 2.2) { n.state = 'flee'; n.timer = 1.6; n.threat = { x: n.pos.x - v.vel.z / sp * Math.sign(side || 1) * -3, z: n.pos.z + v.vel.x / sp * Math.sign(side || 1) * -3 }; }
+        if (!(along > 0 && Math.abs(side) < 2.2)) continue;
+        // People need a moment to notice a car the player is driving at them (longer with their back to it) - often a moment too long.
+        if (v.driver === 'player') {
+          if (n.seeV !== v || G.now - n.seeL > 0.4) { n.seeV = v; n.seeT = G.now + (n.react ??= 0.4 + Math.random() * 0.75) + (dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw) > 0 ? 0.35 : 0); }
+          n.seeL = G.now; if (G.now < n.seeT) continue;
+        }
+        { n.seeV = null; n.state = 'flee'; n.timer = 1.6; n.threat = { x: n.pos.x - v.vel.z / sp * Math.sign(side || 1) * -3, z: n.pos.z + v.vel.x / sp * Math.sign(side || 1) * -3 }; }
       }
     }
   }

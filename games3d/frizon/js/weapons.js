@@ -23,6 +23,7 @@ export const WEAPONS = {
 };
 export const SLOTS = ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'rocket', 'grenade'];   // weapon wheel, clockwise from the top
 export const ORDER = SLOTS;
+const HEAVY = new Set(['smg', 'shotgun', 'rifle', 'sniper', 'rocket', 'grenade']);
 export const inv = { cur: 'fist', has: { fist: true }, mag: {}, ammo: {}, cool: 0, reloadT: 0, reloadDur: 1, bloom: 0, recoil: 0, hit: 0, kill: 0, spreadNow: 0.01, scoped: false, throwAt: -1 };
 const rockets = [], grenades = [], decals = [], drops = [];
 const o = new THREE.Vector3(), d = new THREE.Vector3(), e = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3(), t3 = new THREE.Vector3();
@@ -178,16 +179,26 @@ function looseGun(kind, n = 1) {   // a weapon lying on its side at real size
   for (let i = 0; i < n; i++) { const q = T[m].clone(true); q.scale.setScalar(gunScale(w)); if (w.thrown) q.position.set((i - (n - 1) / 2) * 0.12, 0.045, 0); else { q.rotation.set(0, 0, Math.PI / 2); q.position.y = 0.03; q.position.z = -w.len * 0.45; } g.add(q); }
   return g;
 }
-function addPickup(kind, x, z, o = {}) {
+// a bundle of banknotes: a few shared boxes
+let cashGeo, cashMat, bandMat;
+function cashMesh() {
+  if (!cashGeo) { cashGeo = new THREE.BoxGeometry(0.27, 0.05, 0.12); cashMat = new THREE.MeshStandardMaterial({ color: 0x7fae6a, roughness: 0.85 }); bandMat = new THREE.MeshStandardMaterial({ color: 0xe9e2c8, roughness: 0.7 }); }
+  const g = new THREE.Group();
+  for (const [x, y, z, r] of [[0, 0.025, 0, 0], [0.02, 0.075, 0.01, 0.25], [-0.05, 0.025, 0.15, -0.4]]) { const m = new THREE.Mesh(cashGeo, cashMat); m.position.set(x, y, z); m.rotation.y = r; g.add(m); const b = new THREE.Mesh(cashGeo, bandMat); b.scale.set(0.16, 1.08, 1.06); m.add(b); }
+  return g;
+}
+export const cashAmount = (a, b) => Math.round((a + Math.random() * (b - a)) / 10) * 10;
+export function addPickup(kind, x, z, o = {}) {
   const g = new THREE.Group(), y = o.y ?? groundY(x, z); g.position.set(x, y + 0.02, z); g.rotation.y = o.yaw ?? Math.random() * 6.28;
-  const k = { kind, g, x, z, y, t: 0, lid: null, open: 0, inner: null, drop: !!o.drop, life: o.life ?? 0, amount: o.amount };
+  const k = { kind, g, x, z, y, t: 0, lid: null, open: 0, inner: null, drop: !!o.drop, life: o.life ?? 0, amount: o.amount, cash: o.cash };
   const w = WEAPONS[kind];
   if (w && !o.drop && !w.melee) {   // inside a hard case that opens when you walk up to it
     const cs = T.weapon_case.clone(true); if (w.len < 0.4) cs.scale.set(0.5, 0.8, 0.75); g.add(cs); k.lid = cs.getObjectByName('lid');
     k.inner = looseGun(kind, w.thrown ? 3 : 1); k.inner.rotation.y = Math.PI / 2; k.inner.position.y = 0.05; g.add(k.inner);
   } else if (w) { k.inner = looseGun(kind); g.add(k.inner); }
+  else if (kind === 'cash') { k.inner = cashMesh(); g.add(k.inner); }
   else { const m = T[kind === 'health' ? 'medkit' : kind === 'armor' ? 'armor_vest' : 'ammo_box'].clone(true); g.add(m); k.inner = m; }
-  k.ring = ringMesh(w ? 0xffffff : kind === 'health' ? 0x55ff77 : 0x55aaff); g.add(k.ring);
+  k.ring = ringMesh(w ? 0xffffff : kind === 'health' ? 0x55ff77 : kind === 'cash' ? 0x9dff6a : 0x55aaff); g.add(k.ring);
   G.scene.add(g); G.pickups.push(k); return k;
 }
 export function dropWeapon(kind, pos, amount) { if (WEAPONS[kind]) addPickup(kind, pos.x + (Math.random() - 0.5), pos.z + (Math.random() - 0.5), { drop: true, life: 90, amount }); }
@@ -198,9 +209,13 @@ export function initWeapons() {
   for (const s of pickupSpots) {
     let kind = s.kind; const i = cnt[kind] = (cnt[kind] || 0) + 1;
     if (kind === 'rifle' && i % 3 === 0) kind = 'sniper'; else if (kind === 'smg' && i % 3 === 0) kind = 'grenade'; else if (kind === 'pistol' && i % 3 === 0) kind = 'bat'; else if (kind === 'shotgun' && i % 4 === 0) kind = 'grenade';
-    addPickup(kind, s.x, s.z);
+    if (HEAVY.has(kind)) addPickup('cash', s.x, s.z, { amount: cashAmount(100, 400), cash: [100, 400] });   // heavy weapons are bought now: the case is a bundle of cash instead
+    else addPickup(kind, s.x, s.z);
   }
-  G.onPedDied = n => { if (n.cop && n.person.gun) { dropWeapon(n.person.gunLong ? 'smg' : 'pistol', n.pos, n.person.gunLong ? 30 : 17); setGun(n.person, null); } };
+  G.onPedDied = n => {
+    if (n.cop && n.person.gun) { dropWeapon(n.person.gunLong ? 'smg' : 'pistol', n.pos, n.person.gunLong ? 30 : 17); setGun(n.person, null); }
+    else if (!n.cop && Math.random() < 0.55 && groundY(n.pos.x, n.pos.z) > -0.5) addPickup('cash', n.pos.x + (Math.random() - 0.5), n.pos.z + (Math.random() - 0.5), { drop: true, life: 60, amount: cashAmount(20, 150) });   // a wallet
+  };
 }
 
 export function updateWeapons(dt) {
@@ -272,9 +287,11 @@ export function updateWeapons(dt) {
     const w2 = WEAPONS[k.kind], closeBy = onFoot && dd < 1.5 && Math.abs(p.pos.y - k.y) < 2.2;
     if (!closeBy) { k.open = 0; continue; }
     if (w2) { if (!w2.melee && inv.has[k.kind] && inv.ammo[k.kind] >= w2.max) continue; if (w2.melee && inv.has[k.kind]) continue; }
+    else if (k.kind === 'cash') { /* always welcome */ }
     else if (k.kind === 'health' ? p.hp >= 100 : p.armor >= 100) continue;
     if (k.lid) { if (!k.open) { k.open = 1; sfx.magOut(); } if ((k.lidA || 0) < 0.95) continue; }
     if (w2) give(k.kind, false, k.amount);
+    else if (k.kind === 'cash') { if (G.addMoney) G.addMoney(k.amount); if (k.cash) k.amount = cashAmount(k.cash[0], k.cash[1]); }
     else if (k.kind === 'health') { p.hp = Math.min(100, p.hp + 60); G.hud.msg('Första hjälpen +60'); }
     else { p.armor = 100; G.hud.msg('Skyddsväst'); }
     sfx.pickup(); k.open = 0;

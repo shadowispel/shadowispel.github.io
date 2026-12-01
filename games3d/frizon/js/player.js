@@ -78,14 +78,14 @@ export class Player {
   damage(a, why) {
     if (this.dead || a <= 0) return;
     if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.8); this.armor -= ab; a -= ab; }
-    this.hp -= a; G.hud.hurt(); if (a > 3) sfx.hurt();
+    this.hp -= a; this.hurtAt = G.now; G.hud.hurt(); if (a > 3) sfx.hurt();
     if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
   }
   respawn() {
     this.dead = false; this.hp = 100; this.armor = 0; this.vy = 0; this.swim = false; resetRagdoll(this.person); this.rag = null; this.rise = null; this.speedNow = 0; this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
     this.pos.set(SPOTS.hospital.x, 0, SPOTS.hospital.z); this.pos.y = groundY(this.pos.x, this.pos.z);
     this.person.group.rotation.set(0, 0, 0); this.person.group.visible = true; this.person.fresh = true;
-    if (G.police) G.police.clear(); G.hud.death(false); G.hud.msg('Du vaknade på sjukhuset');
+    if (G.police) G.police.clear(); G.hud.death(false); G.hud.msg('Du vaknade på sjukhuset'); if (G.onRespawn) G.onRespawn();
   }
 
   nearestVehicle() {
@@ -207,6 +207,7 @@ export class Player {
 
   update(dt) {
     const k = G.keys, P = this.person;
+    if (!this.dead && this.hp < 100 && G.now - (this.hurtAt ?? -99) > 7) this.hp = Math.min(100, this.hp + dt * 4);   // health comes back after 7 s without taking damage
     if (this.rag) {
       fPrev = !!k.KeyF; this.updateRag(dt);
       if (this.dead) { this.deadT += dt; if (this.deadT > 4.5) this.respawn(); }

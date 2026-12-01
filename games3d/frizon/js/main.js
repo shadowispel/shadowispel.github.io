@@ -19,6 +19,7 @@ import { loadPlaceAssets, buildPlaces, cleanVegetation, updatePlaces } from './p
 import { updateProps } from './props.js';
 import * as CityMod from './city.js';
 import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
+import { initEconomy, updateEconomy } from './economy.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -83,7 +84,7 @@ async function start() {
   G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();
   const t2 = performance.now(); for (const s of spawns) spawnParked(s); G.timing.cars = performance.now() - t2;
   G.player = new Player(); G.hud = hud;
-  initWeapons(); initPolice(); hud.init(); initWheel();
+  initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset });
   give('pistol', true);
   G.onLeaveVehicle = () => equip();
   headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
@@ -106,7 +107,7 @@ function step(dt) {
   p.update(dt);
   updateVehicles(dt);
   if (p.vehicle) { p.pos.copy(p.vehicle.pos); p.vel.copy(p.vehicle.vel); }
-  updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt);
+  updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
   updateProps(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
@@ -138,15 +139,16 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if (TEST && on) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if ((TEST && on) || G.shopOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on) setPaused(true);
+  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen) setPaused(true);
 });
 $('pause').addEventListener('click', () => { if (touch.on) { if (performance.now() - pausedAt > 400) setPaused(false); return; } lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
 canvas.addEventListener('click', () => { if (G.started && !touch.on && !locked && !G.paused) lockPointer(); });
 addEventListener('keydown', e => {
   if (!G.started) return;
+  if (G.shopOpen) { e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) G.closeShop(); return; }   // the shop menu (js/economy.js) has the keyboard
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (e.code.startsWith('Key') && !e.metaKey && !e.ctrlKey)) e.preventDefault();
   if (e.code === 'Escape' && !locked) { setPaused(!G.paused); return; }
   if (G.paused || e.repeat) return;
