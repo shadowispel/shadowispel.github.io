@@ -40,8 +40,8 @@ export const hud = {
       set('hint', G.econHint ? G.econHint : v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : v.kind === 'boat' ? (T ? 'Spaken styr · GAS · BACK' : 'W gas · S back · A/D styr · F kliv ur') : v.kind === 'cycle' ? (T ? 'Spaken styr · TRAMPA · BROMS' : 'W trampa · S/Mellanslag broms · A/D styr · F kliv av') : '');
     } else {
       set('speed', ''); $('vbar').style.display = 'none';
-      const n = p.dead || p.down ? null : p.nearestVehicle(), T = G.touch;
-      set('hint', G.econHint ? G.econHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
+      const n = p.dead || p.down || G.mpRideV ? null : p.nearestVehicle(), T = G.touch;
+      set('hint', G.econHint ? G.econHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
     set('mtxt', kr(G.money || 0));
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
@@ -72,6 +72,11 @@ function blips(ctx, tf, sizeK, range, placeRange = range) {
     ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = `800 ${9.5 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(T.icon, x, y + 0.5);
   }
   ctx.globalAlpha = 1;
+  if (G.stations) for (const q of G.stations) {   // police stations: a white star on a blue square
+    if (Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > placeRange) continue; const [x, y] = tf(q.x, q.z), r = 7 * sizeK;
+    ctx.fillStyle = '#1f4fa8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - r, y - r, r * 2, r * 2, 2.5 * sizeK); else ctx.rect(x - r, y - r, r * 2, r * 2);
+    ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = `900 ${10 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', x, y + 0.5);
+  }
   for (const k of G.pickups) {
     if (k.t > 0 || Math.hypot(k.x - p.pos.x, k.z - p.pos.z) > range) continue; const [x, y] = tf(k.x, k.z);
     ctx.fillStyle = WEAPONS[k.kind] ? '#ffd040' : k.kind === 'health' ? '#ff4455' : '#44aaff'; ctx.beginPath(); ctx.arc(x, y, 2.6 * sizeK, 0, 7); ctx.fill();

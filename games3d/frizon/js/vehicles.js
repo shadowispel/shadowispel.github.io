@@ -139,7 +139,7 @@ export class Vehicle {
     const p = vR.copy(this.pos); p.y += 1;
     fx.boom(p); sfx.boom(G.camera.position.distanceTo(p));
     if (G.onVehicleDestroyed) G.onVehicleDestroyed(this);
-    this.group.traverse(o => { if (o.isMesh) o.material = charred; });
+    this.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) o.material = charred; });
     if (G.explodeAt) G.explodeAt(p.clone(), 9, this.byPlayer, this);
     this.removeRider(); this.driver = null; this.vel.y += 4;
   }
@@ -437,7 +437,7 @@ export function updateVehicles(dt) {
   const pp = G.player.pos, list = G.vehicles, R = G.Q.active;
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i], d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z), far = isAir(v.kind) ? Math.max(R, 900) : v.asleep && !v.driver ? R * 0.7 : R;
-    const active = d < far || v.driver === 'player';
+    const active = d < far || v.driver === 'player' || v.keep;   // (keep: a police unit on its way from the station, js/police.js)
     v.setScene(active); v.active = active;
     if (v.destroyed && v.wreckT <= 0) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (v.home) respawnQ.push({ ...v.home, t: G.now + 30 }); continue; }
     if (v.npc && !active) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (G.onVehicleRemoved) G.onVehicleRemoved(v); continue; }

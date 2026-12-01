@@ -166,6 +166,11 @@ export const setVest = (R, on) => setGear(R, 'vest', on);
 export const setHelmet = (R, on) => setGear(R, 'helmet', on);
 
 const SHORT = { gun_pistol: 1, grenade: 1, bat: 1 };
+// hands up (held up / robbed), blended (k) on top of whatever animate() posed this frame
+export function handsUp(R, k) {
+  const b = R.bones, tpl = R.tpl, set = (i, x, y, z, ap = 0) => { const r = b[i].rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - ap - r.z) * k; };
+  set(3, -2.55, 0, 0.45, tpl.apL); set(5, -2.55, 0, -0.45, tpl.apR); set(4, -0.85, 0, 0); set(6, -0.85, 0, 0); set(2, -0.12, 0, 0); set(1, -0.06, 0, 0);
+}
 export function setGun(R, model, scale = 1) {
   if (R.gun) { R.mount.remove(R.gun); R.gun = null; }
   R.gunLong = false; R.melee = false;

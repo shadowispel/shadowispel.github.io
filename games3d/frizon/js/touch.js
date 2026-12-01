@@ -13,13 +13,13 @@ let root, stickEl, knobEl, wIcon, hooks = {}, ctx = '', sig = '', aimOn = false,
 
 // slots are fixed spots in the bottom-right cluster (see #touch [data-slot] in style.css); a button shows in the contexts it has a slot for
 const DEFS = [
-  { id: 'fire', label: 'SKJUT', slots: { foot: 'A', car: 'D', heli: 'C' }, when: s => s.c === 'foot' || s.gun, cls: 'red' },
+  { id: 'fire', label: 'SKJUT', slots: { foot: 'A', car: 'D', heli: 'C', ride: 'D' }, when: s => s.c === 'foot' || s.gun, cls: 'red' },
   { id: 'jump', label: 'HOPPA', k: 'Space', slots: { foot: 'B' } },
   { id: 'aim', label: 'SIKTA', slots: { foot: 'C' }, when: s => !s.w.melee },
-  { id: 'reload', label: 'LADDA', slots: { foot: 'D', car: 'G' }, when: s => s.ranged && (s.c === 'foot' || s.gun) },
-  { id: 'weapon', icon: true, slots: { foot: 'E', car: 'E', heli: 'E' } },
+  { id: 'reload', label: 'LADDA', slots: { foot: 'D', car: 'G', ride: 'G' }, when: s => s.ranged && (s.c === 'foot' || s.gun) },
+  { id: 'weapon', icon: true, slots: { foot: 'E', car: 'E', heli: 'E', ride: 'E' } },
   { id: 'enter', label: 'KÖR', k: 'KeyF', slots: { foot: 'F', swim: 'F' }, when: s => !!s.near, cls: 'pill gold' },
-  { id: 'exit', label: 'KLIV UR', k: 'KeyF', slots: { car: 'F', heli: 'F', plane: 'F' }, cls: 'pill' },
+  { id: 'exit', label: 'KLIV UR', k: 'KeyF', slots: { car: 'F', heli: 'F', plane: 'F', ride: 'F' }, cls: 'pill' },
   { id: 'gas', label: 'GAS', k: 'KeyW', slots: { car: 'A' }, cls: 'green' },
   { id: 'brake', label: 'BROMS', sub: 'back', k: 'KeyS', slots: { car: 'B' } },
   { id: 'hb', label: 'HAND-<br>BROMS', k: 'Space', slots: { car: 'C' }, when: s => s.vk !== 'boat' && s.vk !== 'cycle' },   // boats and bicycles have no handbrake
@@ -142,8 +142,8 @@ export function touchUpdate() {
   for (const k of rel) G.keys[k] = false; rel.clear();
   if (fireRel) { fireRel = false; if (!held(q => q.role === 'fire')) G.mouse.left = false; }
   const p = G.player, v = p.vehicle;
-  const c = p.dead || p.down ? 'down' : p.seq ? 'busy' : v ? (v.kind === 'heli' || v.kind === 'plane' ? v.kind : 'car') : p.chute ? 'chute' : p.freefall ? 'fall' : p.swim ? 'swim' : 'foot';
-  const near = c === 'foot' || c === 'swim' ? p.nearestVehicle() : null, vk = v ? v.kind : '', w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli') && (inv.cur === 'pistol' || inv.cur === 'smg');
+  const c = p.dead || p.down ? 'down' : p.seq ? 'busy' : G.mpRideV ? 'ride' : v ? (v.kind === 'heli' || v.kind === 'plane' ? v.kind : 'car') : p.chute ? 'chute' : p.freefall ? 'fall' : p.swim ? 'swim' : 'foot';
+  const near = c === 'foot' || c === 'swim' ? p.nearestVehicle() || G.mpRideNear || null : null, vk = v ? v.kind : '', w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli' || c === 'ride') && (inv.cur === 'pistol' || inv.cur === 'smg');   // (mpRideNear: another online player's vehicle to ride along in, js/online.js)
   const ranged = !w.melee && !w.thrown, act = c === 'foot' || c === 'car' ? G.econAct || '' : '';
   if (c !== 'foot') aimOn = false;
   G.mouse.right = aimOn;
@@ -163,7 +163,7 @@ function layout(s) {
   }
   if (s.act) { const b = btns.find(q => q.d.id === 'act'); b.lab.textContent = s.act; b.e.classList.toggle('red', s.act === 'RÅNA'); b.e.classList.toggle('gold', s.act !== 'RÅNA'); }
   if (s.c === 'car') { const g = btns.find(q => q.d.id === 'gas'), b = btns.find(q => q.d.id === 'brake'); g.lab.textContent = s.vk === 'cycle' ? 'TRAMPA' : 'GAS'; b.lab.textContent = s.vk === 'boat' ? 'BACK' : 'BROMS'; b.sub.textContent = s.vk === 'cycle' || s.vk === 'boat' ? '' : 'back'; }
-  if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.spec.name.toLowerCase(); }
+  if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.ride ? 'ÅK MED' : s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.ride ? s.near.spec.name : s.near.spec.name.toLowerCase(); }
 }
 
 // let go of everything (pause, lost focus)

@@ -32,7 +32,7 @@ let prevLeft = false, rocketGeo, rocketMat, decalI = 0, pumpT = -1;
 const modelOf = w => (w.model && T[w.model]) ? w.model : w.alt;
 const gunScale = w => { const m = modelOf(w); return m && w.len && info[m] ? w.len / Math.max(0.05, info[m].size.z) : 1; };
 export const slotOf = kind => kind === 'bat' ? 'fist' : kind;
-export function equip() { const p = G.player, w = WEAPONS[inv.cur]; setGun(p.person, p.vehicle || p.seq ? null : modelOf(w) || null, gunScale(w)); }
+export function equip() { const p = G.player, w = WEAPONS[inv.cur]; setGun(p.person, p.vehicle || p.seq || G.mpRideV ? null : modelOf(w) || null, gunScale(w)); }
 
 export function give(kind, silent, amount) {
   const w = WEAPONS[kind]; if (!w) return false; const n = amount ?? w.give;
@@ -58,6 +58,7 @@ export function reload() {
 // which weapon can be used right now (only handguns / SMG from a vehicle seat)
 function usable() {
   const p = G.player, v = p.vehicle;
+  if (G.mpRideV) return inv.cur === 'pistol' || inv.cur === 'smg' ? inv.cur : null;   // a passenger (js/online.js): handguns / SMG like from a driver's seat
   if (!v) return inv.cur;
   if (v.kind === 'plane') return null;
   if (inv.cur === 'pistol' || inv.cur === 'smg') return inv.cur;
@@ -170,7 +171,7 @@ export function explodeAt(p, radius, byPlayer, src) {
   const pl = G.player, dist = pl.pos.distanceTo(p);
   if (dist < radius && !(G.wallBetween && G.wallBetween(p, pl.pos))) { const k = 1 - dist / radius, dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, l = Math.hypot(dx, dz) || 1; if (!pl.dead) pl.damage(120 * k * (pl.vehicle ? 0.35 : 1)); if (!pl.vehicle && k > 0.12) pl.knock(dx / l * (3 + 11 * k), 3 + 5 * k, dz / l * (3 + 11 * k), 0.3); }
   addShake(clamp(1.2 - dist / 60, 0, 1));
-  if (byPlayer && G.police) G.police.crime(2);
+  if (byPlayer && G.police && G.police.seen) G.police.crime(2);   // only when the police see it
   if (G.onGunfire) G.onGunfire(p);
 }
 
@@ -236,8 +237,27 @@ export function initWeapons() {
   }
   G.onPedDied = n => {
     if (n.cop && n.person.gun) { const k = n.gun || (n.person.gunLong ? 'smg' : 'pistol'); dropWeapon(k, n.pos, k === 'pistol' ? 17 : 30); setGun(n.person, null); }
-    else if (!n.cop && Math.random() < 0.55 && groundY(n.pos.x, n.pos.z) > -0.5) addPickup('cash', n.pos.x + (Math.random() - 0.5), n.pos.z + (Math.random() - 0.5), { drop: true, life: 60, amount: cashAmount(20, 150) });   // a wallet
+    else if (!n.cop && !n.mugged && Math.random() < 0.55 && groundY(n.pos.x, n.pos.z) > -0.5) addPickup('cash', n.pos.x + (Math.random() - 0.5), n.pos.z + (Math.random() - 0.5), { drop: true, life: 60, amount: cashAmount(20, 150) });   // a wallet
   };
+}
+
+// ---------------- mugging: aim a firearm at a passer-by close by for a second and they hand over their money ----------------
+const MUG_R = 9, MUG_T = 1, MUG_HINT = Array.from({ length: 11 }, (_, i) => 'Håll siktet kvar… ' + '▮'.repeat(i) + '▯'.repeat(10 - i));
+let mugN = null, mugT = 0;
+function mugging(dt) {
+  const p = G.player, w = WEAPONS[inv.cur]; G.mugHint = '';
+  if (!G.mouse.right || !inv.has[inv.cur] || w.melee || w.thrown || p.vehicle || G.mpRideV || p.seq || p.dead || p.down || p.swim || p.chute || p.freefall || G.wheelOpen) { mugN = null; return; }
+  const cam = G.camera.position, far = rayStatic(cam.x, cam.y, cam.z, camDir.x, camDir.y, camDir.z, 40, 1.5), he = rayEntities(cam, camDir, far, null), n = he && he.ped;
+  // a living passer-by on foot: not the police, not a shop clerk (they have the till), not other online players (no scare()), not someone already robbed
+  if (!n || !n.scare || n.cop || n.clerk || n.dead || n.rag || n.rise || n.mugged || n.state === 'fight' || Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > MUG_R || Math.abs(n.pos.y - p.pos.y) > 2) { mugN = null; return; }
+  if (n !== mugN) { mugN = n; mugT = 0; }
+  mugT += dt; n.state = 'held'; n.timer = 0.35;   // (js/npc.js: stands still facing you; flees when you stop aiming)
+  if (n.refuse && mugT > 0.6) { n.state = 'fight'; n.timer = 15; mugN = null; G.hud.msg('Hen vägrar – och går till attack!'); return; }   // some tough ones fight back instead
+  if (mugT < MUG_T) { G.mugHint = MUG_HINT[Math.min(10, mugT / MUG_T * 10 | 0)]; return; }
+  const amt = cashAmount(30, 250); n.mugged = true; mugN = null; n.scare(p.pos, 12); sfx.pickup();
+  if (G.addMoney) G.addMoney(amt); G.hud.msg('Du rånade en förbipasserande: ' + amt + '\u00a0kr');
+  for (const o of G.peds) if (o !== n && !o.cop && !o.clerk && !o.dead && Math.hypot(o.pos.x - n.pos.x, o.pos.z - n.pos.z) < 25) o.scare(p.pos, 8 + Math.random() * 4);   // the people around run
+  if (G.police && G.police.seen) G.police.crime(1);   // a crime only when the police see it
 }
 
 export function updateWeapons(dt) {
@@ -276,6 +296,7 @@ export function updateWeapons(dt) {
   prevLeft = m.left;
   if (inv.throwAt > 0 && G.now >= inv.throwAt) { inv.throwAt = -1; if (!p.dead && !p.vehicle) throwGrenade(); }
   if (p.throwT > 0) p.throwT = Math.max(0, p.throwT - dt * 2.4);
+  mugging(dt);
 
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i], q = r.m.position; r.life -= dt; q.addScaledVector(r.v, dt);

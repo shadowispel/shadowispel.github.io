@@ -9,6 +9,7 @@ import { groundY } from './terrain.js';
 import { pointBlocked, rayStatic, addBox, addHole, addThin, rayThin, boxAt } from './collide.js';
 import { PLACES, robNow } from './economy.js';
 import { Ped } from './npc.js';
+import { handsUp } from './rig.js';
 
 const T = 0.4, LOD = 120;   // facade wall thickness, decoration / door / clerk draw distance
 // k: layout · w, d, h: wanted room size · door: opening width · snap: centre the door on the building's painted door · hatch: [y0, y1, width]
@@ -513,7 +514,7 @@ const BI = { CH: 1, HD: 2, UAL: 3, FAL: 4, UAR: 5, FAR: 6, THL: 7, SHL: 8, THR: 
 function pose(n, k) {
   if (k < 0.01 || !n.person.bones) return; const b = n.person.bones, tpl = n.person.tpl, set = (i, x, y, z, ap = 0) => { const r = b[i].rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - ap - r.z) * k; };
   if (n.mode === 'up' || (n.mode === 'idle' && n.last === 'up')) {
-    set(BI.UAL, -2.55, 0, 0.45, tpl.apL); set(BI.UAR, -2.55, 0, -0.45, tpl.apR); set(BI.FAL, -0.85, 0, 0); set(BI.FAR, -0.85, 0, 0); set(BI.HD, -0.12, 0, 0); set(BI.CH, -0.06, 0, 0);
+    handsUp(n.person, k);
   } else {
     set(BI.THL, -1.45, 0, 0.12); set(BI.THR, -1.45, 0, -0.12); set(BI.SHL, 2.25, 0, 0); set(BI.SHR, 2.25, 0, 0); set(BI.CH, 0.65, 0, 0); set(BI.HD, 0.35, 0, 0);
     set(BI.UAL, -2.3, 0, 0.3, tpl.apL); set(BI.UAR, -2.3, 0, -0.3, tpl.apR); set(BI.FAL, -2.1, 0, 0); set(BI.FAR, -2.1, 0, 0);

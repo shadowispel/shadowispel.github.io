@@ -46,7 +46,7 @@ export class Player {
 
   // fall over: the body is handed to the ragdoll physics until it has come to rest (bias > 0 pushes the upper body, < 0 the legs)
   knock(vx, vy, vz, bias = 0, from = null) {
-    if (this.vehicle) return;
+    if (this.vehicle || G.mpRideV) return;   // (mpRideV: riding as a passenger in another online player's vehicle, js/online.js)
     if (this.rag) { pushRagdoll(this.rag, vx, vy, vz); return; }
     if (this.seq) this.abortSeq();
     this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
@@ -82,7 +82,7 @@ export class Player {
     if (this.dead || a <= 0) return;
     if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.8); this.armor -= ab; a -= ab; }
     this.hp -= a; this.hurtAt = G.now; G.hud.hurt(); if (a > 3) sfx.hurt();
-    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (G.mpRideV && G.mpUnboard) G.mpUnboard(true); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
   }
   respawn() {
     this.dead = false; this.hp = 100; this.armor = 0; this.vy = 0; this.swim = false; resetRagdoll(this.person); this.rag = null; this.rise = null; this.speedNow = 0; this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
@@ -242,7 +242,8 @@ export class Player {
       return;
     }
     const fNow = !!k.KeyF;
-    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else { const v = this.nearestVehicle(); if (v) this.startEnter(v); } }   // (swimming: boats only)
+    if (G.mpRideV) { if (fNow && !fPrev && G.mpUnboard) G.mpUnboard(false); fPrev = fNow; return; }   // a passenger: js/online.js seats and moves us
+    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
     fPrev = fNow;
     if (this.rag) return;   // bailed out of a moving vehicle this frame
     this.punchT = Math.max(0, this.punchT - dt * 2.6); this.aimT -= dt;
@@ -256,7 +257,7 @@ export class Player {
     let dx = sy * mz - cy * mx, dz = cy * mz + sy * mx; const l = Math.hypot(dx, dz);
     this.moving = l > 0; this.sprint = this.moving && !!k.ShiftLeft && !this.swim;
     const aiming = G.mouse.right || this.aimT > 0;
-    const want = this.swim ? 2.6 : this.sprint ? 8.2 : aiming ? 3.4 : 4.4;
+    const want = this.swim ? (k.ShiftLeft ? 7 : 5) : this.sprint ? 8.2 : aiming ? 3.4 : 4.4;
     this.speedNow += ((l > 0 ? want : 0) - this.speedNow) * Math.min(1, dt * 9);   // accelerate / decelerate smoothly
     const ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
     if (this.chute) {   // under the canopy: A/D turn, W trades height for speed, S brakes
@@ -310,7 +311,7 @@ export class Player {
     if (this.swim) { this.pos.y = -1.15; this.vy = 0; this.onGround = false; }
     this.vel.set((this.pos.x - ox) / dt, this.vy, (this.pos.z - oz) / dt);
     const sp = this.speedNow, run = sp > 5.6;
-    this.phase += dt * (this.swim ? 5 : run ? 4.4 + sp * 1.02 : 2.6 + sp * 1.35) * (sp > 0.3 ? 1 : 0);
+    this.phase += dt * (this.swim ? 3.4 + sp * 0.62 : run ? 4.4 + sp * 1.02 : 2.6 + sp * 1.35) * (sp > 0.3 ? 1 : 0);
     spPrev = !!k.Space; this.tilt += ((this.freefall ? 1.2 : 0) - this.tilt) * Math.min(1, dt * 4);
     const mode = this.swim ? 'swim' : this.chute ? 'chute' : this.freefall ? 'skydive' : this.airT > 0.12 ? 'air' : sp > 0.5 ? (run ? 'run' : 'walk') : 'idle';
     animate(P, dt, { mode, phase: this.phase, time: G.now, aim: aiming && !this.swim && !this.chute && !this.freefall && !(this.reloadP > 0), aimPitch: G.camPitch, punch: this.punchT, reload: this.reloadP || 0, throwing: this.throwT || 0 });
@@ -337,7 +338,7 @@ export class Player {
 
 // ---------- third person camera ----------
 export function updateCamera(dt) {
-  const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null);
+  const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null) || G.mpRideV || null;
   if (m.dx || m.dy) lastMouseT = G.now;
   const sens = G.scoped ? 0.0005 : 0.0024;
   G.camYaw -= m.dx * sens; G.camPitch = clamp(G.camPitch + m.dy * sens, -0.75, 1.35); m.dx = m.dy = 0;
@@ -352,7 +353,7 @@ export function updateCamera(dt) {
   } else if (G.scoped) { dist = 0.05; ty = 1.66; p.camDist = dist; }
   else { dist = G.mouse.right ? 2.5 : 4.4; ty = 1.6; }
   p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
-  if (!p.vehicle && !p.seq && !p.dead) p.person.group.visible = !G.scoped;
+  if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV) p.person.group.visible = !G.scoped;
   const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
   camDir.set(sy * cp, -Math.sin(G.camPitch), cy * cp);
   const fp = v ? v.pos : p.pos, sh = v || G.scoped ? 0 : 0.55;

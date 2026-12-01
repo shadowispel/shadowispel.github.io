@@ -11,7 +11,7 @@ import { updateVehicles, spawnParked } from './vehicles.js';
 import { Player, updateCamera } from './player.js';
 import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS, loadLoadout } from './weapons.js';
 import { updatePeds, updateTraffic } from './npc.js';
-import { initPolice, updatePolice, sirenNear } from './police.js';
+import { initPolice, updatePolice, sirenNear, buildStations } from './police.js';
 import { hud } from './hud.js';
 import { initWheel, openWheel, closeWheel, wheelMove } from './wheel.js';
 import { setGun } from './rig.js';
@@ -81,6 +81,7 @@ async function start() {
   scene.environment = pm.fromScene(es, 0.03).texture; pm.dispose();
   buildTerrainMeshes(scene); buildCity(scene); try { buildPlaces(scene); } catch (e) { console.error('buildPlaces failed', e); }
   scatterVegetation(); try { cleanVegetation(); } catch (e) { console.error('cleanVegetation failed', e); }
+  try { buildStations(scene); } catch (e) { console.error('buildStations failed', e); }
   const props = {}; for (const n of PROPS) props[n] = T[n];
   buildVegetation(scene, props); buildMapCanvas(); initFx(scene);
   G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();

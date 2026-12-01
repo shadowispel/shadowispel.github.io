@@ -2,7 +2,7 @@ import { THREE, clamp, angDiff, pick } from './util.js';
 import { G } from './state.js';
 import { CITY, groundY, getH, nodes, inRect, surfaceAt } from './terrain.js';
 import { resolveStatic, lineOfSight } from './collide.js';
-import { makePerson, animate, setGun, freePerson, setVest, setHelmet } from './rig.js';
+import { makePerson, animate, setGun, freePerson, setVest, setHelmet, handsUp } from './rig.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw } from './ragdoll.js';
 import { Vehicle } from './vehicles.js';
 import * as fx from './fx.js';
@@ -32,10 +32,10 @@ export class Ped {
     this.cop = !!o.cop; this.swat = this.cop && !!o.swat;
     this.person = makePerson(this.swat ? SWAT : this.cop ? COP : (o.look || {}));
     this.pos = new THREE.Vector3(x, groundY(x, z), z); this.yaw = o.yaw ?? Math.random() * 6.28; this.hp = this.swat ? 180 : this.cop ? 90 : 55;
-    this.state = o.state || 'walk'; this.act = o.act || 'idle'; this.tough = Math.random() < 0.22; this.phase = Math.random() * 6;
+    this.state = o.state || 'walk'; this.act = o.act || 'idle'; this.tough = Math.random() < 0.22; this.refuse = this.tough && Math.random() < 0.5; this.phase = Math.random() * 6;   // (refuse: held up at gunpoint, fights back instead of paying - js/weapons.js)
     this.speed = 1.15 + Math.random() * 0.75; if (Math.random() < 0.07) this.speed = 3.4;   // a few joggers
     this.corner = o.corner || null; this.prevCorner = null; this.home = { x, z }; this.target = o.corner && this.state === 'walk' ? cornerPos(o.corner) : null;
-    this.wp = null; this.wpPrev = -1; this.dead = false; this.deadT = 0; this.timer = o.timer || 0; this.shootT = 1 + Math.random(); this.punchT = 0; this.stuckT = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.flung = false; this.threat = null; this.dist = 0; this.rag = null; this.rise = null; this.downT = 0; this.stagT = 0; this.stagFwd = false; this.hitT = 0;
+    this.wp = null; this.wpPrev = -1; this.dead = false; this.deadT = 0; this.timer = o.timer || 0; this.shootT = 1 + Math.random(); this.punchT = 0; this.stuckT = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.flung = false; this.threat = null; this.dist = 0; this.anim = 'idle'; this.aiming = false; this.upK = 0; this.mugged = false; this.rag = null; this.rise = null; this.downT = 0; this.stagT = 0; this.stagFwd = false; this.hitT = 0;
     if (this.cop) { this.gun = this.swat ? (Math.random() < 0.5 ? 'rifle' : 'smg') : Math.random() < 0.3 ? 'smg' : 'pistol'; setGun(this.person, 'gun_' + this.gun); this.stand = false; this.steady = 0; this.squad = 0; this.raise = 0.4 + Math.random() * 0.2; }
     if (this.swat) { setVest(this.person, true); setHelmet(this.person, true); }
     this.person.group.position.copy(this.pos); this.person.group.rotation.y = this.yaw;
@@ -64,7 +64,7 @@ export class Ped {
     this.hp -= dmg;
     if (this.rag) pushRagdoll(this.rag, ix * 0.5, up * 0.5, iz * 0.5); else { this.vx += ix; this.vz += iz; }
     if (this.hp <= 0) { this.vy = up; this.die(byPlayer); return; }
-    if (byPlayer && G.police) G.police.crime(this.cop ? 3 : 1);
+    if (byPlayer && this.cop && G.police) G.police.crime(3);   // (hurting civilians gives no stars)
     if (!this.rag && !this.rise) {
       if (force > 5 || (melee && (dmg >= 30 || this.stagT > 0 || this.hp < 20))) this.knock(this.vx, 1 + up, this.vz, 0.7);
       else if (melee) { this.stagT = 0.7; this.stagFwd = Math.sin(this.yaw) * ix + Math.cos(this.yaw) * iz > 0; }   // hit from behind: stumble forwards
@@ -86,7 +86,7 @@ export class Ped {
     if (this.rag) return;
     sfx.punch(); if (speed > 9) this.hp = 0; else this.hp -= speed * 5;
     this.knock(vx * 0.9, 1.6 + speed * 0.1, vz * 0.9, -0.4);
-    if (this.hp <= 0) this.die(byPlayer); else if (byPlayer && G.police) G.police.crime(this.cop ? 3 : 1);
+    if (this.hp <= 0) this.die(byPlayer); else if (byPlayer && this.cop && G.police) G.police.crime(3);
   }
 
   update(dt) {
@@ -163,6 +163,9 @@ export class Ped {
       else if (dp > 1.3) { tx = pl.pos.x; tz = pl.pos.z; sp = 5.2; }
       else { this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 12); this.hitT -= dt; if (this.hitT <= 0 && !pl.down) { this.hitT = 0.9 + Math.random() * 0.5; this.punchT = 1; pl.damage(6); sfx.punch(); } }
       punch = this.punchT;
+    } else if (this.state === 'held') {   // held up at gunpoint (js/weapons.js): stand still facing you; refreshed every frame while you aim, otherwise they run
+      this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 8);
+      if (this.timer <= 0) this.scare(pl.pos, 10);
     } else if (this.state === 'stand') {
       mode = this.act; if (this.timer <= 0) { this.state = 'walk'; this.target = null; }
       if (this.face) this.yaw += angDiff(Math.atan2(this.face.pos.x - p.x, this.face.pos.z - p.z), this.yaw) * Math.min(1, dt * 4);
@@ -193,7 +196,9 @@ export class Ped {
       }
     }
     if (moving) { mode = sp > 3 ? 'run' : 'walk'; this.phase += dt * (sp > 3 ? 4.4 + sp * 1.02 : 2.6 + sp * 1.35); }
-    if (this.dist < 120) animate(this.person, dt, { mode, phase: this.phase, time: G.now, aim, aimPitch, punch, guard });
+    this.anim = mode; this.aiming = aim;   // (read by js/online.js for the shared police)
+    this.upK += ((this.state === 'held' && !this.refuse ? 1 : 0) - this.upK) * Math.min(1, dt * 7);
+    if (this.dist < 120) { animate(this.person, dt, { mode, phase: this.phase, time: G.now, aim, aimPitch, punch, guard }); if (this.upK > 0.01) handsUp(this.person, this.upK); }
     g.position.copy(p); g.rotation.set(0, this.yaw, 0);
   }
 }
@@ -325,7 +330,7 @@ export function throwOut(v, vx, vz, imp, byPlayer) {
   const n = ejectDriver(v, false, 1, true); if (!n) return null;
   if (n.rag) pushRagdoll(n.rag, vx * 0.75, 2.6, vz * 0.75); sfx.punch();
   n.hp -= Math.max(0, (imp - 8) * 3);
-  if (n.hp <= 0) n.die(byPlayer); else { if (byPlayer && G.police) G.police.crime(n.cop ? 3 : 1); if (!n.cop) n.scare(v.pos, 12); }
+  if (n.hp <= 0) n.die(byPlayer); else { if (byPlayer && n.cop && G.police) G.police.crime(3); if (!n.cop) n.scare(v.pos, 12); }
   return n;
 }
 export function scareAround(pos, radius) {
