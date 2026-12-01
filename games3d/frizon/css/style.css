@@ -72,7 +72,9 @@ button.sel { background: #ffd23a; color: #1a1300; border-color: #ffd23a; font-we
 
 /* ---------- touch (phones and tablets): only applies with html.touch, set by js/touch.js ---------- */
 html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-.t-only, #touch, #rotate { display: none; }
+.t-only, .q-ultra, #touch, #rotate { display: none; }
+html.touch button.q-ultra { display: inline-block; }
+html.touch p.q-ultra.on { display: block; }
 html.touch .t-only { display: block; }
 html.touch table.t-only { display: table; }
 html.touch .k-only { display: none; }

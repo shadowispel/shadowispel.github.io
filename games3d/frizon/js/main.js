@@ -26,9 +26,10 @@ let quality = 'medium', qPicked = false, pausedAt = 0, locked = false, everLocke
 const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
 const setLoad = (p, t) => { $('loadbar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('loadtxt').textContent = t; };
 
-function pickQuality(q) { quality = q; document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x.dataset.q === q)); }
+function pickQuality(q) { quality = q; document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x.dataset.q === q)); document.querySelector('p.q-ultra').classList.toggle('on', q === 'ultra'); }
 // render resolution: on touch screens never the full device pixel ratio (a 3x phone would render 9x the pixels), and capped by a pixel budget for tablets
 function calcPR() {
+  if (quality === 'ultra') return devicePixelRatio || 1;   // every physical pixel, no cap and no pixel budget
   if (!touch.on) return quality === 'high' ? Math.min(devicePixelRatio, 1.5) : G.Q.pr;
   return Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1, Math.sqrt(1.1e6 / (innerWidth * innerHeight)));
 }
@@ -128,7 +129,8 @@ function step(dt) {
   fpsT += dt; fpsN++;
   if (fpsT >= 2) {
     const fps = fpsN / fpsT; fpsT = 0; fpsN = 0; G.fps = fps;
-    if (fps < 40 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.1); upT = 0; G.renderer.setPixelRatio(basePR * resScale); }
+    if (quality === 'ultra') { /* full resolution was asked for: never scale it down */ }
+    else if (fps < 40 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.1); upT = 0; G.renderer.setPixelRatio(basePR * resScale); }
     else if (fps > 57 && resScale < 1) { upT++; if (upT >= 4) { upT = 0; resScale = Math.min(1, resScale + 0.05); G.renderer.setPixelRatio(basePR * resScale); } }
   }
 }
