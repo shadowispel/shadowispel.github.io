@@ -21,6 +21,7 @@ import { WEAPONS, inv, equip } from './weapons.js';
 import { camDir } from './player.js';
 import { rayStatic, supportY } from './collide.js';
 import { HALF } from './terrain.js';
+import { GN } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
@@ -42,7 +43,7 @@ const $ = id => document.getElementById(id);
 let aloneT = 0, healMs = 15000, liveSince = 0, mod = null, net = null, on = lsGet(LS_ON, '1') !== '0', failed = false, retryT = 0, lastSend = 0, lastStep = 0, todT = 0, todErr = 0, wasDead = false, lastHit = null, nidN = 0, hudTxt = '', idleTick = null, bgStop = null;
 const remotes = new Map(), RL = [], parked = [], rockets = [], dmgBudget = new Map();
 const stats = { sent: 0, bytes: 0, recv: 0, pbytes: 0, pmsgs: 0, ev: { shot: 0, boom: 0, hit: 0, died: 0, phit: 0, pdie: 0 } };
-export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; } };
+export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; }, ridersIn: v => RL.some(r => r.rv === v && performance.now() - r.lastRecv < 3000) };   // (ridersIn: another player rides along in our vehicle v – js/economy.js garage)
 
 // ---------------- schemas ----------------
 let V, isId;
@@ -119,7 +120,8 @@ async function connect() {
   if (!on) return;
   if (!net) {
     try {
-      net = mod.createNet({ game: 'frizon', version: NET_V, maxPlayers: 8, minPlayers: 1, metaSchema: lookSchema() });
+      net = mod.createNet({ game: 'frizon', version: NET_V + (GN ? 'g' : ''),   // the island and Gnesta never share a room
+         maxPlayers: 8, minPlayers: 1, metaSchema: lookSchema() });
       defineAll();
       net.on('peerleave', p => { const r = p && remotes.get(p.id); if (r) { G.hud.msg(r.name + ' lämnade'); removeRemote(r); } });
       net.on('status', s => { if (s === 'lobby' && !liveSince) liveSince = performance.now(); else if (s !== 'lobby' && s !== 'ingame') liveSince = 0; updUI(); });
@@ -130,7 +132,7 @@ async function connect() {
     } catch (e) { console.warn('online', e); quietFail('Online går inte att starta – du spelar ensam'); return; }
   }
   try { net.setMeta(myLook()); } catch (e) { /* ignorera */ }
-  try { await net.quickMatch('fri'); } catch (e) { console.warn('online', e); quietFail('Ingen onlineanslutning – du spelar ensam'); retryT = 90; }
+  try { await net.quickMatch(GN ? 'gnesta' : 'fri'); } catch (e) { console.warn('online', e); quietFail('Ingen onlineanslutning – du spelar ensam'); retryT = 90; }
   updUI();
 }
 function disconnect() { if (net) net.leave(); clearRemotes(); updUI(); }

@@ -9,6 +9,8 @@ import { sirenMats, info } from './assets.js';
 import { setVest } from './rig.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
+import { GN } from './gnesta_map.js';
+import { GN_STATIONS } from './gnesta.js';
 
 // Wanted level: every crime has a level (1-5). Committing it raises the stars TO that level, never past it.
 // Response per star:        -   1    2    3    4    5   (a second van only once the first team is dead, a second helicopter only once the first is down)
@@ -178,7 +180,7 @@ export function lightBar(v) {
 }
 // ---------------- police stations ----------------
 // The lots were checked in the running game: next to a road, clear flat ground, not in a lane, a building or water. a = facing (towards the road).
-export const STATIONS = [
+export const STATIONS = GN ? GN_STATIONS : [
   { name: 'Polisstationen Centrum', x: 83, z: 420, a: Math.PI / 2, ap: 7 },
   { name: 'Polisstationen Villastaden', x: -825, z: 482, a: 0, ap: 6 },
   { name: 'Polisstationen Strandbyn', x: -16, z: 2284, a: Math.PI / 2, ap: 4 },

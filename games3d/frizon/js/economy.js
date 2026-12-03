@@ -2,8 +2,8 @@
 // the workshop, selling cars and robbing shops. Interact with E on foot (or in a car at the dealer / workshop).
 import { THREE, clamp } from './util.js';
 import { G } from './state.js';
-import { groundY } from './terrain.js';
-import { pointBlocked, rayStatic, addCircle } from './collide.js';
+import { groundY, surfaceAt, inRiver } from './terrain.js';
+import { pointBlocked, rayStatic, addCircle, supportY } from './collide.js';
 import { WEAPONS, inv, give } from './weapons.js';
 import { Vehicle, SPECS, COLORS, removeVehicle } from './vehicles.js';
 import { info, vehMat } from './assets.js';
@@ -11,6 +11,8 @@ import { scareAround } from './npc.js';
 import { police } from './police.js';
 import { sfx, suspendAudio } from './audio.js';
 import { kr } from './hud.js';
+import { GN } from './gnesta_map.js';
+import { GN_PLACES } from './gnesta.js';
 
 const $ = id => document.getElementById(id);
 // sign: atlas cell; css: map icon colour; rob: { seconds, min, max, stars }
@@ -27,7 +29,7 @@ const TYPES = {
 };
 // Every marker sits on the pavement in front of a door (checked in the running game: walkable, not blocked, not in a lane).
 // lot: where bought vehicles are parked { x0, z0, x1, z1, yaw }; sign: [x, z, yaw] puts the board on a post instead of the nearest wall.
-export const PLACES = [
+export const PLACES = GN ? GN_PLACES : [
   { type: 'gun', name: 'Vapenhandel Gamla stan', x: -181, z: 280.9 },
   { type: 'gun', name: 'Vapenhandel Östra', x: 339, z: 512.9 },
   { type: 'gun', name: 'Vapenhandel Strandbyn', x: 100, z: 2289 },
@@ -48,10 +50,11 @@ export const PLACES = [
   { type: 'jewel', name: 'Juvelerare Guldkronan', x: 235, z: 305.1 },
   { type: 'bank', name: 'Banken', x: 156, z: 306.2 },
 ];
-// prices: weapons (refill ≈ 15 %), vehicles (selling one back pays 20 %)
+// prices: weapons (refill ≈ 15 %), vehicles (bought ones are yours for good, see the garage below); SELL: what the dealer pays for a car you arrive in (20 % of the old prices)
 const GUNS = [['pistol', 500], ['smg', 2000], ['shotgun', 2500], ['rifle', 5000], ['sniper', 9000], ['rocket', 18000], ['grenade', 400], ['armor', 1000], ['health', 300]];
-export const CAR_PRICE = { van: 4000, quad: 5000, sedan: 6000, motorcycle: 8000, pickup: 9000, suv: 12000, muscle: 22000, sport: 40000 };
-export const AIR_PRICE = { plane: 90000, stunt: 110000, heli: 120000, bizjet: 300000, jet: 600000, airliner: 900000 };
+export const CAR_PRICE = { van: 30000, quad: 35000, sedan: 45000, motorcycle: 60000, pickup: 70000, suv: 90000, muscle: 160000, sport: 300000 };
+export const AIR_PRICE = { plane: 400000, stunt: 500000, heli: 600000, bizjet: 1200000, jet: 2500000, airliner: 4000000 };
+export const SELL = { van: 800, quad: 1000, sedan: 1200, motorcycle: 1600, pickup: 1800, suv: 2400, muscle: 4400, sport: 8000 };
 const REPAIR = 500, RESPRAY = 1500, COOL = 240, R_IN = 1.6, R_CAR = 4.2;
 const refill = p => Math.round(p * 0.15 / 5) * 5;
 
@@ -133,9 +136,86 @@ function findSpot(q, type) {
   return best;
 }
 function buyVehicle(q, type, price) {
+  if (owns(type)) return;
   const s = findSpot(q, type); if (!s) { status = 'Ingen ledig plats just nu – flytta på något fordon'; return; }
-  const v = new Vehicle(type, s[0], s[1], q.lot.yaw, isAir(type) ? undefined : COLORS[Math.random() * COLORS.length | 0]); v.bought = G.now; v.place(); G.vehicles.push(v);
-  addMoney(-price); sfx.pickup(); status = 'Köpt: ' + SPECS[type].name + ' – ' + (isAir(type) ? 'den står på plattan' : 'den står på parkeringen');
+  const c = type === 'heli' ? HELI_C[Math.random() * 4 | 0] : SPECS[type].color ?? COLORS[Math.random() * COLORS.length | 0];
+  garage.push({ t: type, c }); saveGarage(); deliver(type, c, s[0], s[1], q.lot.yaw);
+  addMoney(-price); sfx.pickup(); status = 'Köpt: ' + SPECS[type].name + ' – ' + (isAir(type) ? 'den står på plattan' : 'den står på parkeringen') + '. Den är din för alltid – hämta den i pausmenyn';
+}
+
+// ---------- the garage: vehicles you own, summoned from the pause menu (one at a time, then a cooldown) ----------
+const HELI_C = [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c], CD_CAR = 120, CD_AIR = 240;
+let garage = [], cdUntil = 0, gMsg = '';
+const owns = t => garage.some(g => g.t === t);
+const saveGarage = () => { try { localStorage.setItem('frizon_garage', JSON.stringify(garage)); } catch (e) { /* private mode */ } };
+const hex = c => '#' + c.toString(16).padStart(6, '0'), mmss = s => { s = Math.ceil(s); return (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); };
+// a new one of your vehicles at (x, z): the previous one goes away (unless someone sits in it), the new one is G.myCar
+function deliver(type, c, x, z, yaw) {
+  const o = G.myCar; if (o && G.vehicles.includes(o) && !busy(o)) removeVehicle(o);
+  const v = new Vehicle(type, x, z, yaw, c); v.bought = G.now; v.owned = true; v.place(); G.vehicles.push(v); G.myCar = v; return v;
+}
+const busy = v => v.driver || G.player.vehicle === v || G.mpRideV === v || (G.mp && G.mp.ridersIn && G.mp.ridersIn(v));
+// a free spot near the player: flat, not in water, no building / roof / interior / vehicle / person on it, in sight; in front and on a road preferred
+function summonSpot(type) {
+  const p = G.player, air = isAir(type), R = radiusOf(type), fy = Math.sin(p.yaw), fz = Math.cos(p.yaw), C = [];
+  const r0 = air ? R + 4 : 6, r1 = air ? 140 : 25, dr = air ? 4 : 1.5;
+  for (let r = r0; r <= r1; r += dr) { const n = Math.ceil(r * 6.28 / dr); for (let k = 0; k < n; k++) { const a = k / n * 6.28, dx = Math.sin(a), dz = Math.cos(a), x = p.pos.x + dx * r, z = p.pos.z + dz * r, sf = surfaceAt(x, z); C.push([x, z, r * (air ? 1 : 0.35) + (1 - (dx * fy + dz * fz)) * (air ? 6 : 4) - (sf === 1 ? 4 : sf === 3 ? -2 : 0)]); } }
+  C.sort((a, b) => a[2] - b[2]);
+  const ax = Math.round(p.yaw / (Math.PI / 2)) * Math.PI / 2, yaws = air ? [p.yaw] : [ax, ax + Math.PI / 2, p.yaw];
+  for (const [x, z] of C) {
+    const y = groundY(x, z); if (y < 0.3 || inRiver(x, z) || Math.abs(y - p.pos.y) > (air ? 12 : 4)) continue;
+    if (G.roomAt && G.roomAt(x, y + 1, z)) continue;
+    let ok = true; for (const n of G.peds) if (!n.dead && Math.hypot(n.pos.x - x, n.pos.z - z) < R + 1) { ok = false; break; }
+    if (ok && G.mp && G.mp.remotes) for (const m of G.mp.remotes.values()) if (m.pos && Math.hypot(m.pos.x - x, m.pos.z - z) < R + 1.5) { ok = false; break; }
+    const L = Math.hypot(x - p.pos.x, z - p.pos.z); if (!ok || rayStatic(p.pos.x, p.pos.y + 1.2, p.pos.z, (x - p.pos.x) / L, 0, (z - p.pos.z) / L, L, 1) < L) continue;   // in sight (not behind a wall)
+    for (const yw of yaws) if (spotFree(type, x, z, yw) && clearArea(type, x, z, y, yw)) return [x, z, yw];
+  }
+  return null;
+}
+// finer footprint check than spotFree: nothing over the spot (roofs, awnings, bridges) and, for aircraft, a dense flat clear grid
+function clearArea(type, x, z, y, yaw) {
+  const air = isAir(type), R = radiusOf(type), hx = air ? R : 1.3, hz = air ? R : 3, sy = Math.sin(yaw), cy = Math.cos(yaw), st = air ? 2 : 0.65;
+  for (let a = -hx; a <= hx + 0.01; a += st) for (let b = -hz; b <= hz + 0.01; b += st) {
+    const px = x + cy * a + sy * b, pz = z - sy * a + cy * b, g = groundY(px, pz);
+    if (Math.abs(g - y) > (air ? 0.9 : 0.7) || g < 0.2 || supportY(px, pz, 1e4) > g + 0.3) return false;
+    for (const h of air ? [0.5, 2.5, 5] : [0.5, 1.6]) if (pointBlocked(px, g + h, pz)) return false;
+  }
+  return true;
+}
+function summon(t) {
+  const p = G.player, g = garage.find(e => e.t === t), name = SPECS[t] ? SPECS[t].name : t; if (!g) return 'Du äger ingen sådan';
+  if (p.dead) return 'Inte när du är död'; if (p.down) return 'Res dig först';
+  if (p.vehicle || G.mpRideV || p.seq) return 'Kliv ur fordonet först';
+  if (p.swim) return 'Inte när du simmar';
+  if (p.freefall || p.chute || !p.onGround) return 'Inte medan du faller';
+  if (G.inRoom) return 'Gå ut ur huset först';
+  if (G.wanted > 0 && police.seen) return 'Polisen ser dig – skaka av dem först';
+  if (cdUntil > G.now) return 'Nästa hämtning om ' + mmss(cdUntil - G.now);
+  const o = G.myCar; if (o && G.vehicles.includes(o) && !o.destroyed && busy(o)) return 'Någon sitter i ditt förra fordon (' + o.spec.name.toLowerCase() + ') – det kan inte flyttas nu';
+  const s = summonSpot(t); if (!s) return isAir(t) ? 'För trångt för ' + name.toLowerCase() + ' här – gå till en stor öppen plan yta, t.ex. flygplatsen' : 'Ingen ledig plats i närheten – gå ut på en gata eller öppen mark';
+  const v = deliver(t, g.c, s[0], s[1], s[2]); v.bought = 0; cdUntil = G.now + (isAir(t) ? CD_AIR : CD_CAR); sfx.pickup(); return '';
+}
+function renderGarage() {
+  const el = $('garage'); if (!el) return;
+  const wait = cdUntil > G.now ? 'Nästa hämtning om ' + mmss(cdUntil - G.now) : '';
+  el.innerHTML = '<p class="gh"><b>Garage</b> <span class="small"></span></p><div id="glist"></div><p class="small gm"></p>';
+  el.children[0].children[1].textContent = garage.length ? 'Ett fordon åt gången – det förra försvinner. Väntetid: 2 min (bil), 4 min (flyg).' : 'Du äger inga fordon än – köp ett på en bilhall (B) eller hos flyghandlaren (F), så kan du hämta det här var du än är.';
+  const L = el.children[1];
+  for (const e of garage) { const b = document.createElement('button'); b.dataset.t = e.t; b.className = wait ? 'off' : ''; b.innerHTML = '<i></i><span></span><b>Hämta</b>'; b.children[0].style.background = hex(e.c); b.children[1].textContent = SPECS[e.t] ? SPECS[e.t].name : e.t; L.appendChild(b); }
+  const m = el.children[2]; m.textContent = gMsg || wait; m.classList.toggle('st', !!gMsg);
+}
+export function initGarage() {
+  try { const s = JSON.parse(localStorage.getItem('frizon_garage') || '[]'); if (Array.isArray(s)) garage = s.filter(e => e && SPECS[e.t] && (CAR_PRICE[e.t] || AIR_PRICE[e.t])).map(e => ({ t: e.t, c: +e.c || 0 })); } catch (e) { /* no storage */ }
+  const el = $('garage'); if (!el) return; const stop = e => e.stopPropagation();
+  el.addEventListener('pointerdown', stop);
+  el.addEventListener('click', e => {
+    stop(e); const b = e.target.closest('button[data-t]'); if (!b) return;
+    gMsg = summon(b.dataset.t); if (gMsg) { sfx.click(); renderGarage(); return; }
+    renderGarage(); if (hooks.setPaused) hooks.setPaused(false); if (!G.touch && hooks.lockPointer) hooks.lockPointer();
+    G.hud.msg('Hämtad: ' + G.myCar.spec.name + ' · ' + Math.round(Math.hypot(G.myCar.pos.x - G.player.pos.x, G.myCar.pos.z - G.player.pos.z)) + ' m bort (grön på kartan)');
+  });
+  G.onPause = () => { gMsg = ''; renderGarage(); };
+  G.garage = { list: garage, summon, render: renderGarage, get cd() { return Math.max(0, cdUntil - G.now); }, set cd(s) { cdUntil = G.now + s; } };   // (debugging / tests)
 }
 
 // ---------- the shop menu (pauses the game) ----------
@@ -143,7 +223,7 @@ let rows = [];
 function sellable(q) {
   if (q.type !== 'car') return null; const p = G.player;
   const v = p.vehicle && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < R_CAR + 2 ? p.vehicle : lastCar && G.vehicles.includes(lastCar) && !lastCar.driver && Math.hypot(lastCar.pos.x - q.x, lastCar.pos.z - q.z) < 16 ? lastCar : null;
-  return v && !v.destroyed && CAR_PRICE[v.type] && !v.cop ? v : null;
+  return v && !v.destroyed && SELL[v.type] && !v.cop && !v.owned ? v : null;
 }
 function menuRows(q) {
   const p = G.player, R = [];
@@ -159,9 +239,9 @@ function menuRows(q) {
   }
   else if (q.type === 'car' || q.type === 'air') {
     const P = q.type === 'car' ? CAR_PRICE : AIR_PRICE;
-    for (const t in P) R.push({ name: SPECS[t].name, price: P[t], note: q.type === 'air' || SPECS[t].kind === 'car' ? '' : SPECS[t].kind === 'bike' ? 'tvåhjulig' : 'terräng', buy: () => buyVehicle(q, t, P[t]), self: true });
+    for (const t in P) { const own = owns(t); R.push({ name: SPECS[t].name, price: P[t], note: own ? 'Ägs redan – hämta den i pausmenyn' : (q.type === 'air' || SPECS[t].kind === 'car' ? '' : SPECS[t].kind === 'bike' ? 'tvåhjulig · ' : 'terräng · ') + 'din för alltid', off: own, buy: () => buyVehicle(q, t, P[t]), self: true }); }
     const v = sellable(q);
-    if (v) { const rec = v.bought && G.now - v.bought < 60; R.unshift({ name: 'Sälj ' + v.spec.name.toLowerCase(), price: -Math.round(CAR_PRICE[v.type] * 0.2), note: rec ? 'nyss köpt – går inte att sälja än' : 'bilhallen köper den för 20 %', off: rec, sell: v }); }
+    if (v) { const rec = v.bought && G.now - v.bought < 60; R.unshift({ name: 'Sälj ' + v.spec.name.toLowerCase(), price: -SELL[v.type], note: rec ? 'nyss köpt – går inte att sälja än' : 'bilhallen köper den', off: rec, sell: v }); }
   }
   return R;
 }
@@ -236,9 +316,9 @@ export function initEconomy(h) {
   hooks = h || {};
   try { const s = localStorage.getItem('frizon_money'); if (s !== null && isFinite(+s)) money = Math.max(0, Math.round(+s)); } catch (e) { /* no storage */ }
   G.money = money; G.addMoney = addMoney; G.closeShop = closeShop; G.places = PLACES; flashEl = $('mflash'); robEl = $('rob'); robBar = $('robbar'); robTxt = $('robtxt');
-  G.onRespawn = () => { const bill = Math.min(2000, Math.round(money * 0.1)); if (rob) endRob(); if (bill > 0) { addMoney(-bill); G.hud.msg('Du vaknade på sjukhuset · räkning ' + kr(bill)); } };
+  G.onRespawn = () => { const bill = Math.min(2000, Math.round(money * 0.1)); if (rob) endRob(); if (bill > 0) { addMoney(-bill); G.hud.msg((G.respawnMsg || 'Du vaknade på sjukhuset') + ' · räkning ' + kr(bill)); } };
   const prevEnter = G.onEnterVehicle; G.onEnterVehicle = v => { if (prevEnter) prevEnter(v); lastCar = v; };
-  buildWorld();
+  buildWorld(); initGarage();
   $('shoplist').addEventListener('click', e => { const b = e.target.closest('button.row'); if (b) buy(+b.dataset.i); });
   $('shopx').addEventListener('click', e => { e.stopPropagation(); closeShop(); });
 }

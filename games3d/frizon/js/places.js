@@ -9,6 +9,8 @@ import { nightMats } from './env.js';
 import { spawns, pickupSpots, veg } from './city.js';
 import { walkPoints } from './world.js';
 import { Kit, hex, pickr } from './places_build.js';
+import { GN } from './gnesta_map.js';
+import { gnPaintMap } from './gnesta.js';
 
 const sites = [];      // { name, x, z, r, meshes: [] }
 const clears = [];     // vegetation-free zones { x, z, r } or { x0, x1, z0, z1 }
@@ -558,7 +560,8 @@ function roadside(k) {
 const padList = () => Object.values(PADS).filter(p => p.y !== undefined);
 function nearPad(x, z, m) { for (const p of padList()) { if (p.r ? Math.hypot(x - p.cx, z - p.cz) < p.r + m : (x > p.x0 - m && x < p.x1 + m && z > p.z0 - m && z < p.z1 + m)) return true; } return false; }
 
-export function buildPlaces(sc) { try { buildAll(sc); } catch (e) { console.error('places: build failed', e); } }
+export function buildPlaces(sc) { if (GN) return;   // the island's sites do not exist in Gnesta (js/gnesta.js builds that world)
+  try { buildAll(sc); } catch (e) { console.error('places: build failed', e); } }
 function buildAll(sc) {
   scene = sc; makeMaterials();
   const P = PADS;
@@ -591,6 +594,7 @@ export function cleanVegetation() {
 
 export function updatePlaces(dt) { try { tick(dt); } catch (e) { if (!updatePlaces.warned) { updatePlaces.warned = true; console.error('places: update failed', e); } } }
 function tick(dt) {
+  if (GN) { if (!mapDone && TER.mapCanvas) { mapDone = true; gnPaintMap(TER.mapCanvas); } return; }
   const cam = G.camera.position, far = (G.Q ? G.Q.far : 2300) + 300;
   for (const s of sites) { if (s.always) continue; const vis = Math.hypot(s.x - cam.x, s.z - cam.z) - s.r < far; for (const m of s.meshes) m.visible = vis; }
   for (const s of spinners) s.o.rotation[s.axis] += s.speed * dt;
@@ -609,6 +613,7 @@ function paintMap(c) {
 }
 
 export function placeAt(x, z) {
+  if (GN) return null;
   let best = null, bd = 1e9;
   for (const s of sites) { if (!s.name) continue; const d = Math.hypot(x - s.x, z - s.z) - s.r; if (d < 0 && d < bd) { bd = d; best = s.name; } }
   return best;

@@ -10,6 +10,14 @@ function put(c, x0, z0, x1, z1) {
 }
 export function addBox(x0, z0, x1, z1, top) { const c = { box: true, x0, z0, x1, z1, top, dead: false }; put(c, x0, z0, x1, z1); return c; }
 export function addCircle(x, z, r, top, meta) { const c = { box: false, x, z, r, top, meta, dead: false }; put(c, x - r, z - r, x + r, z + r); return c; }
+// Oriented box (the Gnesta world: real house footprints are not axis aligned). x, z = centre, hx / hz = half sizes along the box's own
+// axes, yaw turns local +x towards (cos yaw, sin yaw) in the x-z plane. It also carries a bounding radius r, so code that only knows
+// boxes and circles sees it as a circle. roof: the flat top can be stood on.
+export function addOBox(x, z, hx, hz, yaw, top, roof = false, meta) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
+  const c = { box: false, ob: true, x, z, r: Math.hypot(hx, hz), hx, hz, cs, sn, top, roof, meta, dead: false }; put(c, x - ex, z - ez, x + ex, z + ez); return c;
+}
+const inOB = (c, x, z) => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.cs + dz * c.sn) < c.hx && Math.abs(dz * c.cs - dx * c.sn) < c.hz; };
 // Walk-in rooms (js/interiors.js): a hole { x0,z0,x1,z1,y0,y1 } switches off the building boxes it overlaps for points inside it
 // (the room's own walls are ordinary boxes added afterwards); thin boxes are the room walls / ceiling, tested exactly by rays.
 export function addHole(x0, z0, x1, z1, y0, y1) {
@@ -67,6 +75,14 @@ export function resolveStatic(p, r, y, skipBreakable = false) {
           nx = 0; nz = 0; if (m === l) nx = -1; else if (m === rr) nx = 1; else if (m === t) nz = -1; else nz = 1;
           depth = m + r;
         }
+      } else if (c.ob) {   // the box test above, done in the box's own frame
+        const ex = p.x - c.x, ez = p.z - c.z; if (ex * ex + ez * ez >= (r + c.r) * (r + c.r)) continue;
+        const lx = ex * c.cs + ez * c.sn, lz = ez * c.cs - ex * c.sn, qx = Math.max(-c.hx, Math.min(lx, c.hx)), qz = Math.max(-c.hz, Math.min(lz, c.hz));
+        const dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz); let ax, az;
+        if (d >= r) continue;
+        if (d > 1e-5) { ax = dx / d; az = dz / d; depth = r - d; }
+        else { const l = lx + c.hx, rr = c.hx - lx, t = lz + c.hz, b = c.hz - lz, m = Math.min(l, rr, t, b); ax = 0; az = 0; if (m === l) ax = -1; else if (m === rr) ax = 1; else if (m === t) az = -1; else az = 1; depth = m + r; }
+        nx = ax * c.cs - az * c.sn; nz = ax * c.sn + az * c.cs;
       } else {
         const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), R = r + c.r;
         if (d >= R) continue;
@@ -89,6 +105,7 @@ export function pointBlocked(x, y, z) {
   for (const c of a) {
     if (c.dead || y > c.top) continue;
     if (c.box) { if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) return true; }
+    else if (c.ob) { if (inOB(c, x, z)) return true; }
     else if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return true;
   }
   return false;
@@ -114,7 +131,10 @@ export function lineOfSight(ax, ay, az, bx, by, bz) {
 export function supportY(x, z, y) {
   let h = groundY(x, z);
   const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (!a) return h;
-  for (const c of a) if (c.box && !c.dead && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top;
+  for (const c of a) {
+    if (c.box) { if (!c.dead && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top; }
+    else if (c.ob && c.roof && !c.dead && c.top > h && c.top <= y + 0.6 && inOB(c, x, z)) h = c.top;
+  }
   return h;
 }
 // Surface normal at a static hit point (for bullet holes). dx,dy,dz = incoming ray direction.
@@ -128,6 +148,10 @@ export function staticNormal(x, y, z, dx, dy, dz, out) {
       if (x < c.x0 - 0.3 || x > c.x1 + 0.3 || z < c.z0 - 0.3 || z > c.z1 + 0.3) continue;
       const l = Math.abs(x - c.x0), r = Math.abs(c.x1 - x), t = Math.abs(z - c.z0), b = Math.abs(c.z1 - z), u = Math.abs(c.top - y), m = Math.min(l, r, t, b, u);
       return m === u ? out.set(0, 1, 0) : m === l ? out.set(-1, 0, 0) : m === r ? out.set(1, 0, 0) : m === t ? out.set(0, 0, -1) : out.set(0, 0, 1);
+    } else if (c.ob) {
+      const ex = x - c.x, ez = z - c.z, lx = ex * c.cs + ez * c.sn, lz = ez * c.cs - ex * c.sn; if (Math.abs(lx) > c.hx + 0.3 || Math.abs(lz) > c.hz + 0.3) continue;
+      const l = Math.abs(lx + c.hx), r = Math.abs(c.hx - lx), t = Math.abs(lz + c.hz), b = Math.abs(c.hz - lz), u = Math.abs(c.top - y), m = Math.min(l, r, t, b, u);
+      return m === u ? out.set(0, 1, 0) : m === l ? out.set(-c.cs, 0, -c.sn) : m === r ? out.set(c.cs, 0, c.sn) : m === t ? out.set(c.sn, 0, -c.cs) : out.set(-c.sn, 0, c.cs);
     } else { const ex = x - c.x, ez = z - c.z, d = Math.hypot(ex, ez); if (d < c.r + 0.3 && d > 0.001) return out.set(ex / d, 0, ez / d); }
   }
   return out.set(-dx, -dy, -dz);

@@ -314,7 +314,7 @@ class Driver {
     const v = this.v, p = v.pos, a = this.prev, b = this.next;
     if (this.wait > 0) { this.wait -= dt; v.input.t = v.fwdSpeed > 0.5 ? -1 : 0; v.input.hb = true; v.input.s = 0; return; }
     let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const lane = 3.3, tx = b.x - dz * lane, tz = b.z + dx * lane;
+    const lane = b.lane ?? 3.3, tx = b.x - dz * lane, tz = b.z + dx * lane;
     const along = (p.x - a.x) * dx + (p.z - a.z) * dz;
     if (along > l - 7 || Math.hypot(tx - p.x, tz - p.z) < 7) { this.pickNext(); return; }
     const ah = Math.min(l, along + 9 + v.speed * 0.5), ax = a.x + dx * ah - dz * lane, az = a.z + dz * ah + dx * lane;
@@ -390,7 +390,7 @@ export function updateTraffic(dt) {
   for (let k = 0; k < 3 && cand.length && drivers.length < G.Q.traffic; k++) {
     const n = pick(cand), o = n.links.filter(m => m.t); if (!o.length) continue; const b = pick(o);
     let dx = b.x - n.x, dz = b.z - n.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const x = n.x - dz * 3.3 + dx * 4, z = n.z + dx * 3.3 + dz * 4;
+    const ln = n.lane ?? 3.3, x = n.x - dz * ln + dx * 4, z = n.z + dx * ln + dz * 4;
     if (G.vehicles.some(v => Math.abs(v.pos.x - x) < 13 && Math.abs(v.pos.z - z) < 13)) continue;
     const cop = Math.random() < 0.07, ty = pick(TYPES), v = new Vehicle(cop ? 'police' : ty === 'bicycle' && !n.city ? 'sedan' : ty, x, z, Math.atan2(dx, dz));
     v.vel.set(dx * 8, 0, dz * 8); G.vehicles.push(v); drivers.push(new Driver(v, n, b, cop ? COP : undefined)); if (cop) { v.cop = true; v.patrol = true; }

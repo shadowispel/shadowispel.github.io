@@ -63,7 +63,7 @@ function suburb(C) {
   C.pickupSpots.push({ kind: 'pistol', x: -1250, z: 252 }, { kind: 'smg', x: -1000, z: 752 }, { kind: 'health', x: -1125, z: 450 }, { kind: 'armor', x: -1260, z: 520 });
 }
 
-function airport(C) {
+export function airport(C) {
   const A = AIRPORT, AY = A.y, g = C.flat, yp = AY + 0.16, W = C.WHITE, Yl = C.YELLOW;
   C.gq(C.ground2, A.x0, A.z0, A.x1, A.z1, AY + 0.06, 24);
   // runway surface + markings

@@ -24,6 +24,7 @@ import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch
 import { initEconomy, updateEconomy } from './economy.js';
 import { initInteriors, updateInteriors } from './interiors.js';
 import { initOnline } from './online.js';
+import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -55,6 +56,12 @@ async function boot() {
   setLoad(0.9, 'Klart!'); await nextFrame();
   $('loading').style.display = 'none'; $('startbox').style.display = 'block';
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { qPicked = true; pickQuality(b.dataset.q); });
+  // which world: the island (default) or Gnesta-läge; the world is built at load, so changing it loads the game again
+  document.querySelectorAll('[data-w]').forEach(b => { b.classList.toggle('sel', b.dataset.w === WORLD); b.onclick = () => setWorld(b.dataset.w); });
+  $('wcredit').style.display = GN ? '' : 'none';
+  $('pworldb').textContent = GN ? 'Byt till ön (startar om spelet)' : 'Byt till Gnesta-läge (startar om spelet)';
+  $('pworldb').addEventListener('click', e => { e.stopPropagation(); setWorld(GN ? 'island' : 'gnesta'); });
+  for (const t of ['pointerdown', 'mousedown', 'touchstart']) $('pworldb').addEventListener(t, e => e.stopPropagation());
   $('start').onclick = start;
   // Published inside the Spelhallen site (games3d/frizon/): link back to the hub and report the best police escape as the record.
   if (/\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
@@ -89,7 +96,7 @@ async function start() {
   G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();
   const t2 = performance.now(); for (const s of spawns) spawnParked(s); G.timing.cars = performance.now() - t2;
   G.player = new Player(); G.hud = hud;
-  initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset });
+  initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset, setPaused });
   try { initInteriors(); } catch (e) { console.error('initInteriors failed', e); }
   warmDestruct();   // (js/destruct.js: idle-time prep for breakable buildings)
   give('pistol', true); loadLoadout(); equip();
@@ -97,7 +104,7 @@ async function start() {
   headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
   G.camYaw = Math.PI; scene.background = null;
   $('menu').style.display = 'none'; G.paused = false;
-  hud.msg('Välkommen till FRIZON'); if (!TEST) setTimeout(() => { if (!G.keys.used) hud.toggleHelp(); }, 600);
+  hud.msg(GN ? 'Välkommen till Gnesta' : 'Välkommen till FRIZON'); if (!TEST) setTimeout(() => { if (!G.keys.used) hud.toggleHelp(); }, 600);
   try { initOnline(); } catch (e) { console.warn('online', e); }   // automatic drop-in multiplayer, only on the Spelhallen site (js/online.js)
   last = performance.now(); requestAnimationFrame(frame);
 }
@@ -133,7 +140,7 @@ function step(dt) {
   const air = v && (v.kind === 'heli' || v.kind === 'plane');
   updateAudio({ engine: v && !air && v.kind !== 'cycle' ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', boat: v && v.kind === 'boat', siren: sirenNear,
     rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
-  updateAmbience(dt, { city: inRect(p.pos.x, p.pos.z, CITY, 40) && p.pos.y < 60 ? 1 : 0, night: G.night });
+  updateAmbience(dt, { city: (GN ? gnTown(p.pos.x, p.pos.z) : inRect(p.pos.x, p.pos.z, CITY, 40)) && p.pos.y < 60 ? 1 : 0, night: G.night });
   G.renderer.render(G.scene, G.camera);
   // adaptive resolution keeps the frame rate healthy on weaker machines
   fpsT += dt; fpsN++;
@@ -148,7 +155,7 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if ((TEST && on) || G.shopOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if ((TEST && on) || G.shopOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen) setPaused(true);

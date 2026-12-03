@@ -7,7 +7,9 @@ import { createBuilder, frames, P as FP, obox, cyl, signUV, FLOOR, GF } from './
 import { normalMap } from './tex.js';
 import { walkPoints } from './world.js';
 import { buildSuper, updateSupers } from './supers.js';
-import { buildTown } from './town.js';
+import { buildTown, airport } from './town.js';
+import { GN } from './gnesta_map.js';
+import { buildGnesta, updateGnesta, gnScatter, gnPlaceAt } from './gnesta.js';
 
 export const spawns = [];      // parked vehicles {type,x,z,yaw,[roof]}
 export const pickupSpots = []; // {kind,x,z}
@@ -29,6 +31,7 @@ function districtOf(i, j) {
 }
 // Swedish display name of the district at a world position ('' outside named places)
 export function districtAt(x, z) {
+  if (GN) return gnPlaceAt(x, z);
   if (inRect(x, z, CITY)) { const i = Math.min(CITY.nx - 1, Math.max(0, Math.floor((x - CITY.x0 - 7) / P))), j = Math.min(CITY.nz - 1, Math.max(0, Math.floor((z - CITY.z0 - 7) / P))); return DNAME[districtOf(i, j)]; }
   if (inRect(x, z, SUBURB)) return 'Villastaden';
   if (inRect(x, z, AIRPORT)) return 'Flygplatsen';
@@ -293,12 +296,15 @@ export function buildCity(scene) {
   const B = C.B = createBuilder(C.prop);
   C.flat = B.flat; C.sign = B.sign; C.shop = B.shop; C.fac = B.fac;
   C.pave = new Geo(); C.brick = new Geo(); C.paint = new Geo(); C.grass = new Geo(); C.ground = new Geo(); C.ground2 = new Geo(); C.lit = new Geo(); C.water = new Geo(); C.scene = scene;
+  if (GN) { airport(C); buildGnesta(C, scene); }   // Gnesta: real streets and houses (js/gnesta.js); the airfield is the island's, unchanged
+  else {
   for (const [i, j] of [[3, 2], [6, 1], [8, 4], [1, 2], [4, 7]]) roadworks(i, j);
   streets(); avenue(scene);
   for (let i = 0; i < CITY.nx; i++) for (let j = 0; j < CITY.nz; j++) if (superOf[j * CITY.nx + i] < 0) normalBlock(i, j, districtOf(i, j));
   for (const sb of SUPER) buildSuper(C, sb);
   buildTown(C);
   SPOTS.start = { x: XI(5) + 9.5, z: ZJ(4) + 20 };
+  }
   for (let k = spawns.length - 1; k >= 0; k--) { const sp = spawns[k]; if (!sp.roof && (avD(sp.x, sp.z) < 9.5 || noPark.some(r => sp.type !== 'pickup' && sp.x > r[0] && sp.x < r[2] && sp.z > r[1] && sp.z < r[3]))) spawns.splice(k, 1); }
 
   const R = Math.random;
@@ -329,10 +335,11 @@ export function buildCity(scene) {
   add(C.water, new THREE.MeshStandardMaterial({ color: 0x2a7fa6, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.9 }));
   B.finish(scene);
 }
-export function updateCity(dt) { updateSupers(dt); }
+export function updateCity(dt) { if (GN) updateGnesta(dt); else updateSupers(dt); }
 
 // ---------- natural vegetation + roadside clutter ----------
 export function scatterVegetation() {
+  if (GN) { gnScatter(veg); return; }
   const blocked = (x, z) => { for (const [dx, dz] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]]) { const s = surfaceAt(x + dx, z + dz); if (s >= 1 && s <= 3) return true; } return false; };
   for (let n = 0; n < 30000; n++) {
     const x = (rnd() - 0.5) * 5600, z = (rnd() - 0.5) * 5600, h = getH(x, z);

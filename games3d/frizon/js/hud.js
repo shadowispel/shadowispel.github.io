@@ -6,12 +6,14 @@ import { ICONS } from './wheel.js';
 import { police } from './police.js';
 import * as City from './city.js';
 import * as Places from './places.js';
+import { GN } from './gnesta_map.js';
+import { GN_LABELS } from './gnesta.js';
 
 const $ = id => document.getElementById(id);
 let mini, mctx, big, bctx, msgT = 0, hurtA = 0, miniT = 0, mapOpen = false, lastStars = -1, lastTxt = {};
 let area = '', areaT = 0, areaShow = 0;
 const set = (id, txt) => { if (lastTxt[id] !== txt) { lastTxt[id] = txt; $(id).textContent = txt; } };
-const LABELS = [['Staden', 0, CITY.z0 + 430], ['Flygplatsen', 1430, 700], ['Förorten', -1125, 500], ['Berget', MOUNTAIN.x, MOUNTAIN.z], ['Öknen', DESERT.x, DESERT.z], ['Stranden', 0, 2150], ['Skogen', 500, -1900]];
+const LABELS = GN ? GN_LABELS : [['Staden', 0, CITY.z0 + 430], ['Flygplatsen', 1430, 700], ['Förorten', -1125, 500], ['Berget', MOUNTAIN.x, MOUNTAIN.z], ['Öknen', DESERT.x, DESERT.z], ['Stranden', 0, 2150], ['Skogen', 500, -1900]];
 
 export const hud = {
   init() {
@@ -82,12 +84,18 @@ function blips(ctx, tf, sizeK, range, placeRange = range) {
     ctx.fillStyle = WEAPONS[k.kind] ? '#ffd040' : k.kind === 'health' ? '#ff4455' : '#44aaff'; ctx.beginPath(); ctx.arc(x, y, 2.6 * sizeK, 0, 7); ctx.fill();
   }
   for (const v of G.vehicles) {
-    if (v.destroyed || v.driver === 'player' || Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) > range) continue;
+    if (v.destroyed || v.driver === 'player' || v === G.myCar || Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) > range) continue;
     const [x, y] = tf(v.pos.x, v.pos.z), air = v.kind === 'heli' || v.kind === 'plane';
     if (v.cop && v.driver) { ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 4.2 * sizeK, 0, 7); ctx.fill(); }
     else if (v.kind === 'boat') { const k = sizeK * (range < 1e4 ? 1 : 0.9); ctx.fillStyle = '#9fe6ff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 3.8 * k); ctx.lineTo(x + 2.8 * k, y + 2.8 * k); ctx.lineTo(x - 2.8 * k, y + 2.8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); }   // boats: also on the big map
     else if (air) { ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * sizeK}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v.kind === 'heli' ? 'H' : '✈', x, y); }
     else if (range < 1e4) { ctx.fillStyle = v.driver ? 'rgba(255,255,255,0.75)' : 'rgba(190,200,210,0.6)'; ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2); }
+  }
+  const my = G.myCar;   // your summoned / bought vehicle (js/economy.js garage): a green disc, shown at any distance (the minimap pins it to the edge)
+  if (my && !my.destroyed && my.driver !== 'player' && G.vehicles.includes(my)) {
+    const [x, y] = tf(my.pos.x, my.pos.z), r = 6.5 * sizeK, air = my.kind === 'heli' || my.kind === 'plane';
+    ctx.fillStyle = '#26c85a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; if (air) { ctx.font = `800 ${9.5 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(my.kind === 'heli' ? 'H' : '✈', x, y + 0.5); } else ctx.fillRect(x - 3 * sizeK, y - 1.8 * sizeK, 6 * sizeK, 3.6 * sizeK);
   }
   for (const n of G.peds) if (n.cop && !n.dead) { const [x, y] = tf(n.pos.x, n.pos.z); ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 3 * sizeK, 0, 7); ctx.fill(); }
   if (G.reports) for (const r of G.reports) { if (r.gone) continue; const [x, y] = tf(r.n.pos.x, r.n.pos.z); ctx.fillStyle = blink ? '#ffd23a' : '#ff8a1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 4.2 * sizeK, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = `900 ${7 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', x, y + 0.5); }   // a mugging victim on the way to the police

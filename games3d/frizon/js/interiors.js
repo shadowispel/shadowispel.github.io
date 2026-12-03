@@ -448,7 +448,7 @@ export function initInteriors() {
   matG = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   matDoor = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const glob = { o: new Geo(), g: new Geo() }, jobs = [];
-  for (const q of PLACES) { const c = CFG[q.name]; if (!c || !q.T.rob) continue; try { build(q, c, glob, jobs); } catch (e) { console.error('interior ' + q.name, e); } }
+  for (const q of PLACES) { const c = CFG[q.cfg || q.name]; if (!c || !q.T.rob) continue; try { build(q, c, glob, jobs); } catch (e) { console.error('interior ' + q.name, e); } }
   try { G.interiorCut = cutMeshes(jobs); } catch (e) { console.error('interior cut', e); }
   for (const [g, m] of [[glob.o, matO], [glob.g, matG]]) if (g.p.length) { const me = new THREE.Mesh(g.build(), m); me.matrixAutoUpdate = false; G.scene.add(me); }
   if (G.timing) G.timing.interiors = performance.now() - t0;

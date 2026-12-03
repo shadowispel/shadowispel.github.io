@@ -86,9 +86,10 @@ export class Player {
   }
   respawn() {
     this.dead = false; this.hp = 100; this.armor = 0; this.vy = 0; this.swim = false; resetRagdoll(this.person); this.rag = null; this.rise = null; this.speedNow = 0; this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
-    this.pos.set(SPOTS.hospital.x, 0, SPOTS.hospital.z); this.pos.y = groundY(this.pos.x, this.pos.z);
+    const sp = G.respawnSpot || SPOTS.hospital;   // (Gnesta world: the town you were in last, see js/gnesta.js)
+    this.pos.set(sp.x, 0, sp.z); this.pos.y = groundY(this.pos.x, this.pos.z);
     this.person.group.rotation.set(0, 0, 0); this.person.group.visible = true; this.person.fresh = true;
-    if (G.police) G.police.clear(); G.hud.death(false); G.hud.msg('Du vaknade på sjukhuset'); if (G.onRespawn) G.onRespawn();
+    if (G.police) G.police.clear(); G.hud.death(false); G.hud.msg(G.respawnMsg || 'Du vaknade på sjukhuset'); if (G.onRespawn) G.onRespawn();
   }
 
   nearestVehicle() {

@@ -1,8 +1,10 @@
 import { THREE, clamp, lerp, smoothstep, fbm, noise2, Geo, canvasTex, TAU } from './util.js';
 import { G } from './state.js';
 import { normalMap, blobs } from './tex.js';
+import { GN, GSIZE, gnH, gnColor, gnRoads, gnRails, junctions, lcAt, skirtH, AIR as GNAIR } from './gnesta_map.js';
 
-export const SIZE = 6144, N = 384, CELL = 16, HALF = 3072, NV = N + 1;
+// (the Gnesta world is bigger than the island: it holds both Gnesta and Mölnbo)
+export const SIZE = GN ? GSIZE : 6144, CELL = 16, N = SIZE / CELL, HALF = SIZE / 2, NV = N + 1;
 export const CITY = { x0: -527, z0: 77, nx: 10, nz: 8, pitch: 104, road: 14, y: 8 };
 CITY.x1 = CITY.x0 + CITY.nx * CITY.pitch + CITY.road; CITY.z1 = CITY.z0 + CITY.nz * CITY.pitch + CITY.road;
 // ---- city layout: merged super-blocks break the grid (block index ranges, inclusive) ----
@@ -13,6 +15,9 @@ export const SUPER = [
   { i0: 8, j0: 2, i1: 9, j1: 3, kind: 'stadium' },
   { i0: 0, j0: 6, i1: 1, j1: 6, kind: 'river' }, { i0: 2, j0: 6, i1: 4, j1: 6, kind: 'river' }, { i0: 5, j0: 6, i1: 7, j1: 6, kind: 'river' }, { i0: 8, j0: 6, i1: 9, j1: 6, kind: 'river' },
 ];
+// The Gnesta world (js/gnesta_map.js, js/gnesta.js) has no street grid, canal or avenue: move them off the map so every test
+// against them fails. Only the airfield stays (same place, its own ground level).
+if (GN) { CITY.x0 = CITY.x1 = CITY.z0 = CITY.z1 = 1e7; }
 const NXI = CITY.nx + 1, NZI = CITY.nz + 1;
 const vOffA = new Uint8Array(NXI * CITY.nz), hOffA = new Uint8Array(CITY.nx * NZI), xOffA = new Uint8Array(NXI * NZI);
 export const superOf = new Int8Array(CITY.nx * CITY.nz).fill(-1);
@@ -35,10 +40,11 @@ export function inRiver(x, z) {
   for (const g of RIVER.gaps) if (x >= g[0] && x <= g[1]) return false;
   return true;
 }
-export const AIRPORT = { x0: 1000, x1: 1860, z0: 520, z1: 900, y: 10 };
+export const AIRPORT = { x0: 1000, x1: 1860, z0: 520, z1: 900, y: GN ? GNAIR.y : 10 };
+if (GN) { RIVER.z0 = RIVER.z1 = RIVER.x0 = RIVER.x1 = 1e7; AVENUE.x0 = AVENUE.x1 = AVENUE.z0 = AVENUE.z1 = 1e7; }
 export const SUBURB = { x0: -1420, x1: -830, z0: 230, z1: 770, y: 11 };
 export const MOUNTAIN = { x: -1000, z: -1100 }, DESERT = { x: 1300, z: -1250 };
-const FLATS = [CITY, AIRPORT, SUBURB];
+const FLATS = GN ? [AIRPORT] : [CITY, AIRPORT, SUBURB];
 // --- pads owned by the places fork (js/places.js): rect { x0,x1,z0,z1,y,m } or circle { cx,cz,r,y,m }; m = blend margin ---
 export const PADS = {
   port: { x0: -2120, x1: -1580, z0: 1620, z1: 2080, y: 3.5, m: 80 },
@@ -55,12 +61,12 @@ export const PADS = {
   top: { cx: -1045, cz: -1125, r: 30, y: 312, m: 50 },
   lake: { cx: 620, cz: 1300 }, quarry: { cx: -1620, cz: -640 },
 };
-for (const k of ['port', 'pierA', 'pierB', 'bwS', 'bwW', 'beach', 'pier', 'fish', 'jettyA', 'base', 'light', 'farm', 'desert', 'top']) FLATS.push(PADS[k]);
+if (!GN) for (const k of ['port', 'pierA', 'pierB', 'bwS', 'bwW', 'beach', 'pier', 'fish', 'jettyA', 'base', 'light', 'farm', 'desert', 'top']) FLATS.push(PADS[k]);
 const circW = (x, z, R) => 1 - smoothstep(R.r, R.r + R.m, Math.hypot(x - R.cx, z - R.cz));
 
 export const H = new Float32Array(NV * NV);
 export const COL = new Float32Array(NV * NV * 3);
-export const MS = 1536, MCELL = SIZE / MS;
+export const MS = SIZE / 4, MCELL = SIZE / MS;
 export const mask = new Uint8Array(MS * MS);   // 0 grass 1 paved 2 dirt 3 sidewalk 4 sand
 export const roads = [], nodes = [];
 
@@ -70,6 +76,7 @@ export const mountainW = (x, z) => Math.exp(-(((x - MOUNTAIN.x) ** 2 + (z - MOUN
 export const desertW = (x, z) => Math.exp(-(((x - DESERT.x) ** 2 + (z - DESERT.z) ** 2) / (650 * 650)));
 
 function rawH(x, z) {
+  if (GN) { const R = AIRPORT; return lerp(gnH(x, z), R.y, rectW(x, z, R, 150)); }   // real heights, flattened under the airfield
   const r = Math.hypot(x, z) / 3000;
   const coast = fbm(x / 700 + 5, z / 700 + 9, 4);
   const m = 1 - smoothstep(0.68, 1.0, r + (coast - 0.5) * 0.32);
@@ -149,6 +156,7 @@ function paint(x, z, r, val) {
 // ---------- roads ----------
 const ringPt = i => { const a = i / 28 * TAU, r = 2100 + Math.sin(a * 3) * 100; return [Math.cos(a) * r, Math.sin(a) * r]; };
 function defineRoads() {
+  if (GN) { for (const rd of gnRoads()) roads.push(rd); return; }
   const ring = []; for (let i = 0; i < 28; i++) ring.push(ringPt(i));
   const R = (pts, o = {}) => roads.push({ pts, closed: false, width: 12, dirt: false, traffic: true, ...o });
   R(ring, { closed: true, width: 13 });
@@ -208,9 +216,9 @@ function sampleRoad(rd) {
     }
   }
   if (!rd.closed) S.push({ x: P[n - 1][0], z: P[n - 1][1], h: 0 });
-  for (const s of S) s.h = Math.max(rawH(s.x, s.z), 3.5);
+  for (const s of S) s.h = Math.max(rawH(s.x, s.z), GN ? 0.75 : 3.5);
   const m = S.length, tmp = new Float32Array(m);
-  for (let pass = 0; pass < (rd.dirt ? 10 : 40); pass++) {
+  for (let pass = 0; pass < (rd.rail ? 0 : rd.dirt ? 10 : GN ? (rd.kind < 2 ? 50 : 22) : 40); pass++) {
     for (let i = 0; i < m; i++) {
       const a = rd.closed ? S[(i - 1 + m) % m].h : S[Math.max(0, i - 1)].h, b = rd.closed ? S[(i + 1) % m].h : S[Math.min(m - 1, i + 1)].h;
       tmp[i] = (!rd.closed && (i === 0 || i === m - 1)) ? S[i].h : (a + 2 * S[i].h + b) / 4;
@@ -224,9 +232,17 @@ export function generateTerrain() {
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) H[j * NV + i] = rawH(i * CELL - HALF, j * CELL - HALF);
   defineRoads();
   const sumW = new Float32Array(NV * NV), sumH = new Float32Array(NV * NV), maxW = new Float32Array(NV * NV);
-  for (const rd of roads) {
-    sampleRoad(rd);
-    const F = rd.dirt ? 18 : 27, R = rd.dirt ? 46 : 66;
+  // Gnesta: the railway is graded like a real one (long, even gradients) and cut into the hills, but it is not a road
+  const lines = roads.slice();
+  if (GN) {
+    const rails = gnRails().map(pts => ({ pts, closed: false, dirt: true, width: 4, F: 9, R: 48, rail: true })); for (const r of rails) sampleRoad(r);
+    const ends = []; for (const r of rails) for (const e of [0, r.S.length - 1]) { let best = null, bd = 25 * 25; for (const o of rails) { if (o === r) continue; for (const q of o.S) { const d = (q.x - r.S[e].x) ** 2 + (q.z - r.S[e].z) ** 2; if (d < bd) { bd = d; best = q; } } } ends.push(best); }
+    for (let pass = 0; pass < 1400; pass++) rails.forEach((r, k) => { const S = r.S, m = S.length, t = r.tmp || (r.tmp = new Float32Array(m)); for (let i = 0; i < m; i++) { const a = i > 0 ? S[i - 1] : ends[k * 2], b = i < m - 1 ? S[i + 1] : ends[k * 2 + 1]; t[i] = a && b ? (a.h + 2 * S[i].h + b.h) / 4 : S[i].h; } for (let i = 0; i < m; i++) S[i].h = t[i]; });
+    lines.push(...rails);
+  }
+  for (const rd of lines) {
+    if (!rd.S) sampleRoad(rd);
+    const F = rd.F || (rd.dirt ? 18 : 27), R = rd.R || (rd.dirt ? 46 : 66);
     for (const s of rd.S) {
       const i0 = Math.max(0, Math.floor((s.x - R + HALF) / CELL)), i1 = Math.min(N, Math.ceil((s.x + R + HALF) / CELL));
       const j0 = Math.max(0, Math.floor((s.z - R + HALF) / CELL)), j1 = Math.min(N, Math.ceil((s.z + R + HALF) / CELL));
@@ -236,7 +252,10 @@ export function generateTerrain() {
         const k = j * NV + i, wt = w * w * w + 1e-4;
         sumW[k] += wt; sumH[k] += wt * s.h; if (w > maxW[k]) maxW[k] = w;
       }
-      paint(s.x, s.z, rd.width / 2 + 1, rd.dirt ? 2 : 1);
+      if (!rd.rail) paint(s.x, s.z, rd.width / 2 + 1, rd.dirt ? 2 : 1);
+    }
+    if (GN && !rd.rail) for (let i = 1; i < rd.S.length; i++) {   // narrow streets: paint between the samples too, so the paved surface has no gaps
+      const a = rd.S[i - 1], b = rd.S[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3); for (let k = 1; k < n; k++) paint(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, rd.width / 2 + 1, rd.dirt ? 2 : 1);
     }
   }
   for (let k = 0; k < NV * NV; k++) if (maxW[k] > 0) H[k] = lerp(H[k], sumH[k] / sumW[k], maxW[k]);
@@ -245,6 +264,7 @@ export function generateTerrain() {
     const x = (i + 0.5) * MCELL - HALF, z = (j + 0.5) * MCELL - HALF;
     if (inRect(x, z, CITY)) mask[j * MS + i] = inCityBlock(x, z) ? 3 : 1;
     else if (inRect(x, z, AIRPORT)) mask[j * MS + i] = 1;
+    else if (GN) { if (mask[j * MS + i] === 0 && (lcAt(x, z) === 8 || getH(x, z) < 0.7)) mask[j * MS + i] = 4; }
     else if (mask[j * MS + i] === 0 && (getH(x, z) < 2.6 || desertW(x, z) > 0.4)) mask[j * MS + i] = 4;
   }
   // vertex colours
@@ -254,6 +274,7 @@ export function generateTerrain() {
     const hx = H[j * NV + Math.min(N, i + 1)] - H[j * NV + Math.max(0, i - 1)], hz = H[Math.min(N, j + 1) * NV + i] - H[Math.max(0, j - 1) * NV + i];
     const slope = Math.hypot(hx, hz) / (2 * CELL), n1 = fbm(x / 140, z / 140, 3), n2 = noise2(x / 23, z / 23);
     const mix = (r, g, b, t) => { c[0] = lerp(c[0], r, t); c[1] = lerp(c[1], g, t); c[2] = lerp(c[2], b, t); };
+    if (GN) { gnColor(x, z, h, slope, n1, c); const v = 0.92 + n2 * 0.16; COL[k * 3] = c[0] * v; COL[k * 3 + 1] = c[1] * v; COL[k * 3 + 2] = c[2] * v; continue; }
     c[0] = 0.24; c[1] = 0.44; c[2] = 0.13;
     mix(0.14, 0.31, 0.09, smoothstep(0.45, 0.62, n1));           // forest
     mix(0.46, 0.52, 0.18, smoothstep(0.55, 0.3, n1) * 0.55);       // dry meadow
@@ -272,6 +293,17 @@ function buildGraph() {
   const add = (x, z, o) => { const n = { x, z, links: [], id: nodes.length, ...o }; nodes.push(n); return n; };
   const link = (a, b) => { if (a !== b && !a.links.includes(b)) { a.links.push(b); b.links.push(a); } };
   const grid = [];
+  if (GN) {   // real streets: the map data says which road ends meet at which junction
+    const J = junctions.map(() => []);
+    roads.forEach((rd, ri) => {
+      rd.nodes = rd.S.map(s => add(s.x, s.z, { t: rd.traffic, dirt: rd.dirt, road: ri, city: rd.kind > 0 || lcAt(s.x, s.z) === 4 || lcAt(s.x, s.z) === 5, lane: rd.width * 0.24 }));
+      for (let i = 1; i < rd.nodes.length; i++) link(rd.nodes[i - 1], rd.nodes[i]);
+      if (rd.jA >= 0) J[rd.jA].push(rd.nodes[0]); if (rd.jB >= 0) J[rd.jB].push(rd.nodes[rd.nodes.length - 1]);
+      rd.nodes[0].w = rd.nodes[rd.nodes.length - 1].w = rd.width;
+    });
+    for (const a of J) for (let i = 0; i < a.length; i++) for (let k = i + 1; k < a.length; k++) link(a[i], a[k]);
+    return;
+  }
   for (let j = 0; j <= CITY.nz; j++) for (let i = 0; i <= CITY.nx; i++) {
     const off = xOff(i, j), n = off ? { x: 0, z: 0, links: [], t: false } : add(CITY.x0 + 7 + i * CITY.pitch, CITY.z0 + 7 + j * CITY.pitch, { t: true, city: true, road: -1, ci: i, cj: j });
     grid.push(n); if (off) continue;
@@ -342,7 +374,7 @@ export function buildTerrainMeshes(scene) {
       const l = Math.hypot(hx, 2 * CELL, hz); nor.push(-hx / l, 2 * CELL / l, -hz / l);
       col.push(COL[k * 3], COL[k * 3 + 1], COL[k * 3 + 2]); uv.push(x / 9, z / 9);
     }
-    for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) { const ccx = (ci * CH + i + 0.5) * CELL - HALF, ccz = (cj * CH + j + 0.5) * CELL - HALF; if (ccx > -512 && ccx < 512 && ccz > 80 && ccz < 912) continue;   // the city has its own ground
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) { const ccx = (ci * CH + i + 0.5) * CELL - HALF, ccz = (cj * CH + j + 0.5) * CELL - HALF; if (!GN && ccx > -512 && ccx < 512 && ccz > 80 && ccz < 912) continue;   // the city has its own ground
       const a = j * W + i; idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -360,7 +392,8 @@ export function buildTerrainMeshes(scene) {
     blobs(g, w, 9, 10, 26, 0.0); for (let i = 0; i < 7; i++) { const x = 110 + R() * 290, y = R() * h, r = 8 + R() * 16, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(8,8,10,0.55)'); gr.addColorStop(1, 'rgba(8,8,10,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
     crack(g, w, 9, 'rgba(12,12,14,0.8)');
     g.fillStyle = '#dcdcd4'; g.fillRect(20, 0, 9, h); g.fillRect(w - 29, 0, 9, h);
-    g.fillStyle = '#e2bd36'; g.fillRect(w / 2 - 6, 0, 5, h / 2 - 30); g.fillRect(w / 2 + 1, 0, 5, h / 2 - 30);
+    if (GN) { g.fillStyle = '#dcdcd4'; g.fillRect(w / 2 - 4, 0, 8, h * 0.36); }   // Sweden: a white broken centre line
+    else { g.fillStyle = '#e2bd36'; g.fillRect(w / 2 - 6, 0, 5, h / 2 - 30); g.fillRect(w / 2 + 1, 0, 5, h / 2 - 30); }
     g.fillStyle = 'rgba(55,55,59,0.35)'; for (let i = 0; i < 60; i++) g.fillRect(R() < 0.5 ? 18 + R() * 12 : w - 31 + R() * 12, R() * h, 3 + R() * 5, 2 + R() * 9);
   }, { aniso: 8 });
   const roadN = normalMap(512, (g, w) => { grain(g, w, 14000); crack(g, w, 9, 'rgba(0,0,0,0.9)'); }, 1.6, 8);
@@ -384,6 +417,27 @@ export function buildTerrainMeshes(scene) {
   mats.asphaltFlat = mats.asphalt.clone(); mats.asphaltFlat.polygonOffset = false;
   const gp = new Geo(), gd = new Geo();
   const yT = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.13;
+  if (GN) {   // the countryside continues past the edge of the playable square (no collision out there: nobody can leave the square)
+    const gs = new Geo(), D = [0, 60, 150, 320, 650, 1300, 2600, 4800, 8000], M4 = 4 * N, F = [0.12, 0.25, 0.09];
+    const edge = k => { const s = (k / N) | 0, t = (k % N) * CELL - HALF; return s === 0 ? [t, -HALF] : s === 1 ? [HALF, t] : s === 2 ? [-t, HALF] : [-HALF, -t]; };
+    const V = (k, r) => { const [ex, ez] = edge(k % M4), l = Math.hypot(ex, ez), x = ex + ex / l * D[r], z = ez + ez / l * D[r], e = getH(ex, ez), h = r ? skirtH(x, z, e) : e, ki = (Math.min(N, Math.round((ez + HALF) / CELL)) * NV + Math.min(N, Math.round((ex + HALF) / CELL))) * 3, t = Math.min(1, D[r] / 500), w = h < 0 ? 0 : t;
+      return { p: [x, h, z], c: [lerp(COL[ki], F[0], w) * (0.9 + 0.2 * noise2(x / 90, z / 90)), lerp(COL[ki + 1], F[1], w) * (0.9 + 0.2 * noise2(x / 90, z / 90)), lerp(COL[ki + 2], F[2], w)] }; };
+    for (let k = 0; k < M4; k++) for (let r = 0; r + 1 < D.length; r++) { const a = V(k, r), b = V(k + 1, r), c = V(k + 1, r + 1), d = V(k, r + 1); gs.quad(a.p, b.p, c.p, d.p, [a.p[0] / 9, a.p[2] / 9, c.p[0] / 9, c.p[2] / 9], [(a.c[0] + c.c[0]) / 2, (a.c[1] + c.c[1]) / 2, (a.c[2] + c.c[2]) / 2]); }
+    const sk = new THREE.Mesh(gs.build(), mats.terrain); sk.receiveShadow = false; sk.matrixAutoUpdate = false; scene.add(sk);
+  }
+  if (GN) {   // main roads carry lane markings, streets are plain asphalt; a round patch closes every junction and road end
+    const ga = new Geo(), yA = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.1, yD = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.07;
+    for (const rd of roads) ribbon(rd.mat === 'road' ? gp : rd.dirt ? gd : ga, rd.S, rd.width, false, rd.mat === 'road' ? yT : rd.dirt ? yD : yA);
+    const done = new Set();
+    for (const rd of roads) for (const n of [rd.nodes[0], rd.nodes[rd.nodes.length - 1]]) {
+      if (done.has(n)) continue; let w = n.w || rd.width, dirt = rd.dirt; for (const m of n.links) if (m.w && Math.hypot(m.x - n.x, m.z - n.z) < 0.5) { done.add(m); w = Math.max(w, m.w); dirt = dirt && m.dirt; }
+      done.add(n); const r = w / 2, g = dirt ? gd : ga, y = getH(n.x, n.z) + (dirt ? 0.08 : 0.115), P = a => [n.x + Math.cos(a) * r, Math.max(y, getH(n.x + Math.cos(a) * r, n.z + Math.sin(a) * r) + 0.09), n.z + Math.sin(a) * r];
+      for (let k = 0; k < 12; k++) g.tri([n.x, y, n.z], P((k + 1) / 12 * TAU), P(k / 12 * TAU));
+    }
+    mats.street = mats.asphalt.clone(); mats.street.polygonOffsetFactor = mats.street.polygonOffsetUnits = -2;
+    for (const [g, m] of [[gp, mats.road], [gd, mats.dirt], [ga, mats.street]]) { const me = new THREE.Mesh(g.build(), m); me.receiveShadow = true; me.matrixAutoUpdate = false; scene.add(me); }
+    return;
+  }
   for (const rd of roads) ribbon(rd.dirt ? gd : gp, rd.S, rd.width, rd.closed, yT);
   const yC = () => CITY.y + 0.1, P = CITY.pitch;
   for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j < CITY.nz; j++) {
@@ -399,7 +453,7 @@ export function buildTerrainMeshes(scene) {
 
 // ---------- minimap base image ----------
 export let mapCanvas = null;
-export const MAPPX = 768;
+export const MAPPX = GN ? 1280 : 768;
 export function buildMapCanvas() {
   const c = document.createElement('canvas'); c.width = c.height = MAPPX; const g = c.getContext('2d');
   const im = g.createImageData(MAPPX, MAPPX), s = SIZE / MAPPX;
@@ -412,6 +466,15 @@ export function buildMapCanvas() {
   }
   g.putImageData(im, 0, 0);
   const px = v => (v + HALF) / s;
+  if (GN) {
+    g.fillStyle = '#6a6b70'; g.fillRect(px(AIRPORT.x0), px(AIRPORT.z0), (AIRPORT.x1 - AIRPORT.x0) / s, (AIRPORT.z1 - AIRPORT.z0) / s); g.fillStyle = '#2c2c30'; g.fillRect(px(1040), px(578), 780 / s, 44 / s);
+    g.lineCap = g.lineJoin = 'round';
+    for (const pass of [4, 3, 2, 1, 0]) for (const rd of roads) {
+      if (rd.kind !== pass) continue; g.strokeStyle = rd.dirt ? '#8a6a45' : pass < 2 ? '#fbfbf4' : '#dcdcd2'; g.lineWidth = pass === 0 ? 2.2 : pass === 1 ? 1.7 : pass === 2 ? 1.1 : 0.7; g.beginPath();
+      rd.S.forEach((p, i) => i ? g.lineTo(px(p.x), px(p.z)) : g.moveTo(px(p.x), px(p.z))); g.stroke();
+    }
+    mapCanvas = c; return c;
+  }
   g.fillStyle = '#55565c'; g.fillRect(px(CITY.x0), px(CITY.z0), (CITY.x1 - CITY.x0) / s, (CITY.z1 - CITY.z0) / s);
   g.fillStyle = '#8d8f98';
   for (let i = 0; i < CITY.nx; i++) for (let j = 0; j < CITY.nz; j++) g.fillRect(px(CITY.x0 + 14 + i * 104), px(CITY.z0 + 14 + j * 104), 90 / s, 90 / s);
