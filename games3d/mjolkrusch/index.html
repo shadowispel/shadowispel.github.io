@@ -1447,7 +1447,7 @@ function buildLevel(data) {
     g.position.set(x, y, z);
     g.userData.dynamic = true;
     group.add(g);
-    const pd = { x, y, z, dx, dz, r: 2.0, power: 21, speed: 15, model: g, top, kick: 0 };
+    const pd = { x, y, z, dx, dz, r: 2.0, power: 25, speed: 12.6, model: g, top, kick: 0 };
     pads.push(pd); world.pads.push(pd);
   }
   // ---- boost strips [x0, z0, x1, z1, y, dirX, dirZ]
@@ -1593,8 +1593,8 @@ function buildInterior(group, world, data) {
       if (dx * dx + dz * dz < R * R) m = Math.max(m, c.max.y);
     }
     for (const an of world.anchors) if (Math.hypot(an.pos.x - x, an.pos.z - z) < R + 4) m = Math.max(m, an.pos.y + 1.5);
-    // bounce pads fling you ~9 m up and ~25 m forward: keep the roof out of the way
-    for (const pd of world.pads) if (Math.hypot(pd.x - x, pd.z - z) < R + 24) m = Math.max(m, pd.y + 6);
+    // bounce pads fling you ~12 m up and ~24 m forward: keep the roof out of the way
+    for (const pd of world.pads) if (Math.hypot(pd.x - x, pd.z - z) < R + 24) m = Math.max(m, pd.y + 10);
     for (const zl of world.ziplines) {
       const t = Math.max(0, Math.min(1, ((x - zl.a.x) * zl.dir.x + (z - zl.a.z) * zl.dir.z) / Math.hypot(zl.dir.x, zl.dir.z) / zl.len));
       const q = zl.a.clone().addScaledVector(zl.dir, t * zl.len);
@@ -3588,9 +3588,10 @@ function handleEvent(ev) {
       const pd = ev.data;
       pd.kick = 1;
       audio.play('bounce');
-      fx.burst(tmp.set(pd.x, pd.y + 0.5, pd.z), 22, 0x3dff8a, 8, 0.45, 0.5, 6);
-      fx.ring(tmp.set(pd.x, pd.y + 0.4, pd.z), 0x3dff8a, new THREE.Vector3(0, 1, 0), 5, 0.4);
-      fovBoost += 8; shake = Math.min(shake + 0.2, 1);
+      fx.burst(tmp.set(pd.x, pd.y + 0.5, pd.z), 36, 0x3dff8a, 12, 0.5, 0.6, 6);
+      fx.ring(tmp.set(pd.x, pd.y + 0.4, pd.z), 0x3dff8a, new THREE.Vector3(0, 1, 0), 7, 0.45);
+      fx.ring(tmp.set(pd.x, pd.y + 0.4, pd.z), 0xffffff, new THREE.Vector3(0, 1, 0), 4, 0.3);
+      fovBoost += 12; shake = Math.min(shake + 0.3, 1);
       break;
     }
     case 'boost': audio.play('boost'); fovBoost += 6; break;
