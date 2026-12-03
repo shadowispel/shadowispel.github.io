@@ -71,7 +71,18 @@ export const sfx = {
   wheel() { tone(520, 620, 0.03, 0.06, 'sine'); },
   click() { tone(900, 700, 0.03, 0.15, 'square'); },
   star() { tone(520, 780, 0.12, 0.25, 'square'); },
+  // the train (js/train.js): two-tone horn heard far away, station chime, rail joints
+  trainHorn(dist = 0) { const v = Math.max(0, 1 - dist / 900) ** 1.5; tone(392, 390, 0.75, 0.2 * v, 'sawtooth'); tone(311, 309, 0.75, 0.12 * v, 'square'); setTimeout(() => { tone(330, 328, 1.0, 0.2 * v, 'sawtooth'); tone(262, 260, 1.0, 0.12 * v, 'square'); }, 650); },
+  chime(dist = 0) { const v = Math.max(0, 1 - dist / 200); [784, 659, 523].forEach((f, i) => setTimeout(() => tone(f, f, 0.6, 0.12 * v, 'sine'), i * 380)); },
+  clack(vol = 0.4) { noise(0.05, 1300, vol * 0.5, 'bandpass', 2); setTimeout(() => noise(0.05, 1100, vol * 0.45, 'bandpass', 2), 95); },
 };
+// rolling rumble of a train nearby (or the one you ride): a looped noise, louder and brighter with speed
+let rail = null;
+export function railSound(vol, speed) {
+  if (!ctx) return;
+  if (!rail) { const g = ctx.createGain(); g.gain.value = 0; const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; s.connect(f); f.connect(g); g.connect(master); s.start(); rail = { g, f }; }
+  const t = ctx.currentTime; rail.g.gain.setTargetAtTime(vol * 0.55, t, 0.25); rail.f.frequency.setTargetAtTime(140 + speed * 9, t, 0.25);
+}
 // continuous sounds; call every frame
 export function updateAudio(o) {
   if (!ctx) return; const t = ctx.currentTime;

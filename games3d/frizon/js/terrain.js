@@ -1,7 +1,7 @@
 import { THREE, clamp, lerp, smoothstep, fbm, noise2, Geo, canvasTex, TAU } from './util.js';
 import { G } from './state.js';
 import { normalMap, blobs } from './tex.js';
-import { GN, GSIZE, gnH, gnColor, gnRoads, gnRails, junctions, lcAt, skirtH, AIR as GNAIR } from './gnesta_map.js';
+import { GN, GSIZE, gnH, gnColor, gnRoads, gnRails, junctions, lcAt, skirtH, AIR as GNAIR, AIRS as GNAIRS } from './gnesta_map.js';
 
 // (the Gnesta world is bigger than the island: it holds both Gnesta and Mölnbo)
 export const SIZE = GN ? GSIZE : 6144, CELL = 16, N = SIZE / CELL, HALF = SIZE / 2, NV = N + 1;
@@ -44,6 +44,8 @@ export const AIRPORT = { x0: 1000, x1: 1860, z0: 520, z1: 900, y: GN ? GNAIR.y :
 if (GN) { RIVER.z0 = RIVER.z1 = RIVER.x0 = RIVER.x1 = 1e7; AVENUE.x0 = AVENUE.x1 = AVENUE.z0 = AVENUE.z1 = 1e7; }
 export const SUBURB = { x0: -1420, x1: -830, z0: 230, z1: 770, y: 11 };
 export const MOUNTAIN = { x: -1000, z: -1100 }, DESERT = { x: 1300, z: -1250 };
+export const AIRPORTS = GN ? GNAIRS : [AIRPORT];   // the Gnesta world has two (the island's airport, built twice)
+export const inAirport = (x, z, m = 0) => { for (const R of AIRPORTS) if (x > R.x0 - m && x < R.x1 + m && z > R.z0 - m && z < R.z1 + m) return R; return null; };
 const FLATS = GN ? [AIRPORT] : [CITY, AIRPORT, SUBURB];
 // --- pads owned by the places fork (js/places.js): rect { x0,x1,z0,z1,y,m } or circle { cx,cz,r,y,m }; m = blend margin ---
 export const PADS = {
@@ -76,7 +78,7 @@ export const mountainW = (x, z) => Math.exp(-(((x - MOUNTAIN.x) ** 2 + (z - MOUN
 export const desertW = (x, z) => Math.exp(-(((x - DESERT.x) ** 2 + (z - DESERT.z) ** 2) / (650 * 650)));
 
 function rawH(x, z) {
-  if (GN) { const R = AIRPORT; return lerp(gnH(x, z), R.y, rectW(x, z, R, 150)); }   // real heights, flattened under the airfield
+  if (GN) { let h = gnH(x, z); for (const R of AIRPORTS) h = lerp(h, R.y, rectW(x, z, R, 150)); return h; }   // real heights, flattened under the airfields
   const r = Math.hypot(x, z) / 3000;
   const coast = fbm(x / 700 + 5, z / 700 + 9, 4);
   const m = 1 - smoothstep(0.68, 1.0, r + (coast - 0.5) * 0.32);
@@ -125,8 +127,54 @@ export function addRamp(x, z, yaw, len, wid, hgt) {
   }
   return r;
 }
+// Gnesta: roads, the railway, paths and car parks are flat strips laid on the ground. What you stand on is the strip you see,
+// so every strip is also kept here (16 m cells) and groundY returns its surface where there is one.
+const SURFC = 16, SURFN = SIZE / SURFC, surfCells = GN ? new Array(SURFN * SURFN).fill(null) : null;
+function surfAdd(x0, z0, x1, z1, o) {
+  for (let gz = Math.max(0, Math.floor((z0 + HALF) / SURFC)); gz <= Math.min(SURFN - 1, Math.floor((z1 + HALF) / SURFC)); gz++) for (let gx = Math.max(0, Math.floor((x0 + HALF) / SURFC)); gx <= Math.min(SURFN - 1, Math.floor((x1 + HALF) / SURFC)); gx++) (surfCells[gz * SURFN + gx] ||= []).push(o);
+}
+// heights for a strip along the samples S (sets s.y, s.nx, s.nz): the highest ground across its width, and nothing pokes through between samples
+export function layStrip(S, width, lift, solid = true) {
+  const hw = width / 2, m = S.length, U = [-1, -0.5, 0, 0.5, 1];
+  for (let i = 0; i < m; i++) {
+    const a = S[Math.max(0, i - 1)], b = S[Math.min(m - 1, i + 1)], s = S[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; s.nx = -(b.z - a.z) / l; s.nz = (b.x - a.x) / l;
+    let y = -1e9; for (const u of U) y = Math.max(y, getH(s.x + s.nx * hw * u, s.z + s.nz * hw * u)); s.y = y + lift;
+  }
+  for (let i = 0; i + 1 < m; i++) {
+    const a = S[i], b = S[i + 1], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2.5); let def = 0;
+    for (let k = 1; k < n; k++) { const t = k / n, cx = a.x + (b.x - a.x) * t, cz = a.z + (b.z - a.z) * t, ox = (a.nx + (b.nx - a.nx) * t) * hw, oz = (a.nz + (b.nz - a.nz) * t) * hw, y = a.y + (b.y - a.y) * t - lift * 0.5; for (const u of U) { const d = getH(cx + ox * u, cz + oz * u) - y; if (d > def) def = d; } }
+    if (def > 0) { a.y += def; b.y += def; }
+  }
+  if (solid) solidStrip(S, width);
+}
+export function solidStrip(S, width) {
+  const hw = width / 2, e = Math.min(3, hw * 0.6);
+  for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 0.01) continue; const r = hw + e + 3;
+    surfAdd(Math.min(a.x, b.x) - r, Math.min(a.z, b.z) - r, Math.max(a.x, b.x) + r, Math.max(a.z, b.z) + r, { x: a.x, z: a.z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, L, hw, e, ya: a.y, yb: b.y, r2: 0, y: 0 }); }
+}
+export function solidDisc(x, z, r, y) { surfAdd(x - r - 3, z - r - 3, x + r + 3, z + r + 3, { x, z, r, r2: r * r, y }); }
+// a flat triangle (car parks): a, b, c = [x, y, z]
+export function solidTri(a, b, c) {
+  const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-6) return;
+  surfAdd(Math.min(a[0], b[0], c[0]), Math.min(a[2], b[2], c[2]), Math.max(a[0], b[0], c[0]), Math.max(a[2], b[2], c[2]), { tri: 1, x: c[0], z: c[2], k1x: (b[2] - c[2]) / d, k1z: (c[0] - b[0]) / d, k2x: (c[2] - a[2]) / d, k2z: (a[0] - c[0]) / d, ya: a[1], yb: b[1], y: c[1] });
+}
+function surfY(x, z, h) {
+  const sc = surfCells[(((z + HALF) / SURFC) | 0) * SURFN + (((x + HALF) / SURFC) | 0)]; if (!sc) return h;
+  for (const s of sc) {
+    const dx = x - s.x, dz = z - s.z;
+    if (s.tri) { const l1 = s.k1x * dx + s.k1z * dz, l2 = s.k2x * dx + s.k2z * dz; if (l1 < -0.001 || l2 < -0.001 || l1 + l2 > 1.001) continue; const y = l1 * s.ya + l2 * s.yb + (1 - l1 - l2) * s.y; if (y > h) h = y; continue; }
+    if (s.r2) { const d2 = dx * dx + dz * dz; if (d2 < s.r2) { if (s.y > h) h = s.y; } else { const y = s.y - (Math.sqrt(d2) - s.r) * 0.45; if (y > h) h = y; } continue; }
+    const t = dx * s.ux + dz * s.uz; if (t < -s.e || t > s.L + s.e) continue;
+    let l = dx * s.uz - dz * s.ux; if (l < 0) l = -l; if (l > s.hw + 3) continue;
+    let y = s.ya + (s.yb - s.ya) * (t < 0 ? 0 : t > s.L ? 1 : t / s.L); if (l > s.hw) y -= (l - s.hw) * 0.45;   // beside the strip: the slope of its shoulder
+    if (y > h) h = y;
+  }
+  return h;
+}
+export const discs = [], rails = [];   // Gnesta: the round patches at junctions and road ends, and the railway tracks (sampled, with heights)
 export function groundY(x, z) {
   let h = getH(x, z);
+  if (surfCells) return surfY(x, z, h);
   const rc = rampCells[(((z + HALF) / RAMPC) | 0) * RAMPN + (((x + HALF) / RAMPC) | 0)];
   if (rc) for (const r of rc) { const dx = x - r.x, dz = z - r.z, lz = dx * r.s + dz * r.c, lx = dx * r.c - dz * r.s; if (lz > -r.hl && lz < r.hl && lx > -r.hw && lx < r.hw) { const y = r.y0 + (lz + r.hl) * r.k; if (y > h) h = y; } }
   if (inRect(x, z, CITY)) {
@@ -232,18 +280,43 @@ export function generateTerrain() {
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) H[j * NV + i] = rawH(i * CELL - HALF, j * CELL - HALF);
   defineRoads();
   const sumW = new Float32Array(NV * NV), sumH = new Float32Array(NV * NV), maxW = new Float32Array(NV * NV);
-  // Gnesta: the railway is graded like a real one (long, even gradients) and cut into the hills, but it is not a road
+  // Gnesta: the railway is graded like a real one (long, even gradients) and cut into the hills. Cars can drive along it like a road.
   const lines = roads.slice();
   if (GN) {
-    const rails = gnRails().map(pts => ({ pts, closed: false, dirt: true, width: 4, F: 9, R: 48, rail: true })); for (const r of rails) sampleRoad(r);
+    rails.push(...gnRails().map(pts => ({ pts, closed: false, dirt: true, width: 4.2, F: 9, R: 48, rail: true }))); for (const r of rails) sampleRoad(r);
     const ends = []; for (const r of rails) for (const e of [0, r.S.length - 1]) { let best = null, bd = 25 * 25; for (const o of rails) { if (o === r) continue; for (const q of o.S) { const d = (q.x - r.S[e].x) ** 2 + (q.z - r.S[e].z) ** 2; if (d < bd) { bd = d; best = q; } } } ends.push(best); }
     for (let pass = 0; pass < 1400; pass++) rails.forEach((r, k) => { const S = r.S, m = S.length, t = r.tmp || (r.tmp = new Float32Array(m)); for (let i = 0; i < m; i++) { const a = i > 0 ? S[i - 1] : ends[k * 2], b = i < m - 1 ? S[i + 1] : ends[k * 2 + 1]; t[i] = a && b ? (a.h + 2 * S[i].h + b.h) / 4 : S[i].h; } for (let i = 0; i < m; i++) S[i].h = t[i]; });
     lines.push(...rails);
+    // The ground is a 16 m grid: two roads (or a road and the track) closer than a cell and a half cannot have heights of their own.
+    // So all the lines settle their heights together: each keeps close to its own graded height, stays smooth along its length,
+    // and agrees with whatever other line runs or crosses close by (junctions and level crossings end up level).
+    for (const rd of roads) sampleRoad(rd);
+    const A = [], D = 45, cell = new Map(), ck = (x, z) => Math.floor((x + HALF) / D) + Math.floor((z + HALF) / D) * 8192;
+    lines.forEach((rd, li) => rd.S.forEach((s, i) => { const o = { s, li, i, h0: s.h, h: s.h, a: i > 0 ? A.length - 1 : -1, b: -1, nb: [], st: rd.rail ? 20 : rd.kind < 2 ? 6 : 4, k: rd.rail ? 0.3 : 0.12 }; if (i > 0) A[A.length - 1].b = A.length; A.push(o); const key = ck(s.x, s.z); let c = cell.get(key); if (!c) cell.set(key, c = []); c.push(A.length - 1); }));
+    A.forEach((o, n) => { for (let dz = -D; dz <= D; dz += D) for (let dx = -D; dx <= D; dx += D) { const c = cell.get(ck(o.s.x + dx, o.s.z + dz)); if (c) for (const m of c) { const q = A[m]; if (q.li === o.li) continue; const d = Math.hypot(q.s.x - o.s.x, q.s.z - o.s.z); if (d < D) o.nb.push(m, 2 * (1 - d / D) ** 2 * (lines[q.li].rail && !lines[o.li].rail ? 2 : 1)); } } });
+    const relax = n => { const o = A[n]; let w = o.k, h = o.k * o.h0; if (o.a >= 0) { w += o.st; h += o.st * A[o.a].h; } if (o.b >= 0) { w += o.st; h += o.st * A[o.b].h; } for (let k = 0; k < o.nb.length; k += 2) { w += o.nb[k + 1]; h += o.nb[k + 1] * A[o.nb[k]].h; } o.h = h / w; };
+    for (let pass = 0; pass < 70; pass++) { for (let n = 0; n < A.length; n++) relax(n); for (let n = A.length - 1; n >= 0; n--) relax(n); }
+    for (const o of A) o.s.h = Math.max(o.h, 0.75);
   }
   for (const rd of lines) {
     if (!rd.S) sampleRoad(rd);
-    const F = rd.F || (rd.dirt ? 18 : 27), R = rd.R || (rd.dirt ? 46 : 66);
+    const F0 = rd.F || (rd.dirt ? 18 : 27), R0 = rd.R || (rd.dirt ? 46 : 66);
+    // Gnesta: the ground is levelled a whole terrain cell out from the road (16 m cells: every triangle the road touches lies in its plane),
+    // except in the lakes, where only the narrow bank is raised
+    const F = GN ? rd.width / 2 + 23 : F0, R = GN ? F + 30 : R0, pv = rd.rail ? 1 : rd.dirt ? 2 : 1;
+    if (GN) for (let n = 0; n + 1 < rd.S.length; n++) {   // every grid point takes the height of the closest point on the road
+      const a = rd.S[n], b = rd.S[n + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - R + HALF) / CELL)), i1 = Math.min(N, Math.ceil((Math.max(a.x, b.x) + R + HALF) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(a.z, b.z) - R + HALF) / CELL)), j1 = Math.min(N, Math.ceil((Math.max(a.z, b.z) + R + HALF) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * NV + i, vx = i * CELL - HALF, vz = j * CELL - HALF, t = clamp(((vx - a.x) * ex + (vz - a.z) * ez) / L2, 0, 1), d = Math.hypot(vx - a.x - ex * t, vz - a.z - ez * t), wet = H[k] < -0.2, w = 1 - smoothstep(wet ? F0 : F, wet ? R0 : R, d);
+        if (w <= 0) continue;
+        const wt = w * w * w / (1 + d * d / 36) ** 4 + 1e-12;   // the nearest road decides
+        sumW[k] += wt; sumH[k] += wt * (a.h + (b.h - a.h) * t); if (w > maxW[k]) maxW[k] = w;
+      }
+    }
     for (const s of rd.S) {
+      if (!GN) {
       const i0 = Math.max(0, Math.floor((s.x - R + HALF) / CELL)), i1 = Math.min(N, Math.ceil((s.x + R + HALF) / CELL));
       const j0 = Math.max(0, Math.floor((s.z - R + HALF) / CELL)), j1 = Math.min(N, Math.ceil((s.z + R + HALF) / CELL));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -252,10 +325,11 @@ export function generateTerrain() {
         const k = j * NV + i, wt = w * w * w + 1e-4;
         sumW[k] += wt; sumH[k] += wt * s.h; if (w > maxW[k]) maxW[k] = w;
       }
-      if (!rd.rail) paint(s.x, s.z, rd.width / 2 + 1, rd.dirt ? 2 : 1);
+      }
+      paint(s.x, s.z, rd.width / 2 + 1, pv);
     }
-    if (GN && !rd.rail) for (let i = 1; i < rd.S.length; i++) {   // narrow streets: paint between the samples too, so the paved surface has no gaps
-      const a = rd.S[i - 1], b = rd.S[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3); for (let k = 1; k < n; k++) paint(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, rd.width / 2 + 1, rd.dirt ? 2 : 1);
+    if (GN) for (let i = 1; i < rd.S.length; i++) {   // narrow streets: paint between the samples too, so the paved surface has no gaps
+      const a = rd.S[i - 1], b = rd.S[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3); for (let k = 1; k < n; k++) paint(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, rd.width / 2 + 1, pv);
     }
   }
   for (let k = 0; k < NV * NV; k++) if (maxW[k] > 0) H[k] = lerp(H[k], sumH[k] / sumW[k], maxW[k]);
@@ -263,7 +337,7 @@ export function generateTerrain() {
   for (let j = 0; j < MS; j++) for (let i = 0; i < MS; i++) {
     const x = (i + 0.5) * MCELL - HALF, z = (j + 0.5) * MCELL - HALF;
     if (inRect(x, z, CITY)) mask[j * MS + i] = inCityBlock(x, z) ? 3 : 1;
-    else if (inRect(x, z, AIRPORT)) mask[j * MS + i] = 1;
+    else if (inAirport(x, z)) mask[j * MS + i] = 1;
     else if (GN) { if (mask[j * MS + i] === 0 && (lcAt(x, z) === 8 || getH(x, z) < 0.7)) mask[j * MS + i] = 4; }
     else if (mask[j * MS + i] === 0 && (getH(x, z) < 2.6 || desertW(x, z) > 0.4)) mask[j * MS + i] = 4;
   }
@@ -287,6 +361,21 @@ export function generateTerrain() {
     COL[k * 3] = c[0] * v; COL[k * 3 + 1] = c[1] * v; COL[k * 3 + 2] = c[2] * v;
   }
   buildGraph();
+  if (GN) laySurfaces();
+}
+// Gnesta: the road, street and track surfaces. Every road end and junction gets one height, shared by all the roads that meet there.
+function laySurfaces() {
+  for (const rd of roads) layStrip(rd.S, rd.width, rd.mat === 'road' ? 0.13 : rd.dirt ? 0.07 : 0.1, false);
+  const J = junctions.map(() => []), groups = [];
+  for (const rd of roads) { const e = [[rd.jA, rd.S[0]], [rd.jB, rd.S[rd.S.length - 1]]]; for (const [j, s] of e) { s.rd = rd; if (j >= 0) J[j].push(s); else groups.push([s]); } }
+  for (const g of J) if (g.length) groups.push(g);
+  for (const g of groups) {
+    const x = g[0].x, z = g[0].z, r = Math.max(...g.map(s => s.rd.width)) / 2, dirt = g.every(s => s.rd.dirt); let y = Math.max(getH(x, z) + 0.1, ...g.map(s => s.y));
+    for (let k = 0; k < 12; k++) y = Math.max(y, getH(x + Math.cos(k / 12 * TAU) * r, z + Math.sin(k / 12 * TAU) * r) + 0.07);
+    for (const s of g) s.y = y; discs.push({ x, z, r, y: y + 0.012, dirt }); solidDisc(x, z, r, y + 0.012);
+  }
+  for (const rd of roads) solidStrip(rd.S, rd.width);
+  for (const r of rails) { r.S = r.S.filter(s => Math.abs(s.x) < HALF - 4 && Math.abs(s.z) < HALF - 4); if (r.S.length > 1) layStrip(r.S, r.width, 0.16); }
 }
 
 function buildGraph() {
@@ -337,7 +426,7 @@ export function ribbon(geo, S, width, closed, yFn, vScale = 8) {
     const a = closed ? S[(i - 1 + m) % m] : S[Math.max(0, i - 1)], b = closed ? S[(i + 1) % m] : S[Math.min(m - 1, i + 1)], p = S[i % m];
     let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     const lx = p.x - tz * width / 2, lz = p.z + tx * width / 2, rx = p.x + tz * width / 2, rz = p.z - tx * width / 2;
-    const y = yFn(p.x, p.z, lx, lz, rx, rz);
+    const y = yFn(p.x, p.z, lx, lz, rx, rz, p);
     return { L: [lx, y, lz], R: [rx, y, rz], p };
   };
   for (let i = 0; i < (closed ? m + 1 : m); i++) {
@@ -350,6 +439,11 @@ export function ribbon(geo, S, width, closed, yFn, vScale = 8) {
   }
 }
 
+// where a laid strip stands proud of the ground beside it, a gravel shoulder slopes down to the ground (so it never hangs in the air)
+export function shoulders(geo, S, width, col) {
+  const hw = width / 2, E = S.map(s => [-1, 1].map(sd => { const x = s.x + s.nx * hw * sd, z = s.z + s.nz * hw * sd, f = s.y - getH(x, z), o = Math.max(0.9, f * 2.2), ox = x + s.nx * o * sd, oz = z + s.nz * o * sd; return { f, a: [x, s.y - 0.015, z], b: [ox, Math.min(s.y - 0.015, getH(ox, oz) - 0.06), oz] }; }));
+  for (let i = 0; i + 1 < S.length; i++) for (const k of [0, 1]) { const p = E[i][k], q = E[i + 1][k]; if (p.f < 0.2 && q.f < 0.2) continue; if (k) geo.quad(p.a, p.b, q.b, q.a, [0, 0, 1, 1], col); else geo.quad(p.b, p.a, q.a, q.b, [0, 0, 1, 1], col); }
+}
 export const mats = {};
 export function buildTerrainMeshes(scene) {
   // ground: albedo detail (tufts, patches) + normal map so the terrain is not a painted plane
@@ -426,14 +520,11 @@ export function buildTerrainMeshes(scene) {
     const sk = new THREE.Mesh(gs.build(), mats.terrain); sk.receiveShadow = false; sk.matrixAutoUpdate = false; scene.add(sk);
   }
   if (GN) {   // main roads carry lane markings, streets are plain asphalt; a round patch closes every junction and road end
-    const ga = new Geo(), yA = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.1, yD = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.07;
-    for (const rd of roads) ribbon(rd.mat === 'road' ? gp : rd.dirt ? gd : ga, rd.S, rd.width, false, rd.mat === 'road' ? yT : rd.dirt ? yD : yA);
-    const done = new Set();
-    for (const rd of roads) for (const n of [rd.nodes[0], rd.nodes[rd.nodes.length - 1]]) {
-      if (done.has(n)) continue; let w = n.w || rd.width, dirt = rd.dirt; for (const m of n.links) if (m.w && Math.hypot(m.x - n.x, m.z - n.z) < 0.5) { done.add(m); w = Math.max(w, m.w); dirt = dirt && m.dirt; }
-      done.add(n); const r = w / 2, g = dirt ? gd : ga, y = getH(n.x, n.z) + (dirt ? 0.08 : 0.115), P = a => [n.x + Math.cos(a) * r, Math.max(y, getH(n.x + Math.cos(a) * r, n.z + Math.sin(a) * r) + 0.09), n.z + Math.sin(a) * r];
-      for (let k = 0; k < 12; k++) g.tri([n.x, y, n.z], P((k + 1) / 12 * TAU), P(k / 12 * TAU));
-    }
+    const ga = new Geo(), gs = new Geo(), yS = (x, z, lx, lz, rx, rz, p) => p.y, SH = [0.4, 0.38, 0.33];
+    for (const rd of roads) { ribbon(rd.mat === 'road' ? gp : rd.dirt ? gd : ga, rd.S, rd.width, false, yS); shoulders(gs, rd.S, rd.width, SH); }
+    for (const r of rails) if (r.S.length > 1) shoulders(gs, r.S, r.width, [0.42, 0.4, 0.37]);
+    for (const d of discs) { const g = d.dirt ? gd : ga, P = a => [d.x + Math.cos(a) * d.r, d.y, d.z + Math.sin(a) * d.r]; for (let k = 0; k < 12; k++) g.tri([d.x, d.y, d.z], P((k + 1) / 12 * TAU), P(k / 12 * TAU)); }
+    if (gs.p.length) { const me = new THREE.Mesh(gs.build(), mats.terrain); me.receiveShadow = true; me.matrixAutoUpdate = false; scene.add(me); }
     mats.street = mats.asphalt.clone(); mats.street.polygonOffsetFactor = mats.street.polygonOffsetUnits = -2;
     for (const [g, m] of [[gp, mats.road], [gd, mats.dirt], [ga, mats.street]]) { const me = new THREE.Mesh(g.build(), m); me.receiveShadow = true; me.matrixAutoUpdate = false; scene.add(me); }
     return;
@@ -467,7 +558,7 @@ export function buildMapCanvas() {
   g.putImageData(im, 0, 0);
   const px = v => (v + HALF) / s;
   if (GN) {
-    g.fillStyle = '#6a6b70'; g.fillRect(px(AIRPORT.x0), px(AIRPORT.z0), (AIRPORT.x1 - AIRPORT.x0) / s, (AIRPORT.z1 - AIRPORT.z0) / s); g.fillStyle = '#2c2c30'; g.fillRect(px(1040), px(578), 780 / s, 44 / s);
+    for (const R of AIRPORTS) { g.fillStyle = '#6a6b70'; g.fillRect(px(R.x0), px(R.z0), (R.x1 - R.x0) / s, (R.z1 - R.z0) / s); g.fillStyle = '#2c2c30'; g.fillRect(px(R.x0 + 40), px(R.z0 + 58), 780 / s, 44 / s); }
     g.lineCap = g.lineJoin = 'round';
     for (const pass of [4, 3, 2, 1, 0]) for (const rd of roads) {
       if (rd.kind !== pass) continue; g.strokeStyle = rd.dirt ? '#8a6a45' : pass < 2 ? '#fbfbf4' : '#dcdcd2'; g.lineWidth = pass === 0 ? 2.2 : pass === 1 ? 1.7 : pass === 2 ? 1.1 : 0.7; g.beginPath();

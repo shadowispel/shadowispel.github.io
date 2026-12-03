@@ -4,8 +4,8 @@
 // Heights, roads and the traffic graph are made by js/terrain.js from js/gnesta_map.js; nothing here touches vehicles or physics.
 import { THREE, Geo, canvasTex, mulberry, TAU, clamp } from './util.js';
 import { G } from './state.js';
-import { GD, lcAt, LAND, gnPaths, gnRails, gnPiers, gnParking, skirtH } from './gnesta_map.js';
-import { getH, mask, MS, MCELL, HALF, SIZE, MAPPX, roads, nodes, AIRPORT, inRect, mats, ribbon } from './terrain.js';
+import { GD, lcAt, LAND, gnPaths, gnRails, gnPiers, gnParking, gnBuildingOff, skirtH } from './gnesta_map.js';
+import { getH, mask, MS, MCELL, HALF, SIZE, MAPPX, roads, nodes, AIRPORT, AIRPORTS, inAirport, inRect, mats, ribbon, rails, layStrip, solidTri } from './terrain.js';
 import { addOBox, addCircle } from './collide.js';
 import { nightMats } from './env.js';
 import { Kit } from './places_build.js';
@@ -21,7 +21,7 @@ const sh = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 // ---------------------------------------------------------------- data
 const B = GD.bld.map(a => {
   const parts = []; for (let i = 2; i < a.length; i += 5) parts.push({ x: a[i] / 10, z: a[i + 1] / 10, hl: a[i + 2] / 10, hw: a[i + 3] / 10, ang: a[i + 4] / 1800 * Math.PI });
-  return { ty: a[0], lev: a[1], parts, x: parts[0].x, z: parts[0].z, off: false };
+  return { ty: a[0], lev: a[1], parts, x: parts[0].x, z: parts[0].z, off: gnBuildingOff(parts[0].x, parts[0].z) };
 });
 const label = (re, kind) => { const l = GD.labels.find(l => re.test(l[0]) && (!kind || l[1] === kind)); return l ? [l[2], l[3]] : null; };
 const labelKind = kind => GD.labels.filter(l => l[1] === kind).map(l => [l[2], l[3]]);
@@ -173,7 +173,7 @@ function findLot(tx, tz, hw, hd, ap, maxR = 420) {
   const test = (cx, cz, d) => {
     const [fx, fz] = DIRS[d], lx = -fz, lz = fx; let lo = 1e9, hi = -1e9;
     for (let u = -hw - 2; u <= hw + 2.01; u += 3) for (let v = -hd - 2; v <= hd + ap + 0.01; v += 3) {
-      const x = cx + lx * u + fx * v, z = cz + lz * u + fz * v; if (occAt(x, z) || lcAt(x, z) === LAND.water || (v < hd + 1 && onRoad(x, z, 1.5)) || inRect(x, z, AIRPORT, 30)) return false;
+      const x = cx + lx * u + fx * v, z = cz + lz * u + fz * v; if (occAt(x, z) || lcAt(x, z) === LAND.water || (v < hd + 1 && onRoad(x, z, 1.5)) || inAirport(x, z, 30)) return false;
       const h = getH(x, z); if (h < lo) lo = h; if (h > hi) hi = h; if (hi - lo > 2 || h < 0.8) return false;
     }
     const n = nearNode(cx + fx * (hd + ap + 3), cz + fz * (hd + ap + 3), 16); return !!n;
@@ -258,7 +258,7 @@ function gameplay(C) {
   host(C, { type: 'kiosk', name: 'Mölnbokiosken', cfg: 'Kiosken Gamla stan', at: dx(mol, 20, 30), w: 7, d: 6, style: STYLE.brick, lotOnly: true, maxR: 500 });
   host(C, { type: 'repair', name: 'Verkstaden Mölnbo', at: dx(mol, 150, 120), w: 16, d: 11, style: STYLE.concrete, plain: true, out: 6, ap: 10, lotOnly: true, maxR: 600 });
   host(C, { type: 'gun', name: 'Jaktboden Mölnbo', at: dx(mol, -140, 20), w: 11, d: 9, style: STYLE.brickTan, lotOnly: true, maxR: 600 });
-  GN_PLACES.push({ type: 'air', name: 'Flyghandlaren', x: 1222, z: 826, lot: { x0: 1300, z0: 640, x1: 1540, z1: 800, yaw: Math.PI } });
+  AIRPORTS.forEach((R, k) => { const ox = R.x0 - 1000, oz = R.z0 - 520; GN_PLACES.push({ type: 'air', name: k ? 'Flyghandlaren Gnesta' : 'Flyghandlaren', x: 1222 + ox, z: 826 + oz, lot: { x0: 1300 + ox, z0: 640 + oz, x1: 1540 + ox, z1: 800 + oz, yaw: Math.PI } }); });
   // where you start (the station square) and where you wake up (the health centre)
   const spot = (p, fb) => { for (let r = 4; r < 90; r += 3) for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + r, x = p[0] + Math.cos(a) * r, z = p[1] + Math.sin(a) * r; if (!occAt(x, z) && !onRoad(x, z, 2.5) && getH(x, z) > 0.8 && nearNode(x, z, 14)) return { x, z }; } return fb; };
   C.SPOTS.start = spot(centre, { x: centre[0], z: centre[1] });
@@ -281,11 +281,11 @@ function drape(g, cx, cz, hl, hw, ang, col, lift = 0.08, tile = 4, step = 8) {
 }
 function overlays(C, scene) {
   // the railway (Västra stambanan): ballast, sleepers and rails laid on the ground, power-line masts beside it
-  const gr = new Geo(), yR = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.16;
-  for (const P of gnRails()) {
-    const S = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[i + 1]; if (!b) { S.push({ x: a[0], z: a[1] }); break; } const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9)); for (let k = 0; k < n; k++) S.push({ x: a[0] + (b[0] - a[0]) * k / n, z: a[1] + (b[1] - a[1]) * k / n }); }
-    const In = S.filter(s => Math.abs(s.x) < HALF - 4 && Math.abs(s.z) < HALF - 4 && getH(s.x, s.z) > -0.4); if (In.length < 2) continue;
-    ribbon(gr, In, 3.6, false, yR, 3.2);
+  // (the track bed is laid by js/terrain.js: its surface is what you stand and drive on)
+  const gr = new Geo(), yS = (x, z, lx, lz, rx, rz, p) => p.y;
+  for (const R of rails) {
+    const In = R.S; if (In.length < 2) continue;
+    ribbon(gr, In, R.width, false, yS, 3.2 * R.width / 3.6);
     for (const s of In) markRect(s.x, s.z, 3, 3, 0);
     for (let i = 3; i < In.length - 1; i += 6) { const s = In[i], t = In[i + 1], l = Math.hypot(t.x - s.x, t.z - s.z) || 1, nx = -(t.z - s.z) / l, nz = (t.x - s.x) / l, x = s.x + nx * 3.1, z = s.z + nz * 3.1, y = getH(x, z), k = kitAt(x, z); if (occAt(x + nx * 3, z + nz * 3) && rnd() < 0.5) continue; k.box(x, y, z, 0.22, 6.6, 0.22, [0.34, 0.36, 0.38]); k.beam([x, y + 6.1, z], [x - nx * 3.1, y + 6.1, z - nz * 3.1], 0.12, [0.34, 0.36, 0.38]); addCircle(x, z, 0.25, y + 6.5); }
   }
@@ -298,13 +298,13 @@ function overlays(C, scene) {
     for (let t = 12; t < L - 6; t += 24) { const px = x0 + (x1 - x0) * t / L, pz = z0 + (z1 - z0) * t / L; C.prop('bench', px, pz, yaw + Math.PI / 2, 1, y + 0.52); C.prop('streetlight', px + (x1 - x0) / L * 6, pz + (z1 - z0) / L * 6, yaw + Math.PI / 2, 0.8, y + 0.52); }
   }
   // footpaths and cycle paths, which the pedestrians walk along
-  const gp = new Geo(), yP = (x, z, lx, lz, rx, rz) => Math.max(getH(x, z), getH(lx, lz), getH(rx, rz)) + 0.06, ends = new Map();
+  const gp = new Geo(), ends = new Map();
   const wp = (x, z) => { walkPoints.push({ x, z, links: [] }); return walkPoints.length - 1; }, wl = (a, b) => { if (a !== b && !walkPoints[a].links.includes(b)) { walkPoints[a].links.push(b); walkPoints[b].links.push(a); } };
   const join = (id, x, z, r) => { const k = Math.round(x / r) + '|' + Math.round(z / r); const o = ends.get(k); if (o !== undefined) wl(o, id); else ends.set(k, id); };
   for (const P of gnPaths()) {
     const S = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[i + 1]; if (!b) { S.push({ x: a[0], z: a[1] }); break; } const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)); for (let k = 0; k < n; k++) S.push({ x: a[0] + (b[0] - a[0]) * k / n, z: a[1] + (b[1] - a[1]) * k / n }); }
     if (S.some(s => getH(s.x, s.z) < 0.3)) continue;
-    ribbon(gp, S, 2.3, false, yP, 2.3);
+    layStrip(S, 2.3, 0.06); ribbon(gp, S, 2.3, false, yS, 2.3);
     let prev = -1; S.forEach((s, i) => { if (i % 2 && i !== S.length - 1) return; const id = wp(s.x, s.z); if (prev >= 0) wl(prev, id); prev = id; if (i === 0 || i === S.length - 1) join(id, s.x, s.z, 6); });
   }
   // people also walk along the edge of the streets in town
@@ -317,8 +317,12 @@ function overlays(C, scene) {
   const gl = C.gLot, CARS = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'van', 'pickup', 'sport', 'muscle', 'motorcycle'];
   for (const P of gnParking()) {
     const pts = P.slice(0, -1).map(p => new THREE.Vector2(p[0], p[1])); if (pts.length < 3) continue; let tris; try { tris = THREE.ShapeUtils.triangulateShape(pts, []); } catch (e) { continue; }
-    const V = p => [p.x, getH(p.x, p.y) + 0.085, p.y], col = [0.2, 0.2, 0.215]; let area = 0;
-    for (const [a, b, c] of tris) { const A = pts[a], Bp = pts[b], Cp = pts[c], cr = (Bp.x - A.x) * (Cp.y - A.y) - (Bp.y - A.y) * (Cp.x - A.x); area += Math.abs(cr) / 2; if (cr > 0) gl.tri(V(A), V(Cp), V(Bp), col); else gl.tri(V(A), V(Bp), V(Cp), col); }
+    const col = [0.2, 0.2, 0.215], VM = new Map(), V = (x, z) => { const k = Math.round(x * 20) + '|' + Math.round(z * 20); let v = VM.get(k); if (!v) VM.set(k, v = [x, getH(x, z) + 0.085, z]); return v; }, T = []; let area = 0;
+    const split = (a, b, c, d) => { const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]), m = Math.max(ab, bc, ca); if (m < 7 || d > 7) { T.push([V(a[0], a[1]), V(b[0], b[1]), V(c[0], c[1])]); return; }
+      if (m === ab) { const q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; split(a, q, c, d + 1); split(q, b, c, d + 1); } else if (m === bc) { const q = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]; split(a, b, q, d + 1); split(a, q, c, d + 1); } else { const q = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2]; split(a, b, q, d + 1); split(q, b, c, d + 1); } };
+    for (const [a, b, c] of tris) { const A = pts[a], Bp = pts[b], Cp = pts[c], cr = (Bp.x - A.x) * (Cp.y - A.y) - (Bp.y - A.y) * (Cp.x - A.x); area += Math.abs(cr) / 2; if (cr > 0) split([A.x, A.y], [Cp.x, Cp.y], [Bp.x, Bp.y], 0); else split([A.x, A.y], [Bp.x, Bp.y], [Cp.x, Cp.y], 0); }
+    for (let pass = 0; pass < 2; pass++) for (const [a, b, c] of T) { let def = 0; for (const [u, v] of [[1 / 3, 1 / 3], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.6, 0.2], [0.2, 0.6], [0.2, 0.2]]) { const w = 1 - u - v, x = a[0] * u + b[0] * v + c[0] * w, z = a[2] * u + b[2] * v + c[2] * w, d = getH(x, z) + 0.04 - (a[1] * u + b[1] * v + c[1] * w); if (d > def) def = d; } if (def > 0) { a[1] += def; b[1] += def; c[1] += def; } }
+    for (const [a, b, c] of T) { gl.tri(a, b, c, col); solidTri(a, b, c); }
     const inside = (x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i].y > z) !== (pts[j].y > z) && x < (pts[j].x - pts[i].x) * (z - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c; return c; };
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, le = 0, yaw = 0; pts.forEach((p, i) => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.y); z1 = Math.max(z1, p.y); const q = pts[(i + 1) % pts.length], l = Math.hypot(q.x - p.x, q.y - p.y); if (l > le) { le = l; yaw = Math.atan2(q.x - p.x, q.y - p.y) + Math.PI / 2; } });
     for (let j = cell(z0); j <= cell(z1); j++) for (let i = cell(x0); i <= cell(x1); i++) if (i >= 0 && j >= 0 && i < MS && j < MS && inside((i + 0.5) * MCELL - HALF, (j + 0.5) * MCELL - HALF)) mask[j * MS + i] = 1;
@@ -391,7 +395,7 @@ export function gnScatter(veg) {
     else if (lc === LAND.wet) { if (a < 0.1) { type = 'bush'; s = 0.6 + r() * 0.5; } }
     else if (lc === LAND.farm) { if (a < 0.0025) { type = 'tree_oak'; s = 1.3 + r() * 0.5; } }
     if (!type) continue;
-    const h = getH(x, z); if (h < 0.75 || occAt(x, z) || onRoad(x, z, type === 'bush' || type === 'rock' ? 3 : 6) || inRect(x, z, AIRPORT, 25)) continue;
+    const h = getH(x, z); if (h < 0.75 || occAt(x, z) || onRoad(x, z, type === 'bush' || type === 'rock' ? 3 : 6) || inAirport(x, z, 25)) continue;
     if (Math.hypot(getH(x + 4, z) - h, getH(x, z + 4) - h) / 4 > 0.7) continue;
     tree(type, x, z, s);
   }
@@ -416,16 +420,16 @@ export function gnScatter(veg) {
   // reeds and bushes along the roads out of town, stones at the verge
   for (const rd of roads) for (const s of rd.S) {
     if (r() < 0.86) continue; const a = r() * TAU, d = rd.width / 2 + 2.5 + r() * 9, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, lc = lcAt(x, z);
-    if (getH(x, z) < 0.8 || occAt(x, z) || onRoad(x, z, 2.5) || lc === LAND.garden || lc === LAND.yard || lc === LAND.farm || inRect(x, z, AIRPORT, 10)) continue;
+    if (getH(x, z) < 0.8 || occAt(x, z) || onRoad(x, z, 2.5) || lc === LAND.garden || lc === LAND.yard || lc === LAND.farm || inAirport(x, z, 10)) continue;
     veg.push({ type: r() < 0.6 ? 'bush' : 'rock', x, z, yaw: r() * TAU, s: 0.25 + r() * 0.3, nc: true });
   }
 }
 
 // ---------------------------------------------------------------- names
 const AREAS = GD.labels.filter(l => /^place:(suburb|town|village)/.test(l[1])).map(l => ({ name: l[1] === 'place:town' ? 'Gnesta centrum' : l[0], x: l[2], z: l[3], r: l[1] === 'place:suburb' ? 380 : l[1] === 'place:town' ? 420 : 600 }));
-export const GN_LABELS = [...AREAS.map(a => [a.name === 'Gnesta centrum' ? 'Gnesta' : a.name, a.x, a.z]), ...GD.lakes.map(l => [l[0], l[1], l[2]]), ['Flygfältet', 1430, 700]];
+export const GN_LABELS = [...AREAS.map(a => [a.name === 'Gnesta centrum' ? 'Gnesta' : a.name, a.x, a.z]), ...GD.lakes.map(l => [l[0], l[1], l[2]]), ...AIRPORTS.map(R => [R.name, (R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2 - 20])];
 export function gnPlaceAt(x, z) {
-  if (inRect(x, z, AIRPORT)) return 'Gnesta flygfält';
+  const air = inAirport(x, z); if (air) return air.name;
   if (getH(x, z) < -0.3) { let b = '', bd = 2600; for (const l of GD.lakes) { const d = Math.hypot(l[1] - x, l[2] - z); if (d < bd) { bd = d; b = l[0]; } } return b; }
   const st = nearNode(x, z, 9, n => !!roads[n.road].name); if (st) return roads[st.road].name;   // on a named street
   let best = '', bd = 1e9; for (const a of AREAS) { const d = Math.hypot(a.x - x, a.z - z) - a.r; if (d < 0 && d < bd) { bd = d; best = a.name; } }

@@ -25,10 +25,21 @@ const HALF = GSIZE / 2, CELL = 16, NV = GSIZE / CELL + 1, LCN = GSIZE / 8, LCC =
 const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 
 // ---- heights (the terrain grid of the engine, 16 m) and land cover (cells of 8 m) ----
+// The stored heights exaggerate the real relief 2.4 times, which makes hillsides steeper than a 16 m ground grid can carry a street on.
+// Above the shoreline the relief is halved here (shores and lake beds keep their shape).
+export const relief = h => h > 2 ? 2 + (h - 2) * 0.5 : h;
 export const GH = new Float32Array(NV * NV), LC = new Uint8Array(LCN * LCN);
+// Two airfields, both the island's airport moved onto open farmland: the one in the map data lies towards Mölnbo, the other was added east of Gnesta.
+export const AIRS = [{ ...GD.air, y: relief(GD.air.y), name: 'Mölnbo flygplats' }, { x0: -1584, x1: -724, z0: -2416, z1: -2036, y: 0, name: 'Gnesta flygplats', added: true }], AIR = AIRS[0];
+export const inAirs = (x, z, m = 0) => { for (const R of AIRS) if (x > R.x0 - m && x < R.x1 + m && z > R.z0 - m && z < R.z1 + m) return R; return null; };
+const inNew = (x, z, m = 0) => { const R = inAirs(x, z, m); return R && R.added ? R : null; };   // what the map data still has standing on the added airfield is cleared when it is read
 if (GN) {
-  const hb = bytes(GD.H), dv = new DataView(hb.buffer); for (let i = 0; i < NV * NV; i++) GH[i] = dv.getInt16(i * 2, true) / 10;
+  const hb = bytes(GD.H), dv = new DataView(hb.buffer); for (let i = 0; i < NV * NV; i++) GH[i] = relief(dv.getInt16(i * 2, true) / 10);
   const rb = bytes(GD.LC); let o = 0; for (let i = 0; i < rb.length; i += 2) { LC.fill(rb[i], o, o + rb[i + 1]); o += rb[i + 1]; }
+  for (const R of AIRS) if (R.added) {   // level = the median height of the field; the land around it becomes open grass
+    const hs = []; for (let z = R.z0; z <= R.z1; z += CELL) for (let x = R.x0; x <= R.x1; x += CELL) hs.push(GH[Math.round((z + HALF) / CELL) * NV + Math.round((x + HALF) / CELL)]); hs.sort((a, b) => a - b); R.y = Math.round(hs[hs.length >> 1] * 10) / 10;
+    for (let j = Math.floor((R.z0 - 40 + HALF) / LCC); j <= Math.floor((R.z1 + 40 + HALF) / LCC); j++) for (let i = Math.floor((R.x0 - 40 + HALF) / LCC); i <= Math.floor((R.x1 + 40 + HALF) / LCC); i++) if (LC[j * LCN + i] !== 3) LC[j * LCN + i] = 0;
+  }
 }
 export function gnH(x, z) {
   let gx = (x + HALF) / CELL, gz = (z + HALF) / CELL; gx = gx < 0 ? 0 : gx > NV - 1.001 ? NV - 1.001 : gx; gz = gz < 0 ? 0 : gz > NV - 1.001 ? NV - 1.001 : gz;
@@ -77,7 +88,25 @@ export const ROADK = [
 const pts = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i] / 10, a[i + 1] / 10]); return o; };
 export const junctions = GN ? pts(GD.junc) : [];
 export function gnRoads() {
-  return GD.roads.map(([kind, jA, jB, name, a]) => { const K = ROADK[kind]; return { pts: pts(a), closed: false, width: K.width, dirt: !!K.dirt, traffic: K.traffic && (kind < 2 || (jA >= 0 && jB >= 0)), kind, mat: K.mat, F: K.F, R: K.R, jA, jB, name }; });
+  const out = [], mk = (kind, jA, jB, name, P) => out.push({ pts: P, closed: false, kind, jA, jB, name });
+  for (const [kind, jA, jB, name, a] of GD.roads) {
+    let P = pts(a); if (clear(P)) { mk(kind, jA, jB, name, P); continue; }
+    P = dense(P);
+    let cur = [], i0 = 0; const flush = i1 => { if (cur.length > 1) mk(kind, i0 === 0 ? jA : -1, i1 === P.length - 1 ? jB : -1, name, cur); cur = []; };   // roads stop at the fence of the added airfield
+    P.forEach((p, i) => { if (inNew(p[0], p[1], 30)) flush(i - 1); else { if (!cur.length) i0 = i; cur.push(p); } }); flush(P.length - 1);
+  }
+  for (const R of AIRS) if (R.added) {   // its access road: from the gate in the fence straight out, then to the nearest street on that side
+    const gate = [R.x0 + 400, R.z0 - 60]; let bd = Infinity, br = null, bi = 0;
+    for (const r of out) if (r.kind <= 2) r.pts.forEach((p, i) => { const d = Math.hypot(p[0] - gate[0], p[1] - gate[1]); if (d < bd && p[1] < R.z0 - 40) { bd = d; br = r; bi = i; } });
+    if (!br) continue; const p = br.pts[bi]; let j = junctions.length;
+    if (bi > 0 && bi < br.pts.length - 1) { junctions.push(p); mk(br.kind, j, br.jB, br.name, br.pts.slice(bi)); br.pts = br.pts.slice(0, bi + 1); br.jB = j; }
+    else if (bi === 0) { if (br.jA < 0) { junctions.push(p); br.jA = j; } else j = br.jA; } else if (br.jB < 0) { junctions.push(p); br.jB = j; } else j = br.jB;
+    const n = Math.max(2, Math.round(bd / 60)), P = []; for (let k = 0; k <= n; k++) P.push([p[0] + (gate[0] - p[0]) * k / n, p[1] + (gate[1] - p[1]) * k / n]); P.push([gate[0], R.z0 - 30], [gate[0], R.z0 - 2]); mk(1, j, -1, 'Flygfältsvägen', P);
+  }
+  for (const r of out) { const K = ROADK[r.kind]; Object.assign(r, { width: K.width, dirt: !!K.dirt, traffic: K.traffic && (r.kind < 2 || (r.jA >= 0 && r.jB >= 0)), mat: K.mat, F: K.F, R: K.R }); }
+  return out;
 }
-export const gnPaths = () => GD.paths.map(pts), gnRails = () => GD.rails.map(pts), gnPiers = () => GD.piers.map(pts), gnParking = () => GD.park.map(pts);
-export const AIR = GD.air;
+const dense = P => { const o = []; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 15)); for (let k = 0; k < n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } o.push(P[P.length - 1]); return o; };
+const clear = P => !dense(P).some(p => inNew(p[0], p[1], 30));
+export const gnPaths = () => GD.paths.map(pts).filter(clear), gnRails = () => GD.rails.map(pts), gnPiers = () => GD.piers.map(pts), gnParking = () => GD.park.map(pts).filter(clear);
+export const gnBuildingOff = (x, z) => !!inNew(x, z, 45);

@@ -41,13 +41,13 @@ export const hud = {
       const T = G.touch;
       set('hint', G.econHint ? G.econHint : v.kind === 'heli' ? (T ? 'Spaken fram/bak och sväng · ▲▼ höjd · ◀▶ sidled' : 'Mellanslag upp · C ner · W/S fram/bak · A/D sväng · Q/E sidled · F hoppa ur') : v.kind === 'plane' ? (v.warn ? '⚠ ' + v.warn : T ? 'Spaken: rolla · dra ner = nos upp · GAS +/−' : 'W/S gas · A/D rolla · Mellanslag/C nos upp/ner · Q/E roder') : v.kind === 'boat' ? (T ? 'Spaken styr · GAS · BACK' : 'W gas · S back · A/D styr · F kliv ur') : v.kind === 'cycle' ? (T ? 'Spaken styr · TRAMPA · BROMS' : 'W trampa · S/Mellanslag broms · A/D styr · F kliv av') : '');
     } else {
-      set('speed', ''); $('vbar').style.display = 'none';
-      const n = p.dead || p.down || G.mpRideV ? null : p.nearestVehicle(), T = G.touch;
-      set('hint', G.econHint ? G.econHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
+      set('speed', G.trainRide ? Math.round(G.trainRide.speed * 3.6) + ' km/h' : ''); $('vbar').style.display = 'none';   // (on board a train, js/train.js)
+      const n = p.dead || p.down || G.mpRideV || G.trainRide ? null : p.nearestVehicle(), T = G.touch;
+      set('hint', G.econHint ? G.econHint : G.trainHint ? G.trainHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
     set('mtxt', kr(G.money || 0));
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
-    const showX = !p.dead && !p.seq && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';
+    const showX = !p.dead && !p.seq && !G.trainRide && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';
     const cr = $('cross'); if (lastTxt.cx !== showX) { lastTxt.cx = showX; cr.style.opacity = showX ? 0.92 : 0; }
     if (showX) { const gap = Math.round(3 + inv.spreadNow * innerHeight * 0.8 / Math.tan(G.camera.fov * Math.PI / 360) * 0.5); if (lastTxt.gap !== gap) { lastTxt.gap = gap; cr.style.setProperty('--g', gap + 'px'); } }
     const hm = inv.hit > 0 ? 1 : 0; if (lastTxt.hm !== hm) { lastTxt.hm = hm; $('hitm').style.opacity = hm; } if (hm) $('hitm').classList.toggle('kill', inv.kill > 0);
@@ -99,6 +99,7 @@ function blips(ctx, tf, sizeK, range, placeRange = range) {
   }
   for (const n of G.peds) if (n.cop && !n.dead) { const [x, y] = tf(n.pos.x, n.pos.z); ctx.fillStyle = blink ? '#ff3030' : '#3060ff'; ctx.beginPath(); ctx.arc(x, y, 3 * sizeK, 0, 7); ctx.fill(); }
   if (G.reports) for (const r of G.reports) { if (r.gone) continue; const [x, y] = tf(r.n.pos.x, r.n.pos.z); ctx.fillStyle = blink ? '#ffd23a' : '#ff8a1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 4.2 * sizeK, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = `900 ${7 * sizeK}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', x, y + 0.5); }   // a mugging victim on the way to the police
+  if (G.trainBlips) G.trainBlips(ctx, tf, sizeK, range);   // the trains (js/train.js)
   if (G.mpBlips) G.mpBlips(ctx, tf, sizeK);   // other online players (js/online.js)
 }
 function arrow(ctx, x, y, ang, s) {

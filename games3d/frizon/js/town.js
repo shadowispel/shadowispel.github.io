@@ -63,29 +63,35 @@ function suburb(C) {
   C.pickupSpots.push({ kind: 'pistol', x: -1250, z: 252 }, { kind: 'smg', x: -1000, z: 752 }, { kind: 'health', x: -1125, z: 450 }, { kind: 'armor', x: -1260, z: 520 });
 }
 
-export function airport(C) {
-  const A = AIRPORT, AY = A.y, g = C.flat, yp = AY + 0.16, W = C.WHITE, Yl = C.YELLOW;
-  C.gq(C.ground2, A.x0, A.z0, A.x1, A.z1, AY + 0.06, 24);
+// The airport is drawn at fixed coordinates (where it stands on the island). R moves the whole of it somewhere else (the Gnesta world has two).
+const RAW = { addBox, addCircle, ao, cyl, frames, gable };
+export function airport(C, R = AIRPORT) {
+  const A = { x0: 1000, x1: 1860, z0: 520, z1: 900 }, ox = R.x0 - A.x0, oz = R.z0 - A.z0, AY = R.y, g = C.flat, yp = AY + 0.16, W = C.WHITE, Yl = C.YELLOW;
+  const S = (f, i, n = 1) => (...a) => { for (let k = 0; k < n; k++) { a[i + 2 * k] += ox; a[i + 2 * k + 1] += oz; } return f(...a); }, mv = o => ({ ...o, x: o.x + ox, z: o.z + oz });
+  const gq = S(C.gq.bind(C), 1, 2), helipad = S(C.helipad.bind(C), 0), parking = S(C.parking.bind(C), 0, 2), prop = S(C.prop.bind(C), 1), sbox = S(C.sign.box.bind(C.sign), 0), tower = S(C.B.tower.bind(C.B), 0), gbox = S(g.box.bind(g), 0);
+  const path = (P, ...r) => C.path(P.map(([x, z]) => [x + ox, z + oz]), ...r), spots = (...a) => C.pickupSpots.push(...a.map(mv)), spawn = o => C.spawns.push(mv(o)), gquad = (...a) => g.quad(...a.map((p, i) => i < 4 ? [p[0] + ox, p[1], p[2] + oz] : p));
+  const addBox = S(RAW.addBox, 0, 2), addCircle = S(RAW.addCircle, 0), ao = S(RAW.ao, 1), cyl = S(RAW.cyl, 1), frames = S(RAW.frames, 0), gable = S(RAW.gable, 1);
+  gq(C.ground2, A.x0, A.z0, A.x1, A.z1, AY + 0.06, 24);
   // runway surface + markings
-  C.gq(C.paint, 1040, 578, 1820, 622, AY + 0.1, 4, [0.115, 0.115, 0.125]);
-  C.gq(C.paint, 1040, 578.6, 1820, 579.5, yp, 4, W); C.gq(C.paint, 1040, 620.5, 1820, 621.4, yp, 4, W);
-  for (let x = 1120; x < 1750; x += 60) C.gq(C.paint, x, 599.55, x + 30, 600.45, yp, 4, W);
-  for (const [x0, x1] of [[1046, 1076], [1784, 1814]]) for (let k = 0; k < 10; k++) { const z = 581.5 + k * 4 + (k > 4 ? 1 : 0); C.gq(C.paint, x0, z, x1, z + 1.8, yp, 4, W); }
-  for (const x of [1180, 1240, 1300, 1560, 1620, 1680]) for (const z of [588, 608]) C.gq(C.paint, x, z, x + 22, z + 4, yp, 4, W);
+  gq(C.paint, 1040, 578, 1820, 622, AY + 0.1, 4, [0.115, 0.115, 0.125]);
+  gq(C.paint, 1040, 578.6, 1820, 579.5, yp, 4, W); gq(C.paint, 1040, 620.5, 1820, 621.4, yp, 4, W);
+  for (let x = 1120; x < 1750; x += 60) gq(C.paint, x, 599.55, x + 30, 600.45, yp, 4, W);
+  for (const [x0, x1] of [[1046, 1076], [1784, 1814]]) for (let k = 0; k < 10; k++) { const z = 581.5 + k * 4 + (k > 4 ? 1 : 0); gq(C.paint, x0, z, x1, z + 1.8, yp, 4, W); }
+  for (const x of [1180, 1240, 1300, 1560, 1620, 1680]) for (const z of [588, 608]) gq(C.paint, x, z, x + 22, z + 4, yp, 4, W);
   // taxi lines + stands
-  const tl = (a, b, c, d) => C.gq(C.paint, a, b, c, d, yp, 4, Yl);
+  const tl = (a, b, c, d) => gq(C.paint, a, b, c, d, yp, 4, Yl);
   tl(1060, 689.8, 1520, 690.2); tl(1074.8, 622, 1075.2, 690); tl(1499.8, 622, 1500.2, 690); tl(1299.8, 622, 1300.2, 690);
-  for (let k = 0; k < 4; k++) { const x = 1090 + k * 52; tl(x - 0.2, 690, x + 0.2, 772); tl(x - 6, 771.8, x + 6, 772.2); C.spawns.push({ type: ['plane', 'bizjet', 'jet', 'airliner'][k], x, z: 760, yaw: Math.PI }); }
-  C.spawns.push({ type: 'stunt', x: 1298, z: 760, yaw: Math.PI });
-  C.spawns.push({ type: 'plane', x: 1075, z: 600, yaw: Math.PI / 2 });
-  for (const [x, z] of [[1380, 760], [1440, 735]]) { C.helipad(x, z, yp, 8); C.spawns.push({ type: 'heli', x, z, yaw: Math.PI }); }
+  for (let k = 0; k < 4; k++) { const x = 1090 + k * 52; tl(x - 0.2, 690, x + 0.2, 772); tl(x - 6, 771.8, x + 6, 772.2); spawn({ type: ['plane', 'bizjet', 'jet', 'airliner'][k], x, z: 760, yaw: Math.PI }); }
+  spawn({ type: 'stunt', x: 1298, z: 760, yaw: Math.PI });
+  spawn({ type: 'plane', x: 1075, z: 600, yaw: Math.PI / 2 });
+  for (const [x, z] of [[1380, 760], [1440, 735]]) { helipad(x, z, yp, 8); spawn({ type: 'heli', x, z, yaw: Math.PI }); }
   // runway + taxi lights
-  for (let x = 1040; x <= 1820; x += 60) for (const z of [576.6, 623.4]) { C.sign.box(x, z, 0.22, 0.22, AY + 0.1, AY + 0.5, {}); C.B.recolorSign(x < 1050 ? SIGN.green : x > 1810 ? SIGN.red : SIGN.white, 5); }
-  for (let x = 1070; x <= 1510; x += 40) { C.sign.box(x, 692, 0.18, 0.18, AY + 0.1, AY + 0.4, {}); C.B.recolorSign(SIGN.blue, 5); }
+  for (let x = 1040; x <= 1820; x += 60) for (const z of [576.6, 623.4]) { sbox(x, z, 0.22, 0.22, AY + 0.1, AY + 0.5, {}); C.B.recolorSign(x < 1050 ? SIGN.green : x > 1810 ? SIGN.red : SIGN.white, 5); }
+  for (let x = 1070; x <= 1510; x += 40) { sbox(x, 692, 0.18, 0.18, AY + 0.1, AY + 0.4, {}); C.B.recolorSign(SIGN.blue, 5); }
   // hangars with open sliding doors
   for (let k = 0; k < 3; k++) {
     const cx = 1100 + k * 62, cz = 850, hx = 24, hz = 20, h = 12, col = [[0.6, 0.65, 0.7], [0.72, 0.7, 0.62], [0.58, 0.66, 0.6]][k], f = frames(cx, cz, hx, hz)[1];
-    g.box(cx, cz, hx, hz, AY, AY + h, { col, top: false }); gable(g, cx, cz, hx + 0.5, hz + 0.5, AY + h, 4.5, col.map(v => v * 0.6), false, col); addBox(cx - hx, cz - hz, cx + hx, cz + hz, AY + h + 3); ao(C, cx, cz, hx, hz, AY + 0.09, 2.5);
+    gbox(cx, cz, hx, hz, AY, AY + h, { col, top: false }); gable(g, cx, cz, hx + 0.5, hz + 0.5, AY + h, 4.5, col.map(v => v * 0.6), false, col); addBox(cx - hx, cz - hz, cx + hx, cz + hz, AY + h + 3); ao(C, cx, cz, hx, hz, AY + 0.09, 2.5);
     obox(g, f, 5, 43, AY + 0.1, AY + 9.5, 0, 0.05, [0.06, 0.07, 0.08], 1); obox(g, f, 4.3, 43.7, AY + 9.5, AY + 10.2, 0, 0.4, DARK, 15);
     for (const [a, b] of [[5, 15], [33, 43]]) { obox(g, f, a, b, AY + 0.1, AY + 9.5, 0.05, 0.3, col.map(v => v * 0.85), 11); for (let s = a + 1; s < b; s += 1.5) obox(g, f, s, s + 0.12, AY + 0.1, AY + 9.5, 0.3, 0.36, col.map(v => v * 0.6), 1); }
     obox(C.sign, f, 21, 27, AY + 10.6, AY + 12.6, 0.02, 0.1, null, 1, signUV([SIGN.orange, SIGN.cyan, SIGN.yellow][k]));
@@ -94,21 +100,21 @@ export function airport(C) {
   // control tower
   const tx = 1420, tz = 852;
   cyl(g, tx, tz, 3.4, 2.9, AY, AY + 27, 10, [0.82, 0.82, 0.8], false); cyl(g, tx, tz, 4.6, 6.2, AY + 27, AY + 28.2, 10, CONC, false); cyl(C.lit, tx, tz, 5.6, 6.4, AY + 28.2, AY + 31.4, 10, null, false); cyl(g, tx, tz, 7, 7, AY + 31.4, AY + 31.9, 10, [0.3, 0.3, 0.32]);
-  for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; g.box(tx + Math.cos(a) * 6.05, tz + Math.sin(a) * 6.05, 0.12, 0.12, AY + 28.2, AY + 31.4, { col: DARK, top: false }); }
-  C.prop('antenna', tx, tz, 0, 1, AY + 31.9); C.sign.box(tx + 2, tz + 2, 0.3, 0.3, AY + 31.9, AY + 32.6, {}); C.B.recolorSign(SIGN.red, 5); addCircle(tx, tz, 3.6, AY + 32); ao(C, tx, tz, 3.4, 3.4, AY + 0.09, 3);
+  for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; gbox(tx + Math.cos(a) * 6.05, tz + Math.sin(a) * 6.05, 0.12, 0.12, AY + 28.2, AY + 31.4, { col: DARK, top: false }); }
+  prop('antenna', tx, tz, 0, 1, AY + 31.9); sbox(tx + 2, tz + 2, 0.3, 0.3, AY + 31.9, AY + 32.6, {}); C.B.recolorSign(SIGN.red, 5); addCircle(tx, tz, 3.6, AY + 32); ao(C, tx, tz, 3.4, 3.4, AY + 0.09, 3);
   // terminal
-  const top = C.B.tower(1640, 864, 82, 14, GF + 3 * FLOOR, STYLE.glassBlue, AY - 0.15, { noTier: true });
-  g.box(1640, 843, 74, 5, AY + 4.7, AY + 5.0, { col: [0.86, 0.87, 0.9] }); g.quad([1566, AY + 4.7, 838], [1714, AY + 4.7, 838], [1714, AY + 4.7, 848], [1566, AY + 4.7, 848], null, [0.55, 0.56, 0.6]);
-  for (let x = 1572; x <= 1708; x += 17) { g.box(x, 839.5, 0.2, 0.2, AY, AY + 4.7, { col: [0.3, 0.32, 0.36], top: false }); addCircle(x, 839.5, 0.25, AY + 4.7); }
+  const top = tower(1640, 864, 82, 14, GF + 3 * FLOOR, STYLE.glassBlue, AY - 0.15, { noTier: true });
+  gbox(1640, 843, 74, 5, AY + 4.7, AY + 5.0, { col: [0.86, 0.87, 0.9] }); gquad([1566, AY + 4.7, 838], [1714, AY + 4.7, 838], [1714, AY + 4.7, 848], [1566, AY + 4.7, 848], null, [0.55, 0.56, 0.6]);
+  for (let x = 1572; x <= 1708; x += 17) { gbox(x, 839.5, 0.2, 0.2, AY, AY + 4.7, { col: [0.3, 0.32, 0.36], top: false }); addCircle(x, 839.5, 0.25, AY + 4.7); }
   const tf = frames(1640, 864, 82, 14)[1]; obox(g, tf, 60, 104, top + 0.2, top + 4, -1.2, -0.9, DARK, 15 | 16); obox(C.sign, tf, 61, 103, top + 0.6, top + 3.6, -0.9, -0.8, null, 1, signUV(SIGN.cyan));
-  C.gq(C.paint, 1556, 806, 1724, 836, AY + 0.1, 4, [0.15, 0.15, 0.16]); C.parking(1560, 807, 1720, 833, yp, 0.2, ['sedan', 'suv', 'van', 'sport', 'pickup', 'sedan']);
-  for (let x = 1580; x <= 1700; x += 30) { C.prop('bench', x, 845, Math.PI, 1, AY + 0.06); C.prop('planter', x + 12, 836.8, 0, 1, AY + 0.06); C.prop('streetlight', x + 15, 820.5, 0, 1, AY + 0.06); }
-  const wpA = C.path([[1570, 837], [1640, 837], [1710, 837]], 0.01, AY); C.wl(wpA[0], wpA[1]);
+  gq(C.paint, 1556, 806, 1724, 836, AY + 0.1, 4, [0.15, 0.15, 0.16]); parking(1560, 807, 1720, 833, yp, 0.2, ['sedan', 'suv', 'van', 'sport', 'pickup', 'sedan']);
+  for (let x = 1580; x <= 1700; x += 30) { prop('bench', x, 845, Math.PI, 1, AY + 0.06); prop('planter', x + 12, 836.8, 0, 1, AY + 0.06); prop('streetlight', x + 15, 820.5, 0, 1, AY + 0.06); }
+  const wpA = path([[1570, 837], [1640, 837], [1710, 837]], 0.01, AY); C.wl(wpA[0], wpA[1]);
   // windsock + fence + access
-  g.box(1060, 646, 0.1, 0.1, AY, AY + 7, { col: [0.9, 0.9, 0.9], top: false }); g.quad([1060, AY + 6.2, 646], [1064, AY + 6.5, 646.6], [1064, AY + 7, 646.6], [1060, AY + 7.2, 646], null, [0.95, 0.45, 0.1]); g.quad([1064, AY + 6.5, 646.6], [1060, AY + 6.2, 646], [1060, AY + 7.2, 646], [1064, AY + 7, 646.6], null, [0.95, 0.45, 0.1]);
-  for (let x = A.x0 + 8; x < A.x1 - 6; x += 4) { if (Math.abs(x - 1400) > 14) C.prop('fence', x, A.z0 + 6, 0, 1, AY + 0.06); }
-  for (let z = A.z0 + 8; z < A.z1 - 6; z += 4) if (z < 556 || z > 644) C.prop('fence', A.x0 + 6, z, Math.PI / 2, 1, AY + 0.06);
-  C.pickupSpots.push({ kind: 'rifle', x: 1420, z: 838 }, { kind: 'rocket', x: 1800, z: 700 }, { kind: 'armor', x: 1640, z: 840 }, { kind: 'health', x: 1260, z: 800 });
+  gbox(1060, 646, 0.1, 0.1, AY, AY + 7, { col: [0.9, 0.9, 0.9], top: false }); gquad([1060, AY + 6.2, 646], [1064, AY + 6.5, 646.6], [1064, AY + 7, 646.6], [1060, AY + 7.2, 646], null, [0.95, 0.45, 0.1]); gquad([1064, AY + 6.5, 646.6], [1060, AY + 6.2, 646], [1060, AY + 7.2, 646], [1064, AY + 7, 646.6], null, [0.95, 0.45, 0.1]);
+  for (let x = A.x0 + 8; x < A.x1 - 6; x += 4) { if (Math.abs(x - 1400) > 14) prop('fence', x, A.z0 + 6, 0, 1, AY + 0.06); }
+  for (let z = A.z0 + 8; z < A.z1 - 6; z += 4) if (z < 556 || z > 644) prop('fence', A.x0 + 6, z, Math.PI / 2, 1, AY + 0.06);
+  spots({ kind: 'rifle', x: 1420, z: 838 }, { kind: 'rocket', x: 1800, z: 700 }, { kind: 'armor', x: 1640, z: 840 }, { kind: 'health', x: 1260, z: 800 });
 }
 
 export function buildTown(C) {

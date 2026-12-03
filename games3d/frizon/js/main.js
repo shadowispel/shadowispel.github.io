@@ -25,6 +25,7 @@ import { initEconomy, updateEconomy } from './economy.js';
 import { initInteriors, updateInteriors } from './interiors.js';
 import { initOnline } from './online.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
+import { initTrains, updateTrains } from './train.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -98,6 +99,7 @@ async function start() {
   G.player = new Player(); G.hud = hud;
   initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset, setPaused });
   try { initInteriors(); } catch (e) { console.error('initInteriors failed', e); }
+  if (GN) try { initTrains(scene); } catch (e) { console.error('initTrains failed', e); }   // the commuter trains (js/train.js), Gnesta-läge only
   warmDestruct();   // (js/destruct.js: idle-time prep for breakable buildings)
   give('pistol', true); loadLoadout(); equip();
   G.onLeaveVehicle = () => equip();
@@ -126,6 +128,7 @@ function step(dt) {
   updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
   updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
+  if (GN) updateTrains(dt);
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
   G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 3.2, G.night);

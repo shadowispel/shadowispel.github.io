@@ -1,6 +1,6 @@
 // City builder: districts, super-blocks, streets, sidewalks, street furniture, vegetation instancing.
 import { THREE, Geo, canvasTex, rnd, pick, fbm, TAU } from './util.js';
-import { CITY, AIRPORT, SUBURB, SUPER, superOf, vOff, hOff, xOff, RIVER, AVENUE, inRiver, inCityBlock, getH, groundY, surfaceAt, inRect, desertW, mountainW, mats, roads, nodes } from './terrain.js';
+import { CITY, AIRPORT, AIRPORTS, SUBURB, SUPER, superOf, vOff, hOff, xOff, RIVER, AVENUE, inRiver, inCityBlock, getH, groundY, surfaceAt, inRect, desertW, mountainW, mats, roads, nodes } from './terrain.js';
 import { addCircle } from './collide.js';
 import { nightMats } from './env.js';
 import { createBuilder, frames, P as FP, obox, cyl, signUV, FLOOR, GF } from './facade.js';
@@ -296,7 +296,7 @@ export function buildCity(scene) {
   const B = C.B = createBuilder(C.prop);
   C.flat = B.flat; C.sign = B.sign; C.shop = B.shop; C.fac = B.fac;
   C.pave = new Geo(); C.brick = new Geo(); C.paint = new Geo(); C.grass = new Geo(); C.ground = new Geo(); C.ground2 = new Geo(); C.lit = new Geo(); C.water = new Geo(); C.scene = scene;
-  if (GN) { airport(C); buildGnesta(C, scene); }   // Gnesta: real streets and houses (js/gnesta.js); the airfield is the island's, unchanged
+  if (GN) { for (const R of AIRPORTS) airport(C, R); buildGnesta(C, scene); }   // Gnesta: real streets and houses (js/gnesta.js); the airfield is the island's, unchanged
   else {
   for (const [i, j] of [[3, 2], [6, 1], [8, 4], [1, 2], [4, 7]]) roadworks(i, j);
   streets(); avenue(scene);

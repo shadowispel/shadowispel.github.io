@@ -207,7 +207,7 @@ export class Vehicle {
   updateGround(dt) {
     const s = this.spec, inp = this.input, p = this.pos, v = this.vel, parked = !this.driver;
     const surf = surfaceAt(p.x, p.z), paved = surf === 1 || surf === 3;
-    const offK = paved ? 1 : surf === 2 ? lerp(0.85, 1, s.off) : lerp(0.48, 0.97, s.off), gripK = paved ? 1 : surf === 2 ? 0.82 : lerp(0.55, 0.9, s.off);
+    const offK = paved || this.type === 'motorcycle' ? 1 : surf === 2 ? lerp(0.85, 1, s.off) : lerp(0.48, 0.97, s.off), gripK = paved ? 1 : surf === 2 ? 0.82 : lerp(0.55, 0.9, s.off);   // (motorcycles keep their speed on grass, sand and dirt)
     this.steer += clamp(inp.s - this.steer, -dt * 5, dt * 5);
     let sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), vf = v.x * sy + v.z * cy;
     if (this.onGround) {

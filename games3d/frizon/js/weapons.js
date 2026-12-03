@@ -59,6 +59,7 @@ export function reload() {
 // which weapon can be used right now (only handguns / SMG from a vehicle seat)
 function usable() {
   const p = G.player, v = p.vehicle;
+  if (G.trainRide) return null;   // on board a train (js/train.js): weapons put away
   if (G.mpRideV) return inv.cur === 'pistol' || inv.cur === 'smg' ? inv.cur : null;   // a passenger (js/online.js): handguns / SMG like from a driver's seat
   if (!v) return inv.cur;
   if (v.kind === 'plane') return null;

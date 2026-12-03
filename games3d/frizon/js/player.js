@@ -46,7 +46,7 @@ export class Player {
 
   // fall over: the body is handed to the ragdoll physics until it has come to rest (bias > 0 pushes the upper body, < 0 the legs)
   knock(vx, vy, vz, bias = 0, from = null) {
-    if (this.vehicle || G.mpRideV) return;   // (mpRideV: riding as a passenger in another online player's vehicle, js/online.js)
+    if (this.vehicle || G.mpRideV || G.trainRide) return;   // (mpRideV: riding as a passenger in another online player's vehicle, js/online.js; trainRide: on board a train, js/train.js)
     if (this.rag) { pushRagdoll(this.rag, vx, vy, vz); return; }
     if (this.seq) this.abortSeq();
     this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
@@ -82,7 +82,7 @@ export class Player {
     if (this.dead || a <= 0) return;
     if (this.armor > 0) { const ab = Math.min(this.armor, a * 0.8); this.armor -= ab; a -= ab; }
     this.hp -= a; this.hurtAt = G.now; G.hud.hurt(); if (a > 3) sfx.hurt();
-    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (G.mpRideV && G.mpUnboard) G.mpUnboard(true); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.abortSeq(); if (G.mpRideV && G.mpUnboard) G.mpUnboard(true); if (G.trainRide && G.trainOff) G.trainOff(true); if (this.vehicle) this.leave(true); G.hud.death(true); if (!this.rag) this.knock(this.vel.x * 0.6, 0, this.vel.z * 0.6, 0.7); }
   }
   respawn() {
     this.dead = false; this.hp = 100; this.armor = 0; this.vy = 0; this.swim = false; resetRagdoll(this.person); this.rag = null; this.rise = null; this.speedNow = 0; this.dropChute(); this.freefall = false; this.tilt = 0; this.fx = this.fz = 0;
@@ -244,7 +244,8 @@ export class Player {
     }
     const fNow = !!k.KeyF;
     if (G.mpRideV) { if (fNow && !fPrev && G.mpUnboard) G.mpUnboard(false); fPrev = fNow; return; }   // a passenger: js/online.js seats and moves us
-    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
+    if (G.trainRide) { if (fNow && !fPrev && G.trainOff) G.trainOff(false); fPrev = fNow; return; }   // on board a train: js/train.js moves us
+    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else if (G.trainNear && G.trainBoard && G.trainBoard()) { /* got on the train */ } else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
     fPrev = fNow;
     if (this.rag) return;   // bailed out of a moving vehicle this frame
     this.punchT = Math.max(0, this.punchT - dt * 2.6); this.aimT -= dt;
@@ -339,7 +340,7 @@ export class Player {
 
 // ---------- third person camera ----------
 export function updateCamera(dt) {
-  const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null) || G.mpRideV || null;
+  const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null) || G.mpRideV || G.trainRide || null;
   if (m.dx || m.dy) lastMouseT = G.now;
   const sens = G.scoped ? 0.0005 : 0.0024;
   G.camYaw -= m.dx * sens; G.camPitch = clamp(G.camPitch + m.dy * sens, -0.75, 1.35); m.dx = m.dy = 0;
@@ -354,7 +355,7 @@ export function updateCamera(dt) {
   } else if (G.scoped) { dist = 0.05; ty = 1.66; p.camDist = dist; }
   else { dist = G.mouse.right ? 2.5 : 4.4; ty = 1.6; }
   p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
-  if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV) p.person.group.visible = !G.scoped;
+  if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV && !G.trainRide) p.person.group.visible = !G.scoped;
   const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
   camDir.set(sy * cp, -Math.sin(G.camPitch), cy * cp);
   const fp = v ? v.pos : p.pos, sh = v || G.scoped ? 0 : 0.55;
