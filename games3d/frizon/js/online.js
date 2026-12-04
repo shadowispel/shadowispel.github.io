@@ -98,7 +98,8 @@ function sendDestList(to) {
   if (h.length || p.length) send('dl', { h, p }, to);
 }
 export function initOnline() {
-  if (!SITE || G.mp) return;
+  if (!SITE) { buildNameBox(); return; }   // off the site: no multiplayer, but the name can still be set (js/admin.js reads it)
+  if (G.mp) return;
   G.mp = online;
   G.onDestruct = r => { if (others()) send('dh', recMsg(r)); };
   G.onPropBroken = (c, vx, vz) => { if (others()) send('dp', { p: [r2(c.x), r2(c.z)], v: [r2(clamp(vx, -80, 80)), r2(clamp(vz, -80, 80))] }); };
@@ -140,6 +141,47 @@ function quietFail(t) { if (!failed) { failed = true; if (G.hud) G.hud.msg(t); }
 const live = () => net && net.room && (net.status === 'lobby' || net.status === 'ingame');
 const others = () => live() && net.order.length > 1 && net.order.includes(net.selfId);
 
+// ---------------- the player's name: the site name (engine/net.js keeps it in localStorage) ----------------
+const NAME_KEY = 'spelhallen:net:name';
+// engine/net.js sanitizeName without the word filter, for when the engine is not loaded: letters, digits, space and _-.! only, max 16 characters, at least 2
+const cleanName = s => String(s || '').normalize('NFC').replace(/[^\p{L}\p{N} _\-.!]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+export const curName = () => net ? net.name : lsGet(NAME_KEY, '');
+// same path as "Nytt namn": net.setName online, otherwise cleaned (by the engine when it can be loaded) and stored; returns the name you got ('' = refused)
+export async function saveName(raw) {
+  const old = curName(); let n;
+  if (net) n = net.setName(raw);
+  else {
+    if (SITE) await loadMod();
+    if (mod) n = mod.sanitizeName(raw, old || null); else { n = cleanName(raw); if (n.length < 2) n = old || ''; }
+    if (n) lsSet(NAME_KEY, n);
+  }
+  updUI(); if (G.adminRefresh) G.adminRefresh(); return n;
+}
+// a text field + Spara (Enter saves too); keys typed in it never reach the game, clicks never reach the pause screen behind it
+export function nameField(parent, before, label) {
+  const w = document.createElement('div'); w.className = 'nmrow';
+  w.innerHTML = '<input type="text" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Ditt namn"><button>Spara</button><span class="small"></span>';
+  const inp = w.children[0], b = w.children[1], m = w.children[2]; inp.value = curName() || '';
+  if (label) { const l = document.createElement('span'); l.textContent = label; w.prepend(l); }
+  const go = async () => {
+    const want = inp.value.trim(), old = curName(); inp.blur(); const n = await saveName(want);
+    inp.value = n || old || ''; m.textContent = !n ? 'Ogiltigt namn' : n === old && want !== old ? 'Ogiltigt namn – du heter fortfarande ' + n : n !== want ? 'Sparat som ' + n : 'Sparat';
+  };
+  b.addEventListener('click', go);
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') { e.preventDefault(); inp.blur(); } });
+  inp.addEventListener('keyup', e => e.stopPropagation());
+  inp.addEventListener('focus', () => { m.textContent = ''; });
+  for (const t of ['click', 'pointerdown', 'mousedown', 'touchstart']) w.addEventListener(t, e => e.stopPropagation());
+  w.refresh = () => { if (document.activeElement !== inp) inp.value = curName() || ''; };
+  nameRows.push(w); if (before) parent.insertBefore(w, before); else parent.appendChild(w); return w;
+}
+const nameRows = [];
+function buildNameBox() {   // off the site: the pause menu only gets the name
+  const st = document.createElement('style'); st.textContent = '#mpbox{margin-top:14px}#mpbox .small{margin:0 0 6px}'; document.head.appendChild(st);
+  const pan = document.querySelector('#pause .panel'), box = document.createElement('div'); box.id = 'mpbox'; box.innerHTML = '<p class="small" id="mpname"></p>';
+  if (pan) pan.appendChild(box); nameField(box); updUI();
+}
+
 // ---------------- UI: HUD line, pause menu, help ----------------
 function buildUI() {
   const st = document.createElement('style');
@@ -150,19 +192,19 @@ function buildUI() {
   const hl = document.createElement('div'); hl.id = 'online'; const ck = $('clock'); if (ck) ck.after(hl); else if ($('topright')) $('topright').appendChild(hl);
   const pan = document.querySelector('#pause .panel'), box = document.createElement('div'); box.id = 'mpbox';
   box.innerHTML = '<p class="small" id="mpname"></p><button id="mpon"></button><button id="mpnew">Nytt namn</button>';
-  if (pan) pan.appendChild(box);
+  if (pan) pan.appendChild(box); nameField(box);
   const stop = e => e.stopPropagation();
   $('mpon').addEventListener('click', e => { stop(e); on = !on; lsSet(LS_ON, on ? '1' : '0'); failed = false; retryT = 0; if (on) connect(); else disconnect(); updUI(); });
-  $('mpnew').addEventListener('click', async e => { stop(e); if (!(await loadMod())) return; const n = mod.randomName(); if (net) net.setName(n); else lsSet('spelhallen:net:name', n); updUI(); });
+  $('mpnew').addEventListener('click', async e => { stop(e); if (!(await loadMod())) return; const n = mod.randomName(); if (net) net.setName(n); else lsSet('spelhallen:net:name', n); updUI(); if (G.adminRefresh) G.adminRefresh(); });
   for (const id of ['mpon', 'mpnew', 'mpbox']) $(id).addEventListener('pointerdown', stop);
   const help = $('help');
   if (help) { const p = document.createElement('p'); p.textContent = 'Online: du spelar automatiskt ihop med andra som är inne samtidigt (upp till 8) – ni ser, skjuter och kör på varandra, och alla ser allas polis. Trafik, stjärnor och pengar är dina egna. Namn och Online på/av finns i pausmenyn.'; help.appendChild(p); }
   updUI();
 }
 function updUI() {
-  const b = $('mpon'); if (!b) return;
-  b.textContent = 'Online: ' + (on ? 'på' : 'av'); b.classList.toggle('sel', on);
-  $('mpname').textContent = on ? 'Du heter ' + (net ? net.name : lsGet('spelhallen:net:name', '…')) + ' online' : 'Du spelar ensam';
+  for (const r of nameRows) r.refresh();
+  const b = $('mpon'); if (b) { b.textContent = 'Online: ' + (on ? 'på' : 'av'); b.classList.toggle('sel', on); }
+  const nm = $('mpname'); if (nm) nm.textContent = !SITE ? 'Ditt namn: ' + (curName() || '–') : on ? 'Du heter ' + (curName() || '…') + ' online' : 'Du spelar ensam · namn: ' + (curName() || '–');
   hudLine();
 }
 function hudLine() {

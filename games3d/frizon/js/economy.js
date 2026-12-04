@@ -123,7 +123,7 @@ function buildWorld() {
 // ---------- vehicles for sale: a free spot next to the dealer ----------
 const isAir = t => SPECS[t].kind === 'heli' || SPECS[t].kind === 'plane';
 const radiusOf = (type, spec = SPECS[type]) => isAir(type) ? Math.max(info[spec.model].size.x, info[spec.model].size.z) / 2 + 1 : spec.r + 0.4;
-function spotFree(type, x, z, yaw) {
+export function spotFree(type, x, z, yaw) {
   const R = radiusOf(type), y = groundY(x, z), q = G.player.pos;
   if (y < -0.5 || Math.abs(y - groundY(x + 2, z + 2)) > 0.6) return false;
   if (Math.hypot(q.x - x, q.z - z) < R + 1.5) return false;
@@ -317,7 +317,8 @@ function updateRob(dt) {
 export function initEconomy(h) {
   hooks = h || {};
   try { const s = localStorage.getItem('frizon_money'); if (s !== null && isFinite(+s)) money = Math.max(0, Math.round(+s)); } catch (e) { /* no storage */ }
-  G.money = money; G.addMoney = addMoney; G.closeShop = closeShop; G.places = PLACES; flashEl = $('mflash'); robEl = $('rob'); robBar = $('robbar'); robTxt = $('robtxt');
+  G.money = money; G.addMoney = addMoney; G.setMoney = n => { money = Math.max(0, Math.round(+n || 0)); G.money = money; save(); }; G.closeShop = closeShop;   // (setMoney: js/admin.js puts the real amount back)
+  G.places = PLACES; flashEl = $('mflash'); robEl = $('rob'); robBar = $('robbar'); robTxt = $('robtxt');
   G.onRespawn = () => { const bill = Math.min(2000, Math.round(money * 0.1)); if (rob) endRob(); if (bill > 0) { addMoney(-bill); G.hud.msg((G.respawnMsg || 'Du vaknade på sjukhuset') + ' · räkning ' + kr(bill)); } };
   const prevEnter = G.onEnterVehicle; G.onEnterVehicle = v => { if (prevEnter) prevEnter(v); lastCar = v; };
   buildWorld(); initGarage();

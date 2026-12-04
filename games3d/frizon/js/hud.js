@@ -14,7 +14,7 @@ let mini, mctx, big, bctx, msgT = 0, hurtA = 0, miniT = 0, mapOpen = false, last
 let mapZ = 1;   // zoom of the big map: 1 (the whole world), 2, 4 or 8 (centred on you)
 let area = '', areaT = 0, areaShow = 0;
 const set = (id, txt) => { if (lastTxt[id] !== txt) { lastTxt[id] = txt; $(id).textContent = txt; } };
-const LABELS = GN ? GN_LABELS : [['Staden', 0, CITY.z0 + 430], ['Flygplatsen', 1430, 700], ['Förorten', -1125, 500], ['Berget', MOUNTAIN.x, MOUNTAIN.z], ['Öknen', DESERT.x, DESERT.z], ['Stranden', 0, 2150], ['Skogen', 500, -1900]];
+export const LABELS = GN ? GN_LABELS : [['Staden', 0, CITY.z0 + 430], ['Flygplatsen', 1430, 700], ['Förorten', -1125, 500], ['Berget', MOUNTAIN.x, MOUNTAIN.z], ['Öknen', DESERT.x, DESERT.z], ['Stranden', 0, 2150], ['Skogen', 500, -1900]];
 
 export const hud = {
   init() {

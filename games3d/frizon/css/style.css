@@ -193,3 +193,31 @@ html.touch #garage { margin-top: 6px; padding-top: 6px; } html.touch #glist { ma
 #rotate { position: fixed; inset: 0; z-index: 20; align-items: center; justify-content: center; text-align: center; background: #0b1016; font-size: 24px; font-weight: 800; }
 #rotate b { display: block; font-size: 64px; color: #ffd23a; line-height: 1.1; }
 @media (orientation: portrait) { html.touch #rotate { display: flex; } }
+/* text fields: the name (js/online.js, pause and start menus) and the admin password (js/admin.js) */
+input { font: inherit; font-size: 16px; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.35); border-radius: 9px; padding: 7px 11px; outline: none; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+input:focus { border-color: #ffd23a; }
+.nmrow { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center; flex-basis: 100%; margin: 6px 0 0; }
+.nmrow input { width: 11.5em; } .nmrow button { margin: 0; } .nmrow .small:empty { display: none; }
+#startbox .nmrow { margin: 14px 0 0; }
+/* admin panel (js/admin.js) */
+#padmin { margin-top: 10px; } #padmin button { background: rgba(200,40,30,.45); border-color: #ff7a6a; font-weight: 700; }
+#adminbadge { display: none; position: absolute; left: 22px; top: 16px; padding: 3px 10px; border-radius: 6px; background: #c0262d; color: #fff; font: 800 14px system-ui, sans-serif; letter-spacing: 2px; text-shadow: none; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+html.touch #adminbadge { left: calc(env(safe-area-inset-left, 0px) + 8px); top: calc(env(safe-area-inset-top, 0px) + clamp(92px, 26vmin, 180px) + 12px); font-size: 11px; padding: 2px 7px; }
+#admin { z-index: 5; }
+#admin .panel { max-width: 920px; width: calc(100vw - 32px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; text-align: left; padding: 14px 20px 16px; }
+#admin .ahead { display: flex; align-items: center; gap: 10px; position: sticky; top: -14px; z-index: 1; margin: -14px -20px 0; padding: 14px 20px 6px; background: #0d141d; border-radius: 16px 16px 0 0; }   /* Stäng stays in reach while the panel scrolls */ #admin .ahead h2 { margin: 0; flex: 1; font-size: 24px; } #admin .ahead button { margin: 0; padding: 8px 22px; font-weight: 700; }
+#alock { margin-top: 8px; } #alock .nmrow { justify-content: flex-start; } #apwm { color: #ff8a7a; opacity: 1; min-height: 1em; }
+#amsg { margin: 4px 0 2px; min-height: 1.2em; color: #ffd23a; opacity: 1; }
+#admin .agrid { display: grid; grid-template-columns: minmax(170px, 320px) 1fr; gap: 6px 18px; align-items: start; }
+#admin .asec h3 { margin: 10px 0 5px; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: #ffd23a; }
+#admin .asec button { margin: 0 4px 5px 0; padding: 6px 11px; font-size: 14px; }
+#admin .asec .small { margin: 4px 0; }
+#admin .agrp .small { margin: 6px 0 3px; }
+#amap { display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); cursor: crosshair; touch-action: manipulation; }
+#aplaces button { font-size: 13px; padding: 5px 9px; }
+#aquit { margin-top: 10px !important; background: #b3202a !important; border-color: #ff7a6a !important; font-weight: 800; padding: 9px 16px !important; }
+#aquit:hover { background: #d0303a !important; }
+@media (max-width: 600px) { #admin .agrid { grid-template-columns: 1fr; } #amap { max-width: 300px; } }
+html.touch #admin .panel { padding: 8px 12px 10px; max-height: calc(100vh - 12px); max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
+html.touch #admin .asec button { padding: 7px 11px; }
+html.touch #admin .ahead { top: -8px; margin: -8px -12px 0; padding: 8px 12px 4px; }
