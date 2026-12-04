@@ -199,6 +199,28 @@ input:focus { border-color: #ffd23a; }
 .nmrow { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center; flex-basis: 100%; margin: 6px 0 0; }
 .nmrow input { width: 11.5em; } .nmrow button { margin: 0; } .nmrow .small:empty { display: none; }
 #startbox .nmrow { margin: 14px 0 0; }
+/* private rooms (js/online.js: start menu row, pause menu online box) and the build number / new version (js/version.js) */
+.rmrow input { width: 6.5em; text-transform: uppercase; letter-spacing: 2px; } .rmrow .small { flex-basis: 100%; }
+#startbox .rmrow { margin-top: 8px; } #startbox .rmrow > span:first-child { opacity: .85; }
+#mproomb { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 4px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); }
+#mproomb button { margin: 0; } #mproomb .nmrow { margin: 0; }
+#mproom { flex-basis: 100%; margin: 0; font-weight: 700; color: #8fd3ff; } #mproom.priv { color: #ffd23a; letter-spacing: .5px; }
+#mpcopym:empty { display: none; } .small.sel { opacity: 1; user-select: text; -webkit-user-select: text; word-break: break-all; }
+#pver { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; align-items: center; margin-top: 2px; }
+#mpbox #pver .small { flex-basis: auto; } #pver.new .small { opacity: 1; color: #ffd23a; font-weight: 700; }
+#pver button { margin: 0; padding: 5px 14px; }
+#newver { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; width: max-content; max-width: max(290px, min(560px, calc(100vw - 520px))); padding: 7px 8px 7px 14px; background: rgba(16,24,36,.94); border: 2px solid #ffd23a; border-radius: 12px; font-size: 14px; font-weight: 700; line-height: 1.25; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+#newver button { margin: 0; flex: none; background: #ffd23a; color: #1a1300; border-color: #ffd23a; font-weight: 800; }
+#newver.stale { border-color: #8fd3ff; } #newver.stale button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.4); }
+html.touch #newver { top: calc(4px + env(safe-area-inset-top, 0px)); font-size: 12px; padding: 4px 5px 4px 10px; gap: 8px; } html.touch #newver button { padding: 6px 12px; }
+.verno { margin-right: 4px; } .rmpub .sm { display: none; }
+@media (max-height: 520px) {   /* phones in landscape: name and room side by side, the room hint only for errors, and the start menu scrolls if it still does not fit */
+  #startbox .nmrow { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; margin: 5px 6px 0; } #startbox .nmrow .small { display: none; }
+  #startbox .rmrow { position: relative; } #startbox .rmrow .small.err { display: block; position: absolute; top: 100%; right: 0; z-index: 2; margin-top: 3px; padding: 3px 8px; white-space: nowrap; opacity: 1; color: #ffd23a; background: #0d141d; border-radius: 6px; }
+  #startbox .nmrow input { width: 9em; padding: 5px 9px; } #startbox .rmrow input { width: 5.6em; } #startbox .nmrow button { padding: 5px 12px; }
+  .rmpub .lg { display: none; } .rmpub .sm { display: inline; }
+  html.touch #menu .panel { overflow-y: auto; overscroll-behavior: contain; }
+}
 /* admin panel (js/admin.js) */
 #padmin { margin-top: 10px; } #padmin button { background: rgba(200,40,30,.45); border-color: #ff7a6a; font-weight: 700; }
 #adminbadge { display: none; position: absolute; left: 22px; top: 16px; padding: 3px 10px; border-radius: 6px; background: #c0262d; color: #fff; font: 800 14px system-ui, sans-serif; letter-spacing: 2px; text-shadow: none; box-shadow: 0 2px 8px rgba(0,0,0,.4); }

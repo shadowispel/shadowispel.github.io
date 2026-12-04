@@ -23,7 +23,8 @@ import * as CityMod from './city.js';
 import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
 import { initEconomy, updateEconomy } from './economy.js';
 import { initInteriors, updateInteriors } from './interiors.js';
-import { initOnline, nameField } from './online.js';
+import { initOnline, nameField, roomField } from './online.js';
+import { initVersion } from './version.js';
 import { initAdmin } from './admin.js';
 import { initCreator } from './creator.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
@@ -67,6 +68,8 @@ async function boot() {
   $('pworldb').addEventListener('click', e => { e.stopPropagation(); setWorld(GN ? 'island' : 'gnesta'); });
   for (const t of ['pointerdown', 'mousedown', 'touchstart']) $('pworldb').addEventListener(t, e => e.stopPropagation());
   try { nameField($('startbox'), $('start'), 'Namn:'); } catch (e) { console.warn('name field', e); }   // your name (js/online.js)
+  roomField($('startbox'), $('start'));   // a private room code (js/online.js, only on the site)
+  try { initVersion(); } catch (e) { console.warn('version', e); }   // build number in the menus + "a new version is out" (js/version.js)
   try { initCreator({ lockPointer, touchReset }); } catch (e) { console.error('creator', e); }   // the character creator (js/creator.js): start menu, pause menu, K
   $('start').onclick = start;
   // Published inside the Spelhallen site (games3d/frizon/): link back to the hub and report the best police escape as the record.

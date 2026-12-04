@@ -23,7 +23,7 @@ import { suspendAudio, sfx } from './audio.js';
 import { spotFree } from './economy.js';
 
 const RK = 'frizon_admin_restore', PK = ['frizon_money', 'frizon_garage', 'frizon_inv'], SK = 'frizon_admin_ok';
-const SALT = 'frizon-admin:', DIGEST = '1a67a21d143e060c21d1fb1154a011c31938e7b25c16afb89884ca3b9c44afa4';
+const SALT = 'frizon-admin:', DIGEST = '2b1658eab2a3f4f926b8667024533cc23a3bd34e8bdcf6afa486dfc7b9e8c3e1';
 const $ = id => document.getElementById(id);
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } };

@@ -4,6 +4,8 @@
 // pengar, upplockningar, parkerade fordon och rån är lokala för varje spelare och synkas inte.
 // Rummet ligger kvar i engine-fasen 'lobby' för alltid (startGame anropas aldrig), så värden släpper in nya spelare när
 // som helst; värden används bara för rosterordning/insläpp och för tiden på dygnet. Fullt rum → motorn tar nästa shard.
+// Privata rum: samma snabbmatch, men med koden i lägessträngen (quickMatch('fri.K7M2Q') → motorrummet qm.fri.K7M2Q.1), så
+// alla med koden hamnar i samma rum oavsett vem som kommer först – ingen värd behöver finnas (motorns createRoom/joinRoom används inte).
 // Meddelanden: st (snabb, ~15 Hz: position, animation, vapen, fordon) · shot · boom · hit (till offret) · died · tod (värd)
 // · pol (snabb, ~6,7 Hz: polisen man själv simulerar) · phit (träff på någon annans polis, till ägaren) · pdie (ägaren → skytten).
 // Polisen: varje spelare simulerar sin egen (den jagar bara sin ägare); de andra ser kopior som interpoleras och är solida.
@@ -22,7 +24,7 @@ import { WEAPONS, inv, equip } from './weapons.js';
 import { camDir } from './player.js';
 import { rayStatic, supportY } from './collide.js';
 import { HALF } from './terrain.js';
-import { GN } from './gnesta_map.js';
+import { GN, WORLD } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
@@ -45,6 +47,43 @@ let aloneT = 0, healMs = 15000, liveSince = 0, mod = null, net = null, on = lsGe
 const remotes = new Map(), RL = [], parked = [], rockets = [], dmgBudget = new Map();
 const stats = { sent: 0, bytes: 0, recv: 0, pbytes: 0, pmsgs: 0, ev: { shot: 0, boom: 0, hit: 0, died: 0, phit: 0, pdie: 0 } };
 export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; }, ridersIn: v => RL.some(r => r.rv === v && performance.now() - r.lastRecv < 3000), buildPerson: (r, meta) => buildPerson(r, meta), metaOk: m => !!V && lookSchema()(m) };   // (buildPerson, metaOk: tests / console)   // (ridersIn: another player rides along in our vehicle v – js/economy.js garage)
+
+// ---------------- private rooms ----------------
+// a code is 5 characters from the engine's alphabet (no 0/O, 1/I/L); the room is quickMatch(<map>.<code>), so a code only
+// works on the same map. The current code lives in sessionStorage (a reload keeps the room, a new visit starts in the open
+// room) and in the address (?rum=), so the address is a share link too; ?rum= in a link joins that room and turns Online on.
+const CODE_A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE_N = 5, SS_ROOM = 'frizon:rum';
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+const ssSet = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) { /* privat läge */ } };
+export const normCode = s => { const c = String(s || '').toUpperCase().replace(/[\s\-_.]/g, ''); return c.length === CODE_N && [...c].every(ch => CODE_A.includes(ch)) ? c : null; };
+const newCode = () => { const a = new Uint32Array(CODE_N); crypto.getRandomValues(a); return Array.from(a, v => CODE_A[v % CODE_A.length]).join(''); };
+const badCode = raw => /[O0I1L]/i.test(raw) ? 'Ogiltig kod – koderna har aldrig O, 0, I, 1 eller L' : 'Ogiltig kod – den ska vara 5 tecken, t.ex. K7M2Q';
+const modeStr = () => (GN ? 'gnesta' : 'fri') + (priv ? '.' + priv : '');   // public: exactly 'fri' / 'gnesta' as always
+const shareUrl = () => { const u = new URL(location.origin + location.pathname); u.searchParams.set('rum', priv); u.searchParams.set('world', WORLD); return u.href; };
+function syncAddr() { try { const u = new URL(location.href); if (priv) u.searchParams.set('rum', priv); else u.searchParams.delete('rum'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (e) { /* ignorera */ } }
+let priv = '', urlBad = false;
+if (SITE) {
+  let q = null; try { q = new URLSearchParams(location.search).get('rum'); } catch (e) { /* ignorera */ }
+  if (q != null && q !== '') { const c = normCode(q); if (c) { priv = c; on = true; lsSet(LS_ON, '1'); } else urlBad = true; }
+  else priv = normCode(ssGet(SS_ROOM)) || '';
+  ssSet(SS_ROOM, priv); syncAddr();
+}
+// change room ('' = the open room): remember it, and online drop everything from the old room and join the new one (turns Online on)
+function setRoom(code) {
+  code = code || ''; const same = code === priv; priv = code; urlBad = false; ssSet(SS_ROOM, priv); syncAddr();
+  if (!G.mp) { updUI(); return; }   // the start menu: joined when the game starts
+  if (same && on && net && net.status !== 'error' && net.status !== 'idle') { updUI(); return; }
+  if (!on) { on = true; lsSet(LS_ON, '1'); }
+  failed = false; retryT = 0; resetSync(); connect(); updUI();
+  G.hud.msg(priv ? 'Privat rum ' + priv + ' – dela koden eller länken' : 'Tillbaka i det öppna rummet');
+}
+// forget everything that belongs to the room we leave: the others, their vehicles and police, riding along, pending hits, budgets
+function resetSync() {
+  if (ride && G.player) unboard(true, 'room');
+  clearRemotes(); own.clear(); online.polSent = false; destIn.clear(); dmgBudget.clear(); polBudget.clear();
+  lastHit = null; todErr = 0; liveSince = 0; aloneT = 0; healMs = 15000; rideTgt = null;
+}
+online.room = () => priv; online.setRoom = c => setRoom(c ? normCode(c) || '' : '');   // (tests / console)
 
 // ---------------- schemas ----------------
 let V, isId;
@@ -123,7 +162,13 @@ async function loadMod() {
   if (!mod) try { mod = await import(new URL('../../engine/net.js', location.href).href); V = mod.V; isId = V.str(48, /^[A-Za-z0-9_-]+$/); } catch (e) { mod = null; }
   return mod;
 }
-async function connect() {
+// one connect at a time (two quickMatch calls racing could leave a room behind); a call meanwhile runs again afterwards, with the room of that moment
+let cBusy = null, cAgain = false;
+function connect() {
+  if (cBusy) { cAgain = true; return cBusy; }
+  return cBusy = (async () => { try { do { cAgain = false; await connect1(); } while (cAgain && on); } finally { cBusy = null; } })();
+}
+async function connect1() {
   if (!on) return;
   if (!(await loadMod())) { quietFail('Online går inte att nå – du spelar ensam'); return; }
   if (!on) return;
@@ -141,10 +186,10 @@ async function connect() {
     } catch (e) { console.warn('online', e); quietFail('Online går inte att starta – du spelar ensam'); return; }
   }
   try { net.setMeta(myLook()); } catch (e) { /* ignorera */ }
-  try { await net.quickMatch(GN ? 'gnesta' : 'fri'); } catch (e) { console.warn('online', e); quietFail('Ingen onlineanslutning – du spelar ensam'); retryT = 90; }
+  try { await net.quickMatch(modeStr()); } catch (e) { console.warn('online', e); quietFail('Ingen onlineanslutning – du spelar ensam'); retryT = 90; }
   updUI();
 }
-function disconnect() { if (net) net.leave(); clearRemotes(); updUI(); }
+function disconnect() { if (net) net.leave(); resetSync(); updUI(); }
 function quietFail(t) { if (!failed) { failed = true; if (G.hud) G.hud.msg(t); } updUI(); }
 const live = () => net && net.room && (net.status === 'lobby' || net.status === 'ingame');
 const others = () => live() && net.order.length > 1 && net.order.includes(net.selfId);
@@ -187,7 +232,47 @@ const nameRows = [];
 function buildNameBox() {   // off the site: the pause menu only gets the name
   const st = document.createElement('style'); st.textContent = '#mpbox{margin-top:14px}#mpbox .small{margin:0 0 6px}'; document.head.appendChild(st);
   const pan = document.querySelector('#pause .panel'), box = document.createElement('div'); box.id = 'mpbox'; box.innerHTML = '<p class="small" id="mpname"></p>';
-  if (pan) pan.appendChild(box); nameField(box); updUI();
+  if (pan) pan.appendChild(box); nameField(box); verInto(box); updUI();
+}
+const verInto = box => { const v = $('pver'); if (v) box.appendChild(v); };   // the build number (js/version.js) goes last in the online box
+
+// a room code field + Gå med (Enter joins too); like nameField, keys never reach the game and clicks never the pause screen
+// start: the start menu (shows the chosen code, Öppet rum leaves it) · otherwise the pause menu (empty field for another code)
+const roomRows = [];
+function codeRow(parent, before, start) {
+  const w = document.createElement('div'); w.className = 'nmrow rmrow';
+  w.innerHTML = (start ? '<span>Privat rum:</span>' : '') + '<input type="text" maxlength="9" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Kod">'
+    + '<button>Gå med</button>' + (start ? '<button class="rmpub" title="Tillbaka till det öppna rummet"><span class="lg">Öppet rum</span><span class="sm">✕</span></button>' : '') + '<span class="small"></span>';
+  const inp = w.querySelector('input'), m = w.querySelector('.small'), pub = w.querySelector('.rmpub');
+  const go = () => {
+    const raw = inp.value.trim(); inp.blur(); if (!raw) { w.say('Skriv koden du har fått', true); return; }
+    const c = normCode(raw); if (!c) { w.say(badCode(raw), true); return; }
+    setRoom(c); if (!start) inp.value = ''; w.say(start ? '' : 'Går med i rum ' + c + '…');
+  };
+  w.querySelector('button').addEventListener('click', go);
+  if (pub) pub.addEventListener('click', () => { setRoom(''); inp.value = ''; });
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') { e.preventDefault(); inp.blur(); } });
+  inp.addEventListener('keyup', e => e.stopPropagation());
+  inp.addEventListener('focus', () => w.say(''));
+  for (const t of ['click', 'pointerdown', 'mousedown', 'touchstart']) w.addEventListener(t, e => e.stopPropagation());
+  let said = 0; w.say = (t, err) => { m.textContent = t; m.classList.toggle('err', !!err); said = t ? performance.now() : 0; };   // (err: also shown where the start menu hides its hint line)
+  w.refresh = () => {
+    if (start) {
+      if (document.activeElement !== inp) inp.value = priv;
+      pub.style.display = priv ? '' : 'none';
+      if (!said && document.activeElement !== inp) m.classList.toggle('err', urlBad), m.textContent = urlBad ? 'Ogiltig rumskod i länken – du hamnar i det öppna rummet' : priv ? 'Du spelar i privat rum ' + priv + ' (bara med samma kod och karta)' : 'Har du fått en kod? Skriv den här – annars spelar du med alla';
+    } else if (said && performance.now() - said > 6000) w.say('');
+  };
+  roomRows.push(w); if (before) parent.insertBefore(w, before); else parent.appendChild(w); w.refresh(); return w;
+}
+// the start menu's code field (only on the site); main.js puts it after the name
+export function roomField(parent, before) { if (SITE) try { codeRow(parent, before, true); } catch (e) { console.warn('room field', e); } }
+async function copyLink(m) {
+  const u = shareUrl(); let ok = false;
+  if (G.touch && navigator.share) try { await navigator.share({ title: 'FRIZON', text: 'Spela FRIZON med mig! Rumskod ' + priv, url: u }); m.textContent = ''; return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(u); ok = true; } catch (e) { /* no clipboard access */ }
+  if (!ok) try { const t = document.createElement('textarea'); t.value = u; t.style.cssText = 'position:fixed;left:-9999px;opacity:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e) { /* ignorera */ }
+  m.textContent = ok ? 'Länken är kopierad – skicka den till dina kompisar' : 'Kopiera länken: ' + u; m.classList.toggle('sel', !ok);
 }
 
 // ---------------- UI: HUD line, pause menu, help ----------------
@@ -195,29 +280,48 @@ function buildUI() {
   const st = document.createElement('style');
   st.textContent = '#online{margin-top:4px;font-size:13px;font-weight:700;color:#8fd3ff;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#online:empty{display:none}'
     + '#mpbox{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}#mpbox .small{flex-basis:100%;margin:0}'
-    + 'html.touch #online{font-size:clamp(10px,2.9vmin,13px);margin-top:2px}';
+    + 'html.touch #online{font-size:clamp(10px,2.9vmin,13px);margin-top:2px;white-space:normal}';   // (phones: the room line may take two lines rather than lose its end)
   document.head.appendChild(st);
   const hl = document.createElement('div'); hl.id = 'online'; const ck = $('clock'); if (ck) ck.after(hl); else if ($('topright')) $('topright').appendChild(hl);
   const pan = document.querySelector('#pause .panel'), box = document.createElement('div'); box.id = 'mpbox';
   box.innerHTML = '<p class="small" id="mpname"></p><button id="mpon"></button><button id="mpnew">Nytt namn</button>';
   if (pan) pan.appendChild(box); nameField(box);
+  const rb = document.createElement('div'); rb.id = 'mproomb';
+  rb.innerHTML = '<p id="mproom"></p><button id="mpcreate">Skapa privat rum</button><button id="mpcopy">Kopiera länk</button><button id="mppub">Tillbaka till öppet rum</button><p class="small" id="mpcopym"></p>';
+  box.appendChild(rb); codeRow(rb, null, false);
+  const hint = document.createElement('p'); hint.className = 'small'; hint.id = 'mphint'; hint.textContent = 'Ett privat rum gäller bara på samma karta (ön eller Gnesta) – länken tar med kartan.'; rb.appendChild(hint);
+  verInto(box);
   const stop = e => e.stopPropagation();
+  for (const t of ['click', 'pointerdown', 'mousedown', 'touchstart']) rb.addEventListener(t, stop);
+  $('mpcreate').addEventListener('click', () => { setRoom(newCode()); $('mpcopym').textContent = 'Dela koden ' + priv + ' eller länken med dina kompisar'; });
+  $('mpcopy').addEventListener('click', () => copyLink($('mpcopym')));
+  $('mppub').addEventListener('click', () => { setRoom(''); $('mpcopym').textContent = ''; });
   $('mpon').addEventListener('click', e => { stop(e); on = !on; lsSet(LS_ON, on ? '1' : '0'); failed = false; retryT = 0; if (on) connect(); else disconnect(); updUI(); });
   $('mpnew').addEventListener('click', async e => { stop(e); if (!(await loadMod())) return; const n = mod.randomName(); if (net) net.setName(n); else lsSet('spelhallen:net:name', n); updUI(); if (G.adminRefresh) G.adminRefresh(); });
   for (const id of ['mpon', 'mpnew', 'mpbox']) $(id).addEventListener('pointerdown', stop);
   const help = $('help');
-  if (help) { const p = document.createElement('p'); p.textContent = 'Online: du spelar automatiskt ihop med andra som är inne samtidigt (upp till 8) – ni ser, skjuter och kör på varandra, och alla ser allas polis. Trafik, stjärnor och pengar är dina egna. Namn och Online på/av finns i pausmenyn.'; help.appendChild(p); }
+  if (help) { const p = document.createElement('p'); p.textContent = 'Online: du spelar automatiskt ihop med andra som är inne samtidigt (upp till 8) – ni ser, skjuter och kör på varandra, och alla ser allas polis. Trafik, stjärnor och pengar är dina egna. Bara ni kompisar? Skapa ett privat rum i pausmenyn och skicka länken (en kod gäller bara på samma karta). Alla måste ha samma version – den står i pausmenyn. Namn, rum och Online på/av finns i pausmenyn.'; help.appendChild(p); }
   updUI();
 }
 function updUI() {
   for (const r of nameRows) r.refresh();
   const b = $('mpon'); if (b) { b.textContent = 'Online: ' + (on ? 'på' : 'av'); b.classList.toggle('sel', on); }
   const nm = $('mpname'); if (nm) nm.textContent = !SITE ? 'Ditt namn: ' + (curName() || '–') : on ? 'Du heter ' + (curName() || '…') + ' online' : 'Du spelar ensam · namn: ' + (curName() || '–');
+  for (const r of roomRows) r.refresh();
+  const rs = $('mproom');
+  if (rs) {
+    rs.textContent = priv ? 'Privat rum: ' + priv + (on ? '' : ' (Online är av)') : on ? 'Rum: öppet – alla spelare' : 'Rum: öppet (Online är av)'; rs.classList.toggle('priv', !!priv);
+    $('mpcopy').style.display = $('mppub').style.display = priv ? '' : 'none';
+    $('mpcreate').textContent = priv ? 'Nytt privat rum' : 'Skapa privat rum';
+  }
   hudLine();
 }
 function hudLine() {
   let t = '';
-  if (on && net) t = live() ? 'Online: ' + Math.max(1, net.order.length) + ' spelare' : net.status === 'searching' || net.status === 'connecting' ? 'Online: söker…' : net.status === 'error' ? 'Online: ej ansluten' : '';
+  if (on && net) {
+    const n = live() ? Math.max(1, net.order.length) : 0, L = priv ? 'Rum ' + priv + ': ' : 'Online: ';
+    t = n ? L + (n > 1 ? n + ' spelare' : priv ? 'väntar på kompisar' : 'bara du just nu') : net.status === 'searching' || net.status === 'connecting' ? L + (priv ? 'ansluter…' : 'söker…') : net.status === 'error' ? 'Online: ej ansluten' : '';
+  }
   if (t !== hudTxt) { hudTxt = t; const e = $('online'); if (e) e.textContent = t; }
 }
 

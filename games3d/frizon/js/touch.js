@@ -45,7 +45,7 @@ function enable() {
   build(); sizeUp(); addEventListener('resize', sizeUp);
   // no page scrolling, rubber banding, pinch zoom, double-tap zoom or long-press menus
   const stop = e => e.preventDefault();
-  document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#shoplist, #glist, #pause .panel, #adminp, #ccbody'))) e.preventDefault(); }, { passive: false });   // (the dealer's and the garage's lists, the pause menu, the admin panel and the character creator scroll)
+  document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#shoplist, #glist, #pause .panel, #menu .panel, #adminp, #ccbody'))) e.preventDefault(); }, { passive: false });   // (the dealer's and the garage's lists, the pause and start menus, the admin panel and the character creator scroll)
   document.addEventListener('gesturestart', stop); document.addEventListener('dblclick', stop);
   if (hooks.onEnable) hooks.onEnable();
 }
