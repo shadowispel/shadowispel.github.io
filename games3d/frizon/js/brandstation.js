@@ -19,8 +19,8 @@ import { GN } from './gnesta_map.js';
 export const FIRE_STATIONS = GN ? [] : [{ name: 'Brandstationen', x: -1319, z: 531, f: [0, -1] }];
 
 const C = {
-  wall: [0.8, 0.77, 0.69], red: [0.72, 0.1, 0.08], redD: [0.5, 0.08, 0.07], roof: [0.2, 0.2, 0.22], conc: [0.56, 0.56, 0.55], asph: [0.2, 0.2, 0.22],
-  floor: [0.33, 0.34, 0.36], inn: [0.64, 0.6, 0.5], ceil: [0.66, 0.65, 0.62], wood: [0.62, 0.46, 0.3], woodD: [0.4, 0.28, 0.18], lino: [0.28, 0.4, 0.38], floorW: [0.36, 0.24, 0.15],
+  wall: [0.84, 0.66, 0.36], red: [0.72, 0.1, 0.08], redD: [0.5, 0.08, 0.07], roof: [0.2, 0.2, 0.22], conc: [0.56, 0.56, 0.55], asph: [0.2, 0.2, 0.22],
+  floor: [0.33, 0.34, 0.36], inn: [0.64, 0.6, 0.5], ceil: [0.66, 0.65, 0.62], wood: [0.62, 0.46, 0.3], woodD: [0.4, 0.28, 0.18], lino: [0.28, 0.4, 0.38], floorW: [0.72, 0.6, 0.44], chair: [0.26, 0.42, 0.6], rug: [0.22, 0.3, 0.5], sofa2: [0.24, 0.46, 0.44],
   steel: [0.62, 0.64, 0.67], dark: [0.14, 0.14, 0.16], yellow: [0.95, 0.78, 0.1], brass: [0.82, 0.64, 0.22], blue: [0.13, 0.3, 0.62], white: [0.95, 0.95, 0.93],
   hose: [0.86, 0.78, 0.55], green: [0.2, 0.45, 0.27], grey: [0.42, 0.44, 0.47], bed: [0.3, 0.42, 0.62], sofa: [0.45, 0.2, 0.18], glass: [0.5, 0.6, 0.7],
   plinth: [0.2, 0.2, 0.22], sill: [0.6, 0.58, 0.54], gravel: [0.25, 0.22, 0.18], cont: [0.55, 0.1, 0.08], contD: [0.38, 0.07, 0.06], pal: [0.58, 0.44, 0.28],
@@ -28,7 +28,7 @@ const C = {
 // interior palettes (the interior material is unlit, so colours are given as display values and squared in box()): wall, dado
 const P = {
   bay: { inn: [0.74, 0.66, 0.46], pan: [0.48, 0.17, 0.14] }, gnd: { inn: [0.46, 0.64, 0.58], pan: [0.2, 0.32, 0.34] },
-  up: { inn: [0.8, 0.66, 0.48], pan: [0.42, 0.28, 0.19] }, tw: { inn: [0.58, 0.6, 0.64], pan: [0.3, 0.31, 0.35] },
+  up: { inn: [0.88, 0.86, 0.78], pan: [0.44, 0.56, 0.58] }, tw: { inn: [0.58, 0.6, 0.64], pan: [0.3, 0.31, 0.35] },
 };
 const UA = -16, UB = 2, UC = 14, UD = 18, VD = 16, TW = 0.3, F1 = 3.3, RF = 6.6;   // bay | wing | tower along u, depth, wall thickness, upper floor, roof
 const TV0 = 11, TV1 = 15, TOP = 15;                                                // the tower along v, the height of its lookout floor
@@ -257,11 +257,11 @@ function build(S, scene) {
   wall('u', 12, UB + TW / 2, Cc - TW / 2, F1, RF - 0.3, 0, [door(5, 6.2, F1)], { t: 0.2, ...P.up });
   // day room: kitchen along the partition, table and chairs, sofa and tv, a rug
   F(2.3, 11.25, 9, 11.9, F1, F1 + 0.9, C.white, C.dark); F(9, 11.2, 9.75, 11.9, F1, F1 + 1.9, C.steel); box(ib, 4, 11.4, 4.8, 11.8, F1 + 0.9, F1 + 0.93, C.steel); box(ib, 2.3, 11.6, 9, 11.9, F1 + 1.55, F1 + 2.2, C.white);
-  F(4.4, 3.2, 7, 4.5, F1 + 0.7, F1 + 0.76, C.wood); for (const [u, v] of [[4.55, 3.35], [6.75, 3.35], [4.55, 4.25], [6.75, 4.25]]) box(ib, u, v, u + 0.1, v + 0.1, F1, F1 + 0.7, C.woodD);
-  for (const [u, v] of [[4.9, 2.55], [6.1, 2.55], [4.9, 4.7], [6.1, 4.7]]) { F(u, v, u + 0.45, v + 0.45, F1, F1 + 0.45, C.woodD, C.wood); }
-  F(9.6, 0.5, 12.0, 1.4, F1, F1 + 0.42, C.sofa); box(ib, 9.6, 0.32, 12.0, 0.55, F1, F1 + 0.85, C.sofa); F(10.1, 2.3, 11.5, 2.9, F1, F1 + 0.4, C.woodD, C.wood);
+  F(4.4, 3.2, 7, 4.5, F1 + 0.7, F1 + 0.76, C.white); for (const [u, v] of [[4.55, 3.35], [6.75, 3.35], [4.55, 4.25], [6.75, 4.25]]) box(ib, u, v, u + 0.1, v + 0.1, F1, F1 + 0.7, C.woodD);
+  for (const [u, v] of [[4.9, 2.55], [6.1, 2.55], [4.9, 4.7], [6.1, 4.7]]) { F(u, v, u + 0.45, v + 0.45, F1, F1 + 0.45, C.chair); }
+  F(9.6, 0.5, 12.0, 1.4, F1, F1 + 0.42, C.sofa2); box(ib, 9.6, 0.32, 12.0, 0.55, F1, F1 + 0.85, C.sofa2); F(10.1, 2.3, 11.5, 2.9, F1, F1 + 0.4, C.woodD, C.wood);
   box(ib, 10.2, 5.2, 11.6, 5.3, F1 + 0.5, F1 + 1.3, C.dark); F(10.0, 5.1, 11.8, 5.5, F1, F1 + 0.5, C.woodD);   // the tv sits on its stand
-  fq(ib, 9.3, 1.6, 12.3, 4.8, F1 + 0.012, [0.5, 0.18, 0.16]);
+  fq(ib, 9.3, 1.6, 12.3, 4.8, F1 + 0.012, C.rug);
   for (const [u, v] of [[5.6, 3.8], [10.5, 3], [6, 9]]) lamp(u, v, RF - 0.3);
   // bunk room: three bunk beds and a wardrobe
   for (const u of [2.4, 5.9, 9.4]) { F(u, 14.75, u + 2.05, V1 - TW / 2, F1, F1 + 0.45, C.woodD, C.bed); box(ib, u, 14.75, u + 2.05, V1 - TW / 2, F1 + 1.35, F1 + 1.5, C.woodD, C.bed); for (const q of [0, 1.97]) for (const v of [14.75, 15.62]) box(ib, u + q, v, u + q + 0.08, v + 0.08, F1, F1 + 1.9, C.woodD); box(ib, u + 0.1, 14.85, u + 0.6, 15.6, F1 + 0.45, F1 + 0.55, C.white); box(ib, u + 0.1, 14.85, u + 0.6, 15.6, F1 + 1.5, F1 + 1.6, C.white); }
