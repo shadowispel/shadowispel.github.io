@@ -31,6 +31,7 @@ import { initCarStyle, updateCarStyle } from './carstyle.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 import { initTrains, updateTrains } from './train.js';
 import { rcMix, rcHash } from './racecars.js';
+import { buildFireStations, updateFireStations } from './brandstation.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -101,6 +102,7 @@ async function start() {
   buildTerrainMeshes(scene); buildCity(scene); try { buildPlaces(scene); } catch (e) { console.error('buildPlaces failed', e); }
   scatterVegetation(); try { cleanVegetation(); } catch (e) { console.error('cleanVegetation failed', e); }
   try { buildStations(scene); } catch (e) { console.error('buildStations failed', e); }
+  try { buildFireStations(scene); } catch (e) { console.error('buildFireStations failed', e); }   // the fire station (js/brandstation.js)
   const props = {}; for (const n of PROPS) props[n] = T[n];
   buildVegetation(scene, props); buildMapCanvas(); initFx(scene);
   G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();
@@ -141,6 +143,7 @@ function step(dt) {
   updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
   updateCarStyle(dt); updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
+  updateFireStations(dt);
   if (GN) updateTrains(dt);
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
