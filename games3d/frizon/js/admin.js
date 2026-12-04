@@ -2,7 +2,7 @@
 // Opened from the pause menu (Admin) or with K while playing. The first open in a browser session asks for the password
 // (checked against a salted SHA-256 digest, see sha256 below; the password itself is not in the project). Opening it
 // starts "admin mode": a snapshot of everything the panel can change is taken first, and "Avsluta admin" puts it all
-// back (money, garage, weapons, health, stars, time, position; spawned vehicles removed). The persisted values are also
+// back (money, garage, weapons, health, stars, time, weather, position; spawned vehicles removed). The persisted values are also
 // copied to localStorage['frizon_admin_restore'] so that a reload or a closed tab during admin mode restores them too.
 // Everything here is local: no network messages. This is a client-side game - the password only keeps casual players out.
 import { THREE, clamp } from './util.js';
@@ -194,7 +194,7 @@ function startAdmin() {
   } else if (p.rag || p.dead) foot.y = Math.max(groundY(p.pos.x, p.pos.z), -1.15);
   const ls = {}; for (const k of PK) ls[k] = lsGet(k);
   snap = { money: G.money || 0, garage: G.garage ? G.garage.list.map(e => ({ ...e, ...(e.s ? { s: { ...e.s } } : {}) })) : [], cd: G.garage ? G.garage.cd : 0, inv: { cur: inv.cur, has: { ...inv.has }, mag: { ...inv.mag }, ammo: { ...inv.ammo } },
-    hp: p.dead ? 100 : p.hp, armor: p.armor, wanted: G.wanted, time: G.time, foot, vehicles: new Set(G.vehicles), myCar: G.myCar || null, ls };
+    hp: p.dead ? 100 : p.hp, armor: p.armor, wanted: G.wanted, time: G.time, wx: G.weather ? G.weather.save() : null, foot, vehicles: new Set(G.vehicles), myCar: G.myCar || null, ls };
   lsSet(RK, JSON.stringify({ v: 1, t: Date.now(), ls }));
   spawned = []; A.on = true; A.fly = A.god = A.nopol = false; grace = false;
   updUI();
@@ -222,7 +222,7 @@ function endAdmin() {
   for (const k of PK) lsSet(k, s.ls[k]);
   saveLoadout();
   police.clear(); if (s.wanted > 0) police.atLeast(s.wanted);
-  G.time = s.time;
+  G.time = s.time; if (s.wx && G.weather) G.weather.load(s.wx);
   putOnFoot(s.foot.x, s.foot.y, s.foot.z, s.foot.yaw); G.camYaw = s.foot.yaw; equip();
   lsSet(RK, null); snap = null; A.on = false; updUI();
 }
@@ -237,8 +237,9 @@ function build() {
     + '<div><div class="asec"><h3>Pengar</h3><button data-m="10000">+10 000 kr</button><button data-m="100000">+100 000 kr</button><button data-m="1000000">+1 000 000 kr</button></div>'
     + '<div class="asec"><h3>Fusk</h3><button id="afly">Flyg (fritt flygläge)</button><button id="agod">Odödlig</button><button id="anopol">Ingen polis</button><br><button id="aheal">Full hälsa</button><button id="aguns">Alla vapen + ammunition</button><button id="afix">Laga fordonet</button></div>'
     + '<div class="asec"><h3>Tid</h3><button data-t="7">Morgon</button><button data-t="12">Dag</button><button data-t="19">Kväll</button><button data-t="23">Natt</button></div>'
+    + '<div class="asec"><h3>Väder</h3><button data-wx="clear">Klart</button><button data-wx="partly">Halvklart</button><button data-wx="overcast">Mulet</button><button data-wx="rain">Regn</button><button data-wx="storm">Åska</button><button data-wx="fog">Dimma</button>' + (GN ? '<button data-wx="snow">Snö</button>' : '') + '</div>'
     + '<div class="asec" id="aveh"><h3>Fordon</h3></div>'
-    + '<div class="asec"><button id="aquit">Avsluta admin – återställ allt</button><p class="small">Stänger av allt fusk och återställer pengar, garage, vapen, hälsa, stjärnor, tid och plats som när admin startade.</p></div></div></div></div></div>';
+    + '<div class="asec"><button id="aquit">Avsluta admin – återställ allt</button><p class="small">Stänger av allt fusk och återställer pengar, garage, vapen, hälsa, stjärnor, tid, väder och plats som när admin startade.</p></div></div></div></div></div>';
   document.body.appendChild(ov);
   const vb = $('aveh');
   for (const [name, f] of GROUPS) {
@@ -262,6 +263,7 @@ function build() {
     const b = e.target.closest('button'); if (!b || !A.on) return;
     if (b.dataset.m) { G.addMoney(+b.dataset.m); sfx.pickup(); say('+' + (+b.dataset.m).toLocaleString('sv-SE') + ' kr'); }
     else if (b.dataset.t) setTime(+b.dataset.t, b.textContent.toLowerCase());
+    else if (b.dataset.wx) { if (G.weather) G.weather.set(b.dataset.wx, 8); say('Väder: ' + b.textContent.toLowerCase()); sfx.click(); }   // (js/weather.js; online only the host's counts)
     else if (b.dataset.v) spawn(b.dataset.v);
     else if (b.dataset.x) teleport(+b.dataset.x, +b.dataset.z, b.textContent);
     else if (b.id === 'afly') { setFly(!A.fly); if (A.fly) say('Flygläge på: W/S framåt/bakåt dit du tittar, A/D i sidled, mellanslag upp, Ctrl/C ner, Shift fort'); else say('Flygläge av'); }

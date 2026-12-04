@@ -25,6 +25,7 @@ export function initAudio() {
 let ambT = 0;
 export function updateAmbience(dt, o) {
   if (!ctx) return; ambT -= dt; if (ambT > 0) return;
+  if (o.rain > 0.3 && o.city <= 0.3) { ambT = 1; return; }   // no birdsong or crickets in the rain
   if (o.city > 0.3) { ambT = 0.6 + Math.random() * 1.8; if (Math.random() < 0.5) noise(1.6, 180, 0.05 * o.city, 'lowpass'); else if (Math.random() < 0.25) sfx.horn(60 + Math.random() * 60); }
   else if (o.night > 0.5) { ambT = 0.25 + Math.random() * 0.5; for (let i = 0; i < 3; i++) setTimeout(() => tone(4200, 4100, 0.035, 0.02, 'sine'), i * 55); }
   else { ambT = 0.5 + Math.random() * 2.5; const f = 1800 + Math.random() * 2200, n = 1 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) setTimeout(() => tone(f, f * (0.75 + Math.random() * 0.6), 0.09, 0.035, 'sine'), i * 110); }
@@ -76,6 +77,33 @@ export const sfx = {
   chime(dist = 0) { const v = Math.max(0, 1 - dist / 200); [784, 659, 523].forEach((f, i) => setTimeout(() => tone(f, f, 0.6, 0.12 * v, 'sine'), i * 380)); },
   clack(vol = 0.4) { noise(0.05, 1300, vol * 0.5, 'bandpass', 2); setTimeout(() => noise(0.05, 1100, vol * 0.45, 'bandpass', 2), 95); },
 };
+// thunder (js/weather.js, already delayed by the distance): a crack when close, then a long low rumble
+function longNoise(dur, freq, vol, delay = 0) {
+  if (!ctx || vol <= 0.005) return;
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = 0.5 + Math.random() * 0.3;
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; const g = ctx.createGain(), t = ctx.currentTime + delay;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.12 + delay * 0.5); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  f.frequency.setValueAtTime(freq * 1.6, t); f.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.1);
+}
+sfx.thunder = (dist = 1000) => {
+  const v = Math.max(0.18, Math.min(1, 1.25 - dist / 2600));
+  if (dist < 700) { noise(0.25, 2600, 0.55 * v, 'bandpass', 0.8); tone(90, 40, 0.4, 0.4 * v, 'sawtooth'); }
+  longNoise(2.8 + dist / 900, dist < 700 ? 320 : 190, 0.9 * v, 0.05); longNoise(2 + dist / 1200, 110, 0.7 * v, 0.4 + Math.random() * 0.4);
+};
+// rain and wind loops (js/weather.js, every frame): muffled inside a room
+let wxA = null;
+export function weatherAudio(rain, wind, inside) {
+  if (!ctx) return;
+  if (!wxA) {
+    const mk = (type, freq, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(); return { f, g }; };
+    wxA = { r: mk('lowpass', 5000, 0.4), w: mk('lowpass', 360, 1.4) };
+  }
+  if (!wxA.on && rain < 0.01 && wind < 0.01) return; wxA.on = rain >= 0.01 || wind >= 0.01;
+  const t = ctx.currentTime;
+  wxA.r.g.gain.setTargetAtTime(Math.min(1, rain * 1.2) * (inside ? 0.05 : 0.16), t, 0.4); wxA.r.f.frequency.setTargetAtTime(inside ? 700 : 5000, t, 0.3);
+  wxA.w.g.gain.setTargetAtTime(Math.min(1, wind) ** 2 * (inside ? 0.03 : 0.14), t, 0.6); wxA.w.f.frequency.setTargetAtTime(260 + 180 * Math.sin(t * 0.37) + 90 * Math.sin(t * 1.13), t, 0.5);
+}
 // rolling rumble of a train nearby (or the one you ride): a looped noise, louder and brighter with speed
 let rail = null;
 export function railSound(vol, speed) {

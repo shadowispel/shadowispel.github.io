@@ -64,6 +64,7 @@ const refill = p => Math.round(p * 0.15 / 5) * 5;
 let hooks = {}, shopAt = null, near = null, mode = '', ePrev = false, rob = null, robEl, robBar, robTxt, lastCar = null, visT = 0, mats = [], flashEl, money = 500, status = '';
 const save = () => { try { localStorage.setItem('frizon_money', String(money)); } catch (e) { /* private mode: money just is not kept */ } };
 export const robNow = () => rob;   // the robbery in progress ({ q, t, dur, ... }) or null – read by js/interiors.js
+G.robNow = robNow;   // (and by js/npcact.js: customers in the shop)
 export function addMoney(n) {
   n = Math.round(n); if (!n) return; money = Math.max(0, money + n); G.money = money; save();
   flashEl.textContent = (n > 0 ? '+' : '−') + kr(Math.abs(n)).replace(' kr', ''); flashEl.className = ''; void flashEl.offsetWidth; flashEl.className = n > 0 ? 'plus' : 'minus';

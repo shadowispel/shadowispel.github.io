@@ -294,11 +294,29 @@ export function animate(R, dt, s, rate = 14) {
     case 'skydive': t[UAL * 3 + 2] = 1.35; t[UAR * 3 + 2] = -1.35; t[UAL * 3] = t[UAR * 3] = 0.25; t[FAL * 3] = t[FAR * 3] = -1.2; t[THL * 3] = t[THR * 3] = 0.4; t[THL * 3 + 2] = 0.3; t[THR * 3 + 2] = -0.3; t[SHL * 3] = t[SHR * 3] = 1.0; t[HD * 3] = -0.7; t[CH * 3] = -0.25; break;   // belly to earth
     case 'reach': t[UAR * 3] = -1.15; t[FAR * 3] = -0.35; t[CH * 3 + 1] = 0.25; t[THL * 3] = -0.08; t[SHL * 3] = 0.15; break;
     case 'talk': t[UAR * 3] = -0.5 + 0.2 * Math.sin(time * 3.1); t[FAR * 3] = -1.3 + 0.3 * Math.sin(time * 4.3); t[HD * 3 + 1] = 0.15 * Math.sin(time * 0.9); t[CH * 3] = 0.03 * Math.sin(time * 1.5); t[FAL * 3] = -0.15; t[HI * 3 + 2] = 0.03 * Math.sin(time * 0.7); break;
-    case 'phone': t[UAL * 3] = -0.55; t[FAL * 3] = -1.75; t[UAL * 3 + 2] = -0.12; t[HD * 3] = 0.32; t[FAR * 3] = -0.1; break;
+    // ---- NPC activities (js/npcact.js): the right hand holds the prop (phone, binoculars, spray can) ----
+    case 'phone': t[UAR * 3] = -0.4; t[UAR * 3 + 2] = 0.22; t[FAR * 3] = -1.75 + 0.05 * Math.sin(time * 11); t[FAR * 3 + 1] = 0.1 * Math.sin(time * 7.3); t[HD * 3] = 0.42; t[CH * 3] = 0.06; t[FAL * 3] = -0.2; break;   // scrolling with the thumb
+    case 'call': t[UAR * 3] = -0.7; t[UAR * 3 + 2] = -0.3; t[UAR * 3 + 1] = 0.9; t[FAR * 3] = -2.5; t[HD * 3 + 1] = 0.2 * Math.sin(time * 0.5); t[HD * 3 + 2] = -0.12; t[FAL * 3] = -0.25 - 0.15 * Math.max(0, Math.sin(time * 1.3)); t[HI * 3 + 2] = 0.03 * Math.sin(time * 0.4); break;   // hand at the ear
+    case 'shade': t[UAR * 3] = -1.75; t[UAR * 3 + 2] = -0.35; t[UAR * 3 + 1] = 1.2; t[FAR * 3] = -2.0; t[HD * 3] = -0.12; t[HD * 3 + 1] = 0.5 * Math.sin(time * 0.45); t[CH * 3 + 1] = 0.15 * Math.sin(time * 0.45); t[FAL * 3] = -0.15; break;   // a hand over the eyes, looking around
+    case 'watch': t[UAL * 3] = -0.45; t[UAL * 3 + 1] = -1.0; t[FAL * 3] = -1.75; t[HD * 3] = 0.45; t[HD * 3 + 1] = 0.12; t[FAR * 3] = -0.15; break;
+    case 'stretch': { const k = 0.5 + 0.5 * Math.sin(time * 1.3); t[UAL * 3] = t[UAR * 3] = -2.75 - 0.2 * k; t[UAL * 3 + 2] = 0.25; t[UAR * 3 + 2] = -0.25; t[FAL * 3] = t[FAR * 3] = -0.35 * (1 - k); t[CH * 3] = -0.14 * k; t[HD * 3] = -0.25 * k; t[HY] = 0.01 * k; break; }
+    case 'wave': t[UAR * 3] = -0.3; t[UAR * 3 + 2] = -2.35 + 0.28 * Math.sin(time * 9); t[FAR * 3] = -0.55; t[HD * 3] = -0.05; t[FAL * 3] = -0.15; break;
+    case 'binoc': t[UAR * 3] = -1.1; t[UAR * 3 + 1] = 1.1; t[UAR * 3 + 2] = -0.4; t[FAR * 3] = -2.3; t[UAL * 3] = -1.1; t[UAL * 3 + 1] = -1.1; t[UAL * 3 + 2] = 0.4; t[FAL * 3] = -2.3; t[HD * 3] = -0.06; t[CH * 3] = -0.03; break;
+    case 'photo': t[UAR * 3] = -1.35; t[UAR * 3 + 1] = 0.45; t[FAR * 3] = -1.0; t[FAL * 3] = -0.2; t[HD * 3] = -0.04; t[CH * 3 + 1] = 0.04 * Math.sin(time * 0.8); t[UAR * 3 + 2] = 0.04 * Math.sin(time * 1.1); break;   // phone held up (a photo / filming)
+    case 'bench': t[THL * 3] = t[THR * 3] = -1.5; t[SHL * 3] = t[SHR * 3] = 1.45; t[THL * 3 + 2] = 0.06; t[THR * 3 + 2] = -0.06; t[UAL * 3] = t[UAR * 3] = -0.45; t[FAL * 3] = t[FAR * 3] = -0.75; t[UAL * 3 + 2] = -0.05; t[UAR * 3 + 2] = 0.05; t[CH * 3] = -0.04; t[HD * 3 + 1] = 0.3 * Math.sin(time * 0.3) * Math.sin(time * 0.13); t[HY] = -0.43; break;   // sitting on a bench (seat ~0.45 m)
+    case 'angry': t[UAR * 3] = -1.4 + 0.22 * Math.sin(time * 9); t[UAR * 3 + 2] = 0.05; t[FAR * 3] = -0.3 - 0.2 * Math.max(0, Math.sin(time * 9)); t[UAL * 3] = 0.1; t[UAL * 3 + 1] = -0.9; t[UAL * 3 + 2] = 0.55; t[FAL * 3] = -1.5; t[CH * 3] = 0.1; t[HD * 3] = 0.05 + 0.06 * Math.sin(time * 9); t[HD * 3 + 1] = 0.12 * Math.sin(time * 2.7); break;   // pointing and telling someone off, the other hand on the hip
+    case 'spray': t[UAR * 3] = -1.55 + 0.3 * Math.sin(time * 2.6); t[UAR * 3 + 2] = 0.1 + 0.25 * Math.sin(time * 1.7); t[FAR * 3] = -0.15; t[HD * 3] = -0.05 - 0.15 * Math.sin(time * 2.6); t[FAL * 3] = -0.3; t[CH * 3 + 1] = 0.1 * Math.sin(time * 1.7); break;
+    case 'cower': t[THL * 3] = t[THR * 3] = -1.45; t[THL * 3 + 2] = 0.12; t[THR * 3 + 2] = -0.12; t[SHL * 3] = t[SHR * 3] = 2.25; t[CH * 3] = 0.65; t[HD * 3] = 0.35; t[UAL * 3] = t[UAR * 3] = -2.3; t[UAL * 3 + 2] = 0.3; t[UAR * 3 + 2] = -0.3; t[FAL * 3] = t[FAR * 3] = -2.1; t[HY] = -0.45; break;
+    case 'inspect': t[CH * 3] = 0.75; t[HD * 3] = 0.25; t[THL * 3] = t[THR * 3] = -0.35; t[SHL * 3] = t[SHR * 3] = 0.45; t[UAL * 3] = t[UAR * 3] = -0.5; t[FAL * 3] = t[FAR * 3] = -0.4; t[HY] = -0.06; t[HD * 3 + 1] = 0.25 * Math.sin(time * 0.9); break;   // bent over, looking at the dent
     case 'lean': t[THL * 3] = -0.25; t[SHL * 3] = 0.5; t[CH * 3] = -0.08; t[UAL * 3] = t[UAR * 3] = -0.2; t[FAL * 3] = t[FAR * 3] = -1.6; t[UAL * 3 + 2] = -0.25; t[UAR * 3 + 2] = 0.25; t[HD * 3 + 1] = 0.3 * Math.sin(time * 0.3); break;   // arms crossed
     default:   // idle: breathing, tiny weight shifts, looking around
       t[CH * 3] = 0.02 + 0.018 * Math.sin(time * 1.7); t[HI * 3 + 2] = 0.025 * Math.sin(time * 0.6); t[CH * 3 + 2] = -0.02 * Math.sin(time * 0.6);
       t[HD * 3 + 1] = 0.3 * Math.sin(time * 0.37) * Math.sin(time * 0.11); t[FAL * 3] = t[FAR * 3] = -0.14 - 0.03 * Math.sin(time * 1.7); t[THL * 3] = -0.03; t[SHL * 3] = 0.06;
+  }
+  if (s.carry) {   // (js/npcact.js) 1: shopping bag in the left hand, 2: umbrella up in the right hand (+1), 4: hands behind the back (arrested)
+    if (s.carry & 1) { t[UAL * 3] *= 0.35; t[UAL * 3 + 2] = 0.16; t[FAL * 3] = -0.12; }
+    if (s.carry & 2) { t[UAR * 3] = -0.45; t[UAR * 3 + 2] = 0.12; t[FAR * 3] = -1.45; }
+    if (s.carry & 4) { t[UAL * 3] = t[UAR * 3] = 0.5; t[UAL * 3 + 2] = -0.28; t[UAR * 3 + 2] = 0.28; t[FAL * 3] = t[FAR * 3] = -1.25; t[HD * 3] = 0.25; }
   }
   if (s.guard) { t[UAL * 3] = -0.7; t[FAL * 3] = -1.9; t[UAR * 3] = -0.55; t[FAR * 3] = -1.9; t[CH * 3 + 1] = -0.25; }
   const seated = s.mode === 'sit' || s.mode === 'ride' || s.mode === 'quad' || s.mode === 'cycle';

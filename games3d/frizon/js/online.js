@@ -6,7 +6,7 @@
 // som helst; värden används bara för rosterordning/insläpp och för tiden på dygnet. Fullt rum → motorn tar nästa shard.
 // Privata rum: samma snabbmatch, men med koden i lägessträngen (quickMatch('fri.K7M2Q') → motorrummet qm.fri.K7M2Q.1), så
 // alla med koden hamnar i samma rum oavsett vem som kommer först – ingen värd behöver finnas (motorns createRoom/joinRoom används inte).
-// Meddelanden: st (snabb, ~15 Hz: position, animation, vapen, fordon) · shot · boom · hit (till offret) · died · tod (värd)
+// Meddelanden: st (snabb, ~15 Hz: position, animation, vapen, fordon) · shot · boom · hit (till offret) · died · tod (värd) · wx (värd: vädret, js/weather.js)
 // · pol (snabb, ~6,7 Hz: polisen man själv simulerar) · phit (träff på någon annans polis, till ägaren) · pdie (ägaren → skytten).
 // Polisen: varje spelare simulerar sin egen (den jagar bara sin ägare); de andra ser kopior som interpoleras och är solida.
 // Offret avgör alltid själv: träffar från skott/slag/explosioner kommer som 'hit' från skytten, påkörning av ett
@@ -29,7 +29,7 @@ import { GN, WORLD } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '8';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '9';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];
@@ -44,7 +44,7 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == n
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* privat läge */ } };
 const $ = id => document.getElementById(id);
 
-let aloneT = 0, healMs = 15000, liveSince = 0, mod = null, net = null, on = lsGet(LS_ON, '1') !== '0', failed = false, retryT = 0, lastSend = 0, lastStep = 0, todT = 0, todErr = 0, wasDead = false, lastHit = null, nidN = 0, hudTxt = '', idleTick = null, bgStop = null;
+let wxSeen = false, aloneT = 0, healMs = 15000, liveSince = 0, mod = null, net = null, on = lsGet(LS_ON, '1') !== '0', failed = false, retryT = 0, lastSend = 0, lastStep = 0, todT = 0, todErr = 0, wasDead = false, lastHit = null, nidN = 0, hudTxt = '', idleTick = null, bgStop = null;
 const remotes = new Map(), RL = [], parked = [], rockets = [], dmgBudget = new Map();
 const stats = { sent: 0, bytes: 0, recv: 0, pbytes: 0, pmsgs: 0, ev: { shot: 0, boom: 0, hit: 0, died: 0, phit: 0, pdie: 0 } };
 export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; }, ridersIn: v => RL.some(r => r.rv === v && performance.now() - r.lastRecv < 3000), buildPerson: (r, meta) => buildPerson(r, meta), metaOk: m => !!V && lookSchema()(m) };   // (buildPerson, metaOk: tests / console)   // (ridersIn: another player rides along in our vehicle v – js/economy.js garage)
@@ -82,6 +82,7 @@ function setRoom(code) {
 function resetSync() {
   if (ride && G.player) unboard(true, 'room');
   clearRemotes(); own.clear(); online.polSent = false; destIn.clear(); dmgBudget.clear(); polBudget.clear();
+  if (G.weather) G.weather.netHost(); wxSeen = false;   // (our own weather schedule again)
   lastHit = null; todErr = 0; liveSince = 0; aloneT = 0; healMs = 15000; rideTgt = null;
 }
 online.room = () => priv; online.setRoom = c => setRoom(c ? normCode(c) || '' : '');   // (tests / console)
@@ -97,6 +98,7 @@ function defineAll() {
   net.define('hit', { schema: V.obj({ d: V.num(0, 200), k: V.opt(N(3, -40, 40)), v: V.num(0, 500), h: V.int(0, 4) }), rate: 20, maxBytes: 200 });
   net.define('died', { schema: V.obj({ b: V.opt(isId), h: V.int(0, 4) }), rate: 2, maxBytes: 200 });
   net.define('tod', { schema: V.num(0, 24), rate: 3, hostOnly: true });
+  net.define('wx', { schema: V.obj({ t: V.int(0, 6), c: V.nums(8, 0, 1), p: V.num(0, 1), d: V.num(0, 600) }), rate: 3, hostOnly: true, maxBytes: 200 });   // the weather (js/weather.js netState)
   const tup = (lens, lo, hi) => x => Array.isArray(x) && lens.includes(x.length) && x.every(v => Number.isInteger(v) && v >= lo && v <= hi);
   net.define('pol', { schema: V.obj({ t: V.num(0, 1e12), o: N(3, -HALF - 1000, HALF + 1000), w: V.int(0, 5), p: V.arr(tup([1, 6], -1e7, 1e7), MAXP), v: V.arr(tup([1, 9], -1e7, 1e7), MAXV) }), rate: 10, maxBytes: 3600 });
   net.define('phit', { schema: V.obj({ e: V.int(1, 1e7), d: V.num(0, 500), h: V.int(0, 3), k: V.opt(N(4, -40, 40)) }), rate: 30, maxBytes: 200 });
@@ -112,6 +114,7 @@ function defineAll() {
   net.onMsg('dp', d => applyProp(d.p, d.v));
   net.on('peerjoin', p => { if (p && p.id) setTimeout(() => sendDestList(p.id), 1500 + Math.random() * 1500); });
   net.onMsg('tod', t => { if (!net.isHost) todErr = ((t - G.time + 36) % 24) - 12; });
+  net.onMsg('wx', w => { if (!net.isHost && G.weather) { G.weather.netApply(w, !wxSeen); wxSeen = true; } });   // a late joiner snaps to it, then follows
 }
 // the look (js/look.js, edited in js/creator.js): model, 9 colours, sleeve, bottom, overlays, height, girth, body proportions (rig.js BODY order), cosmetic helmet
 const lookSchema = () => V.obj({ m: V.str(24, /^[a-z_]*$/), c: V.nums(9, 0, 0xffffff), s: V.str(8, /^[a-z]*$/), b: V.str(10, /^[a-z]*$/), o: V.arr(V.str(24, /^[a-z_]+$/), 12), h: V.num(0.8, 1.2), w: V.num(0.8, 1.3),
@@ -181,7 +184,7 @@ async function connect1() {
       net.on('peerleave', p => { const r = p && remotes.get(p.id); if (r) { G.hud.msg(r.name + ' lämnade'); removeRemote(r); } });
       net.on('status', s => { if (s === 'lobby' && !liveSince) liveSince = performance.now(); else if (s !== 'lobby' && s !== 'ingame') liveSince = 0; updUI(); });
       net.on('roster', syncRoster);
-      net.on('host', e => { if (e && e.isHost) todErr = 0; });   // a new host keeps its own clock: no jump
+      net.on('host', e => { if (e && e.isHost) { todErr = 0; if (G.weather) G.weather.netHost(); } });   // a new host keeps its own clock: no jump
       net.on('error', e => { if (e && e.soft) return; quietFail('Ingen onlineanslutning – du spelar ensam'); clearRemotes(); retryT = 90; });
       if (mod.backgroundTicker) bgStop = mod.backgroundTicker(() => idle(), 4);
     } catch (e) { console.warn('online', e); quietFail('Online går inte att starta – du spelar ensam'); return; }
@@ -985,7 +988,7 @@ function step(dt) {
   lastStep = performance.now();
   const p = G.player;
   // time of day follows the host's clock
-  if (others() && net.isHost) { todT -= dt; if (todT <= 0) { todT = 2; send('tod', r3(G.time)); } }
+  if (others() && net.isHost) { todT -= dt; if (todT <= 0) { todT = 2; send('tod', r3(G.time)); if (G.weather) send('wx', G.weather.netState()); } }
   if (todErr && Math.abs(todErr) > 1e-4) { const k = Math.min(1, dt * 0.6); G.time = (G.time + todErr * k + 24) % 24; todErr -= todErr * k; } else todErr = 0;
   // kills: tell everyone who did it (the killer shows the message)
   if (p.dead && !wasDead) {

@@ -277,7 +277,7 @@ function spawnHeli() {   // from the pad on the nearest station's roof (far away
 export function initPolice() {
   G.police = police; G.throwOut = throwOut; G.stations = STATIONS; parkStationCars();
   // Violence against civilians gives no stars (hurting, killing, running over, carjacking, ramming their cars); gunfire and explosions only when the police see it.
-  G.onPlayerRam = (other, imp) => { if (other.cop && imp > 10) police.crime(3); if (other.driver && other.driver.panic !== undefined) other.driver.panic = 6; };
+  G.onPlayerRam = (other, imp) => { if (other.cop && imp > 10) police.crime(3); if (other.driver && other.driver.panic !== undefined) { other.driver.panic = 6; if (G.npcAct) G.npcAct.rammed(other, imp); } };   // (a rammed driver may get out and tell you off, js/npcact.js)
   G.onCarjack = (v, side = 1) => { if (v.cop) { police.crime(3); const u = units.findIndex(u => u.v === v); if (u >= 0) units.splice(u, 1); ejectDriver(v, false, side, true); } else ejectDriver(v, Math.random() < 0.8, side, true); };
   G.onEnterVehicle = v => { if ((v.type === 'police' || v.type === 'swat') && !v.stolen) { v.stolen = true; police.crime(1); } };
   G.onGunfire = pos => { scareAround(pos, 45); if (police.seen) police.crime(2); };
@@ -316,10 +316,10 @@ export function updatePolice(dt) {
     if (h.leave && d > 700) { h.v.setScene(false); G.vehicles.splice(G.vehicles.indexOf(h.v), 1); helis.splice(i, 1); continue; }
     h.v.wake(); h.update(dt);
   }
-  sirenNear = (w > 0 && nearCar > 0) || G.mpSirenNear ? 1 : 0;   // (G.mpSiren*: another online player's chase close by, js/online.js)
+  sirenNear = (w > 0 && nearCar > 0) || G.mpSirenNear || G.npcSirenNear ? 1 : 0;   // (G.mpSiren*: another online player's chase close by, js/online.js; G.npcSiren*: a police car on an NPC case, js/npcact.js)
   // flashing light bars
   const ph = (G.now * 4) % 1;
-  for (const m of sirenMats) m.emissiveIntensity = w > 0 || G.mpSiren ? ((m.name === 'siren_red') === (ph < 0.5) ? 6 : 0.1) : 0.3;
+  for (const m of sirenMats) m.emissiveIntensity = w > 0 || G.mpSiren || G.npcSiren ? ((m.name === 'siren_red') === (ph < 0.5) ? 6 : 0.1) : 0.3;
   if (w === 0 || pl.dead) return;
   if (police.seen) evade = 0; else evade += dt;
   // Out of sight (also before the first unit has arrived): the wanted level drops one star at a time (10-25 s for the first, 7 s for each one after that).

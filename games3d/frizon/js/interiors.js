@@ -471,7 +471,7 @@ function route(n, tx, tz) {
     const pR = inB(P.room, p.x, y, p.z), pC = !pR && inB(P.chan, p.x, y, p.z), tin = inB(P.room, tx, y, tz) || inB(P.chan, tx, y, tz);
     if (!pR && !pC && !tin) continue;
     let t = null;
-    if (!n.cop && n.state !== 'fight') { t = P.out; if (tin && !pR && !pC && n.state === 'walk') n.target = null; }   // passers-by never go in (and walk out if pushed in)
+    if (!n.cop && !n.shopper && n.state !== 'fight') { t = P.out; if (tin && !pR && !pC && n.state === 'walk') n.target = null; }   // passers-by never go in (and walk out if pushed in)
     else if (tin) {
       if (pR) return null; if (pC) t = P.inn;
       else {

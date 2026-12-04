@@ -8,6 +8,7 @@ import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, r
 import { sfx } from './audio.js';
 import { SPOTS } from './city.js';
 import { seatMode } from './vehicles.js';
+import { info } from './assets.js';
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = { x: 0, z: 0 }, land = new THREE.Vector3();
 export const camDir = new THREE.Vector3(0, 0, 1);
@@ -30,6 +31,58 @@ function makeChute() {
 export const addShake = a => { shake = Math.min(1.2, shake + a); };
 const ease = t => t * t * (3 - 2 * t);
 const quick = v => v.kind === 'cycle' || v.kind === 'boat';   // no doors: you just hop on
+
+// ---- getting into a car: walk round the body to a door, never through it (car-local frame: x = left, z = forward) ----
+const RM = 0.6, RIN = 0.22, tw = new THREE.Vector3(), tl = { x: 0, z: 0 };   // RM: corner waypoints this far out from the body; RIN: half the player's width when testing a path against it
+const RT = [[], [1, 1], [1, -1], [-1, 1, 1, 1], [-1, -1, 1, -1]];   // routes: corner waypoints as (which side: 1 = the door's side, -1 = the far side; 1 = front / -1 = back) pairs, then the door
+const passSeat = v => v.spec.pass ? v.spec.pass[0] : [-v.spec.seat[0], v.spec.seat[1], v.spec.seat[2]];   // front passenger seat (the same as js/online.js seatsOf)
+const moveHeld = () => { const k = G.keys, ax = G.axis; return !!(k.KeyW || k.KeyA || k.KeyS || k.KeyD || (ax && (ax.x || ax.y))); };
+function toLocal(v, x, z, o) { const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), dx = x - v.pos.x, dz = z - v.pos.z; o.x = cy * dx - sy * dz; o.z = sy * dx + cy * dz; return o; }
+function segBox(ax, az, bx, bz, x0, z0, x1, z1) {   // does the segment a-b cross the rectangle?
+  let lo = 0, hi = 1; const dx = bx - ax, dz = bz - az;
+  if (Math.abs(dx) < 1e-6) { if (ax <= x0 || ax >= x1) return false; } else { let a = (x0 - ax) / dx, b = (x1 - ax) / dx; if (a > b) { const t = a; a = b; b = t; } lo = Math.max(lo, a); hi = Math.min(hi, b); }
+  if (Math.abs(dz) < 1e-6) { if (az <= z0 || az >= z1) return false; } else { let a = (z0 - az) / dz, b = (z1 - az) / dz; if (a > b) { const t = a; a = b; b = t; } lo = Math.max(lo, a); hi = Math.min(hi, b); }
+  return lo < hi;
+}
+function vehAt(x, z, y, skip, pad = 0.3) {   // inside (the box of) another vehicle?
+  for (const u of G.vehicles) {
+    if (u === skip || !u.active || Math.abs(u.pos.y - y) > 2.5) continue;
+    const dx = x - u.pos.x, dz = z - u.pos.z, d2 = dx * dx + dz * dz, R = u.spec.r + 1; if (d2 > R * R) continue;
+    const f = info[u.spec.model]; if (u.kind !== 'car' || !f || !f.min) { if (d2 < (u.spec.r * 0.6 + pad) ** 2) return true; continue; }
+    const sy = Math.sin(u.yaw), cy = Math.cos(u.yaw), lx = cy * dx - sy * dz, lz = sy * dx + cy * dz;
+    if (lx > f.min.x - pad && lx < f.max.x + pad && lz > f.min.z - pad && lz < f.max.z + pad) return true;
+  }
+  return false;
+}
+function walkBad(x, z, v) {   // can't stand here on the way round car v: wall / prop, another vehicle, water, a drop or a steep bank
+  const h = supportY(x, z, v.pos.y + 0.3);
+  return h < -1.0 || h < v.pos.y - 1.5 || h > v.pos.y + 1.2 || pointBlocked(x, Math.max(h, v.pos.y) + 1, z) || vehAt(x, z, v.pos.y, v);
+}
+function routeBad(v, px, pz, pts) {   // sampled every half metre (not the start: that is where we stand)
+  let ax = px, az = pz;
+  for (const b of pts) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - ax, b[1] - az) / 0.5));
+    for (let i = 1; i <= n; i++) { const t = i / n; v.toWorld(ax + (b[0] - ax) * t, 0, az + (b[1] - az) * t, tw); if (walkBad(tw.x, tw.z, v)) return true; }
+    ax = b[0]; az = b[1];
+  }
+  return false;
+}
+// the shortest free way from (px, pz) to the door on side s (1 = driver / left, -1 = passenger): { pts: [[x, z]...] ending at the door, len } or null
+function planRoute(v, s, px, pz, loose = false) {
+  const f = info[v.spec.model], dw = f.size.x / 2 + 0.45, dz = v.spec.seat[2] + 0.15;   // (the door spot = Vehicle.doorPoint)
+  const X = k => k * s > 0 ? f.max.x + RM : f.min.x - RM, Z = e => e > 0 ? f.max.z + RM : f.min.z - RM;
+  const x0 = f.min.x - RIN, x1 = f.max.x + RIN, z0 = f.min.z - RIN, z1 = f.max.z + RIN, cand = [];
+  if (px > x0 && px < x1 && pz > z0 && pz < z1) { const a = px - x0, b = x1 - px, c = pz - z0, d = z1 - pz, m = Math.min(a, b, c, d); if (m === a) px = x0 - 0.01; else if (m === b) px = x1 + 0.01; else if (m === c) pz = z0 - 0.01; else pz = z1 + 0.01; }   // pressed against the body (by the bonnet): plan from just outside it
+  for (const r of RT) {
+    const pts = []; for (let i = 0; i < r.length; i += 2) pts.push([X(r[i]), Z(r[i + 1])]); pts.push([s * dw, dz]);
+    let ax = px, az = pz, len = 0, ok = true;
+    for (let i = 0; i < pts.length && ok; i++) { const b = pts[i]; if (segBox(ax, az, b[0], b[1], x0, z0, x1, z1)) ok = false; len += Math.hypot(b[0] - ax, b[1] - az); ax = b[0]; az = b[1]; }
+    if (ok) cand.push({ pts, len });
+  }
+  cand.sort((a, b) => a.len - b.len);
+  for (const c of cand) if (loose || !routeBad(v, px, pz, c.pts)) return c;   // (loose: just the shortest way that keeps clear of the body)
+  return null;
+}
 
 export class Player {
   constructor() {
@@ -126,19 +179,28 @@ export class Player {
 
   // ---------- getting in / out (animated) ----------
   startEnter(v) {
-    let side = 1; v.doorPoint(1, tmp);
-    const dl = Math.hypot(tmp.x - this.pos.x, tmp.z - this.pos.z), bl = pointBlocked(tmp.x, tmp.y + 1, tmp.z);
-    v.doorPoint(-1, tmp2); const dr = Math.hypot(tmp2.x - this.pos.x, tmp2.z - this.pos.z), br = pointBlocked(tmp2.x, tmp2.y + 1, tmp2.z);
-    if ((bl && !br) || (!bl && !br && v.kind !== 'car' && dr < dl)) side = -1;
+    let side = 1, path = null; const f = info[v.spec.model];
+    if (v.kind === 'car' && f && f.min) {   // a car: walk round it to the driver's door, or the passenger door when that is clearly closer (or the only one free) and slide across
+      toLocal(v, this.pos.x, this.pos.z, tl); const a = planRoute(v, 1, tl.x, tl.z), b = planRoute(v, -1, tl.x, tl.z);
+      if (a || b) { side = !a || (b && b.len + 1.5 < a.len) ? -1 : 1; path = (side > 0 ? a : b).pts; }
+    }
+    if (!path) {   // (no free way round, or not a car: straight to the door as before)
+      v.doorPoint(1, tmp);
+      const dl = Math.hypot(tmp.x - this.pos.x, tmp.z - this.pos.z), bl = pointBlocked(tmp.x, tmp.y + 1, tmp.z);
+      v.doorPoint(-1, tmp2); const dr = Math.hypot(tmp2.x - this.pos.x, tmp2.z - this.pos.z), br = pointBlocked(tmp2.x, tmp2.y + 1, tmp2.z);
+      if ((bl && !br) || (!bl && !br && v.kind !== 'car' && dr < dl)) side = -1;
+      if (v.kind === 'car' && f && f.min) { const c = planRoute(v, side, tl.x, tl.z, true); if (c) path = c.pts; }   // a car hemmed in on both sides: still round it, never through it (the 3 s limit snaps to the door if we get stuck)
+    }
     if (v.driver && v.driver !== 'player' && v.driver.wait !== undefined) v.driver.wait = 4;
-    this.seq = { type: 'enter', v, side, phase: 'walk', t: 0, from: new THREE.Vector3(), yaw0: 0 };
+    this.seq = { type: 'enter', v, side, phase: 'walk', t: 0, from: new THREE.Vector3(), yaw0: 0, path, wi: 0, held: moveHeld(), slide: v.kind === 'car' && side < 0 };   // slide: in at the passenger door, then across to the wheel
     if (v.kind === 'boat') { const s = this.seq; s.phase = 'in'; s.from.copy(this.person.group.position); s.yaw0 = this.yaw; }   // jump aboard from the jetty / climb in from the water
     setGun(this.person, null);
   }
   startExit() {
     const v = this.vehicle, air = (v.kind === 'heli' || v.kind === 'plane') && !v.onGround, boat = v.kind === 'boat';
     if (v.speed > (boat ? 4 : 7) || air || v.destroyed || (boat && !this.landing(v, land))) { this.leave(); return; }   // a boat with nowhere to step: over the side into the water
-    let side = 1; v.doorPoint(1, tmp); if (pointBlocked(tmp.x, tmp.y + 1, tmp.z)) { v.doorPoint(-1, tmp); if (!pointBlocked(tmp.x, tmp.y + 1, tmp.z)) side = -1; }
+    const shut = () => pointBlocked(tmp.x, tmp.y + 1, tmp.z) || vehAt(tmp.x, tmp.z, tmp.y, v, 0.15);   // a wall or another vehicle right outside the door
+    let side = 1; v.doorPoint(1, tmp); if (shut()) { v.doorPoint(-1, tmp); if (!shut()) side = -1; }
     this.seq = { type: 'exit', v, side, phase: 'open', t: 0, from: new THREE.Vector3(), yaw0: v.yaw, to: boat ? land.clone() : null };
     const i = v.input; i.t = 0; i.s = 0; i.hb = true; i.up = 0; i.pitch = 0; i.strafe = 0;
   }
@@ -154,6 +216,9 @@ export class Player {
   }
   abortSeq() {
     const s = this.seq; if (!s) return; this.seq = null; s.v.doorT[0] = s.v.doorT[1] = 0;
+    if (s.type === 'enter' && s.v.kind === 'car' && !this.vehicle && (s.phase === 'in' || s.phase === 'slide')) {   // half in: back out at the door, not left standing inside the car
+      const g = this.person.group; s.v.doorPoint(s.side, this.pos); this.pos.y = Math.max(groundY(this.pos.x, this.pos.z), s.v.pos.y - 0.3); g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
+    }
     if (this.person.group.parent !== G.scene) G.scene.add(this.person.group);
     this.person.group.visible = true; this.person.fresh = true;
     if (G.onLeaveVehicle && !this.vehicle) G.onLeaveVehicle(s.v);
@@ -167,7 +232,25 @@ export class Player {
     const s = this.seq, v = s.v, P = this.person, g = P.group, di = s.side > 0 ? 0 : 1; s.t += dt;
     if (v.destroyed || !v.active) { this.abortSeq(); return; }
     if (s.type === 'enter') {
-      if (s.phase === 'walk') {
+      if (s.phase === 'walk' && s.path) {   // round the car: waypoints in its own frame, so they follow it if it rolls or gets shoved
+        if (!moveHeld()) s.held = false; else if (!s.held) { this.abortSeq(); return; }   // steering away calls it off (keys still held from before F don't)
+        const L = s.path; let w = L[s.wi]; v.toWorld(w[0], 0, w[1], tmp); let dx = tmp.x - this.pos.x, dz = tmp.z - this.pos.z, d = Math.hypot(dx, dz);
+        while (s.wi < L.length - 1 && d < 0.4) { w = L[++s.wi]; v.toWorld(w[0], 0, w[1], tmp); dx = tmp.x - this.pos.x; dz = tmp.z - this.pos.z; d = Math.hypot(dx, dz); }
+        if (Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) > v.spec.r + 8 || v.driver === 'player') { this.abortSeq(); return; }   // it drove off
+        if ((s.wi === L.length - 1 && d < 0.25) || s.t > 3) { v.doorPoint(s.side, tmp); this.pos.x = tmp.x; this.pos.z = tmp.z; s.phase = 'open'; s.t = 0; s.yaw0 = this.yaw; s.from.copy(this.pos); }   // at the door (or the hard time limit: snap there)
+        else {
+          let rem = d; for (let i = s.wi; i < L.length - 1; i++) rem += Math.hypot(L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]);
+          const sp = Math.max(6, rem / Math.max(0.3, 2.6 - s.t)), st = Math.min(sp * dt, d);   // a run; faster when the way round is long, so it is done in about 2.6 s
+          this.pos.x += dx / d * st; this.pos.z += dz / d * st; this.yaw += angDiff(Math.atan2(dx, dz), this.yaw) * Math.min(1, dt * 14);
+          const f = info[v.spec.model]; toLocal(v, this.pos.x, this.pos.z, tl);   // never inside the body (it may have moved under us)
+          const x0 = f.min.x - 0.15, x1 = f.max.x + 0.15, z0 = f.min.z - 0.15, z1 = f.max.z + 0.15;
+          if (tl.x > x0 && tl.x < x1 && tl.z > z0 && tl.z < z1) { const a = tl.x - x0, b = x1 - tl.x, c = tl.z - z0, e = z1 - tl.z, m = Math.min(a, b, c, e); if (m === a) tl.x = x0; else if (m === b) tl.x = x1; else if (m === c) tl.z = z0; else tl.z = z1; v.toWorld(tl.x, 0, tl.z, tmp2); this.pos.x = tmp2.x; this.pos.z = tmp2.z; }
+          q.x = this.pos.x; q.z = this.pos.z; resolveStatic(q, 0.3, this.pos.y); this.pos.x = q.x; this.pos.z = q.z;
+          this.phase += dt * (4.4 + sp * 1.02); animate(P, dt, { mode: 'run', phase: this.phase, time: G.now });
+        }
+        this.pos.y = Math.max(groundY(this.pos.x, this.pos.z), v.pos.y - 0.3);
+        g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
+      } else if (s.phase === 'walk') {
         v.doorPoint(s.side, tmp); const dx = tmp.x - this.pos.x, dz = tmp.z - this.pos.z, d = Math.hypot(dx, dz);
         if (d > 9 || s.t > 2.2 || (v.driver === 'player')) { this.abortSeq(); return; }
         if (d < 0.25 || s.t > 1.6) { this.pos.x = tmp.x; this.pos.z = tmp.z; s.phase = quick(v) && !v.driver ? 'in' : 'open'; s.t = 0; s.yaw0 = this.yaw; s.from.copy(this.pos); }
@@ -184,24 +267,34 @@ export class Player {
         animate(P, dt, { mode: v.kind === 'car' ? 'reach' : 'idle', time: G.now }, 18);
         g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0);
         if (k >= 1) {
-          if (v.driver && v.driver !== 'player' && G.onCarjack) { G.onCarjack(v, s.side); s.phase = 'pull'; s.t = 0; sfx.punch(); }   // drag the driver out first
+          if (v.driver && v.driver !== 'player' && G.onCarjack) { G.onCarjack(v, s.slide ? 1 : s.side); s.phase = 'pull'; s.t = 0; sfx.punch(); }   // drag the driver out first (from the passenger side: shoved out of their own door)
           else { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
         }
       } else if (s.phase === 'pull') {
-        v.wake(); v.doorT[di] = 1.15; v.doorPoint(s.side, tmp); this.pos.x = tmp.x; this.pos.z = tmp.z;
+        v.wake(); v.doorT[di] = 1.15; if (s.slide) v.doorT[0] = 1.15; v.doorPoint(s.side, tmp); this.pos.x = tmp.x; this.pos.z = tmp.z;
         animate(P, dt, { mode: s.t < 0.22 ? 'reach' : 'idle', time: G.now, guard: s.t >= 0.22 }, 12);
         g.position.copy(this.pos); g.rotation.set(0, this.yaw + (s.t >= 0.22 ? s.side * 0.7 : 0), 0);
-        if (s.t >= 0.5) { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
+        if (s.t >= 0.5) { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; if (s.slide) v.doorT[0] = 0; }
       } else if (s.phase === 'in') {
-        const T = v.kind === 'cycle' ? 0.3 : 0.5, k = ease(Math.min(1, s.t / T)); v.seatWorld(tmp); tmp.y += 0.1 - seatH(P, seatMode(v));
+        const T = v.kind === 'cycle' ? 0.3 : 0.5, k = ease(Math.min(1, s.t / T)), ps = s.slide ? passSeat(v) : null;
+        if (ps) v.toWorld(ps[0], ps[1], ps[2], tmp); else v.seatWorld(tmp); tmp.y += 0.1 - seatH(P, seatMode(v));
         g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * (v.kind === 'boat' ? 0.7 : 0.18);
         g.rotation.set(0, s.yaw0 + angDiff(v.yaw, s.yaw0) * k, 0);
         animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
         this.pos.copy(v.pos);
-        if (s.t >= T) {
+        if (s.t >= T && ps) {   // in the passenger seat: shut that door, then slide across
+          if (v.driver) { this.abortSeq(); return; }   // (someone took the wheel meanwhile)
+          v.chassis.add(g); g.position.set(ps[0], ps[1] + 0.1 - seatH(P, 'sit'), ps[2]); g.rotation.set(0, 0, 0); v.doorT[di] = 0; sfx.door(); s.phase = 'slide'; s.t = 0;
+        } else if (s.t >= T) {
           this.sit(v); v.driver = 'player'; v.wake(); this.vehicle = v; s.phase = 'close'; s.t = 0; v.doorT[di] = 0;
           G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v);
         }
+      } else if (s.phase === 'slide') {   // seated, shuffling sideways over to the driver's seat
+        const T = 0.42, k = ease(Math.min(1, s.t / T)), ps = passSeat(v), S = v.spec.seat, h = 0.1 - seatH(P, 'sit'), b = Math.sin(k * Math.PI);
+        if (v.driver) { this.abortSeq(); return; }
+        g.position.set(lerp(ps[0], S[0], k), lerp(ps[1], S[1], k) + h + b * 0.05, lerp(ps[2], S[2], k)); g.rotation.set(0, 0, -b * 0.1);
+        animate(P, dt, { mode: 'sit', recline: v.recline }, 10); this.pos.copy(v.pos); v.wake();
+        if (s.t >= T) { this.sit(v); v.driver = 'player'; this.vehicle = v; this.seq = null; G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v); }
       } else { if (s.t > 0.25) { sfx.door(); this.seq = null; } this.drive(dt); }
     } else {   // exit
       if (s.phase === 'open') {
@@ -268,6 +361,7 @@ export class Player {
     if (G.mpRideV) { if (fNow && !fPrev && G.mpUnboard) G.mpUnboard(false); fPrev = fNow; return; }   // a passenger: js/online.js seats and moves us
     if (G.trainRide) { if (fNow && !fPrev && G.trainOff) G.trainOff(false); fPrev = fNow; return; }   // on board a train: js/train.js moves us
     if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else if (G.trainNear && G.trainBoard && G.trainBoard()) { /* got on the train */ } else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
+    else if (fNow && !fPrev && this.seq && this.seq.type === 'enter' && this.seq.phase === 'walk' && this.seq.t > 0.1) this.abortSeq();   // F again on the way round: never mind
     fPrev = fNow;
     if (this.rag) return;   // bailed out of a moving vehicle this frame
     this.punchT = Math.max(0, this.punchT - dt * 2.6); this.aimT -= dt;

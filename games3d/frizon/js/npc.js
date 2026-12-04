@@ -11,6 +11,7 @@ import { sfx } from './audio.js';
 import { camDir } from './player.js';
 import { cornerOK, edgeOK, walkPoints } from './world.js';
 import { shotLine, shotImpact } from './weapons.js';
+import { syncProps, dropProps, stepJob, endJob, pickIdle, updateActivities, parked, chaseDrive, angryOut, blocked as fedUp, stopped, up, rain, JO } from './npcact.js';
 
 const q = { x: 0, z: 0 }, a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const P = CITY.pitch;
@@ -40,14 +41,16 @@ export class Ped {
     this.wp = null; this.wpPrev = -1; this.dead = false; this.deadT = 0; this.timer = o.timer || 0; this.shootT = 1 + Math.random(); this.punchT = 0; this.stuckT = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.flung = false; this.threat = null; this.dist = 0; this.anim = 'idle'; this.aiming = false; this.upK = 0; this.mugged = false; this.rag = null; this.rise = null; this.downT = 0; this.stagT = 0; this.stagFwd = false; this.hitT = 0;
     if (this.cop) { this.gun = this.swat ? (Math.random() < 0.5 ? 'rifle' : 'smg') : Math.random() < 0.3 ? 'smg' : 'pistol'; setGun(this.person, 'gun_' + this.gun); this.stand = false; this.steady = 0; this.squad = 0; this.raise = 0.4 + Math.random() * 0.2; }
     if (this.swat) { setVest(this.person, true); setHelmet(this.person, true); }
+    this.job = null; this.st0 = this.state; this.faceA = null; this.bag = false; this.bagK = null; this.umbK = null; this.crook = null; this.pR = this.pL = this.pRm = null; this.hands = this.cuffed = this.shopper = false; this.detT = 0; this.detX = this.detZ = 0; this.umbOK = Math.random() < 0.75;   // (activities: js/npcact.js)
     this.person.group.position.copy(this.pos); this.person.group.rotation.y = this.yaw;
     G.scene.add(this.person.group); G.peds.push(this);
   }
-  remove() { G.scene.remove(this.person.group); freePerson(this.person); const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1); this.removed = true; }
+  remove() { if (this.job) endJob(this); dropProps(this); G.scene.remove(this.person.group); freePerson(this.person); const i = G.peds.indexOf(this); if (i >= 0) G.peds.splice(i, 1); this.removed = true; }
   die(byPlayer) {
     if (this.dead) return; this.dead = true; this.deadT = 0; if (G.onPedDied) G.onPedDied(this);
     if (!this.rag) this.knock(this.vx, this.vy, this.vz, 0.8);
     if (byPlayer && G.police) G.police.kill(this);
+    if (byPlayer && this.crook) stopped(this);
   }
   // fall over: the body is handed to the ragdoll physics (bias > 0 pushes the upper body, < 0 the legs)
   knock(vx, vy, vz, bias = 0, from = null) {
@@ -57,7 +60,8 @@ export class Ped {
   getUp() {
     const p = this.pos; this.yaw = ragYaw(this.rag); p.y = groundY(p.x, p.z);
     this.rise = { t: 0, snap: endRagdoll(this.person, p, this.yaw) }; this.rag = null;
-    if (!this.cop && this.state !== 'fight') this.scare(G.player.pos, 7);
+    if (!this.cop && this.state !== 'fight' && !up(this)) this.scare(this.hitFrom || G.player.pos, 7);
+    this.hitFrom = null;
   }
   // force / up: strength of the push (explosions). Melee hits make people stumble backwards, hard ones knock them down.
   hurt(dmg, byPlayer, dx = 0, dz = 0, melee = false, force = 0, up = 0) {
@@ -72,6 +76,7 @@ export class Ped {
       else if (melee) { this.stagT = 0.7; this.stagFwd = Math.sin(this.yaw) * ix + Math.cos(this.yaw) * iz > 0; }   // hit from behind: stumble forwards
     }
     if (!this.cop) { if (this.tough && melee) { this.state = 'fight'; this.timer = 20; } else this.scare(G.player.pos, 10); }
+    if (byPlayer && this.crook) stopped(this);   // a thief stopped by you (js/npcact.js)
   }
   bumped(pl) {
     if (this.dead || this.rag || this.rise) return;
@@ -89,10 +94,12 @@ export class Ped {
     sfx.punch(); if (speed > 9) this.hp = 0; else this.hp -= speed * 5;
     this.knock(vx * 0.9, 1.6 + speed * 0.1, vz * 0.9, -0.4);
     if (this.hp <= 0) this.die(byPlayer); else if (byPlayer && this.cop && G.police) G.police.crime(3);
+    if (byPlayer && this.crook) stopped(this);
   }
 
   update(dt) {
     const p = this.pos, pl = G.player, g = this.person.group, near = this.dist < 95;
+    if (this.st0 !== this.state) { if (this.st0 === 'act' && this.job) endJob(this); this.faceA = null; this.st0 = this.state; }   // an activity was interrupted (scared, held up, bumped)
     if (this.rag) {   // lying / tumbling: physics owns the body
       const r = this.rag; if (this.dist < 170) stepRagdoll(r, dt);
       p.set(r.hips.x, r.floorY, r.hips.z);
@@ -129,8 +136,9 @@ export class Ped {
     const dxp = pl.pos.x - p.x, dzp = pl.pos.z - p.z, dp = this.dist;
     let tx = null, tz = null, sp = this.speed, aim = false, punch = 0, mode = 'idle', guard = false, aimPitch = 0;
     this.timer -= dt; this.punchT = Math.max(0, this.punchT - dt * 2.5);
-    if (this.cop) {
+    if (this.cop && !(this.job && this.state === 'act' && G.wanted === 0)) {
       const w = G.wanted;
+      if (w > 0 && this.job) endJob(this);   // (an NPC case, js/npcact.js: your chase comes first)
       if (w > 0 && !pl.dead) {
         const range = 26 + w * 6;
         // a clear line of fire (js/weapons.js shotLine: walls, room walls, hills, vehicles, the train), checked a few times a second
@@ -161,6 +169,10 @@ export class Ped {
           }
         }
       }
+    } else if (this.state === 'act') {   // a job (js/npcact.js): shopping, a bench, an errand, a fight, a theft, an arrest ...
+      if (!this.job) this.state = 'walk';
+      else if (stepJob(this, dt)) return;
+      else { const o = JO; mode = o.mode; punch = o.punch; if (o.tx !== null) { tx = o.tx; tz = o.tz; sp = o.sp; } if (o.fx !== null) this.yaw += angDiff(Math.atan2(o.fx - p.x, o.fz - p.z), this.yaw) * Math.min(1, dt * 6); }
     } else if (this.state === 'report' && this.report) {   // a mugging victim on the way to the police (updateReports)
       tx = this.report.tx; tz = this.report.tz; sp = REP_RUN;
     } else if (this.state === 'flee') {
@@ -178,20 +190,22 @@ export class Ped {
     } else if (this.state === 'stand') {
       mode = this.act; if (this.timer <= 0) { this.state = 'walk'; this.target = null; }
       if (this.face) this.yaw += angDiff(Math.atan2(this.face.pos.x - p.x, this.face.pos.z - p.z), this.yaw) * Math.min(1, dt * 4);
+      else if (this.faceA !== null) this.yaw += angDiff(this.faceA + (this.act === 'binoc' || this.act === 'photo' ? Math.sin(G.now * 0.25 + this.phase) * 0.6 : 0), this.yaw) * Math.min(1, dt * 3);   // looking out over the water / along the wall
     } else {
       if (!this.target || Math.hypot(this.target.x - p.x, this.target.z - p.z) < 1.2) {
         if (this.corner) {
-          if (this.target && Math.random() < 0.12) { this.state = 'stand'; this.act = pick(['idle', 'phone', 'idle']); this.timer = 4 + Math.random() * 10; this.face = null; }
+          if (this.target && Math.random() < (this.dist < 90 ? 0.2 : 0.12) && !rain()) { if (G.npcActOff) { this.state = 'stand'; this.act = pick(['idle', 'phone', 'idle']); this.timer = 4 + Math.random() * 10; this.face = null; } else pickIdle(this); }
           const n = nextCorner(this.corner, this.prevCorner); this.prevCorner = this.corner; this.corner = n; this.target = cornerPos(n);
         } else if (this.wp != null && walkPoints[this.wp]) {
           const w = walkPoints[this.wp], o = (w.links || []).filter(i => i !== this.wpPrev && walkPoints[i]);
           const nx = o.length ? pick(o) : (w.links && w.links.length ? w.links[0] : this.wp);
-          if (this.target && Math.random() < 0.15) { this.state = 'stand'; this.act = pick(['idle', 'phone', 'idle']); this.timer = 4 + Math.random() * 12; this.face = null; }
+          if (this.target && Math.random() < (this.dist < 90 ? 0.22 : 0.15) && !rain()) { if (G.npcActOff) { this.state = 'stand'; this.act = pick(['idle', 'phone', 'idle']); this.timer = 4 + Math.random() * 10; this.face = null; } else pickIdle(this); }
           this.wpPrev = this.wp; this.wp = nx; const t = walkPoints[nx]; this.target = { x: t.x + (Math.random() - 0.5) * 1.6, z: t.z + (Math.random() - 0.5) * 1.6 };
         } else { this.target = null; for (let k = 0; k < 6; k++) { const x = this.home.x + (Math.random() - 0.5) * 60, z = this.home.z + (Math.random() - 0.5) * 60; if (getH(x, z) > 1) { this.target = { x, z }; break; } } if (!this.target) this.target = { x: p.x, z: p.z }; }
       }
       if (this.state === 'walk') { tx = this.target.x; tz = this.target.z; }
     }
+    if (this.detT > 0 && tx !== null) { this.detT -= dt; tx = this.detX; tz = this.detZ; }   // (a job walker stuck at a wall steps aside for a moment)
     let moving = false;
     if (G.route && (tx !== null || (this.cop && G.wanted > 0))) { const r = G.route(this, tx ?? pl.pos.x, tz ?? pl.pos.z); if (r) { tx = r.x; tz = r.z; } }   // through the door of a shop / bank (js/interiors.js)
     if (tx !== null) {
@@ -201,13 +215,17 @@ export class Ped {
         const ox = p.x, oz = p.z; p.x += Math.sin(this.yaw) * sp * dt; p.z += Math.cos(this.yaw) * sp * dt; moving = true;
         if (near) { q.x = p.x; q.z = p.z; if (resolveStatic(q, 0.33, p.y)) { p.x = q.x; p.z = q.z; } }
         if (this.cop && groundY(p.x, p.z) < -1.1) { p.x = ox; p.z = oz; }   // police stop at the water's edge (you in a boat / swimming)
-        if (Math.hypot(p.x - ox, p.z - oz) < sp * dt * 0.3) { this.stuckT += dt; if (this.stuckT > 0.8) { this.stuckT = 0; this.target = null; this.yaw += 1.5; if (this.state === 'flee') this.threat = { x: p.x + Math.sin(this.yaw), z: p.z + Math.cos(this.yaw) }; } } else this.stuckT = 0;
+        if (Math.hypot(p.x - ox, p.z - oz) < sp * dt * 0.3) { this.stuckT += dt; if (this.stuckT > 0.8) { this.stuckT = 0; this.target = null; if (this.state === 'act') { const a = this.yaw + (Math.random() < 0.5 ? 1.4 : -1.4); this.detX = p.x + Math.sin(a) * 3.5; this.detZ = p.z + Math.cos(a) * 3.5; this.detT = 1.3; } this.yaw += 1.5; if (this.state === 'flee') this.threat = { x: p.x + Math.sin(this.yaw), z: p.z + Math.cos(this.yaw) }; } } else this.stuckT = 0;
       }
     }
     if (moving) { mode = sp > 3 ? 'run' : 'walk'; this.phase += dt * (sp > 3 ? 4.4 + sp * 1.02 : 2.6 + sp * 1.35); }
     this.anim = mode; this.aiming = aim;   // (read by js/online.js for the shared police)
-    this.upK += ((this.state === 'held' && !this.refuse ? 1 : 0) - this.upK) * Math.min(1, dt * 7);
-    if (this.dist < 120) { animate(this.person, dt, { mode, phase: this.phase, time: G.now, aim, aimPitch, punch, guard }); if (this.upK > 0.01) handsUp(this.person, this.upK); }
+    this.upK += (((this.state === 'held' && !this.refuse) || this.hands ? 1 : 0) - this.upK) * Math.min(1, dt * 7);
+    if (this.dist < 120) {
+      const carry = this.cop ? 0 : (this.bag ? 1 : 0) | (this.umbOK && moving && sp < 3 && rain() ? 2 : 0) | (this.cuffed ? 4 : 0);   // shopping bag, umbrella, hands behind the back
+      animate(this.person, dt, { mode, phase: this.phase, time: G.now, aim, aimPitch, punch, guard, carry }); if (this.upK > 0.01) handsUp(this.person, this.upK);
+      if ((!this.cop || this.pR) && !G.npcActOff) syncProps(this, mode, carry);
+    }
     g.position.copy(p); g.rotation.set(0, this.yaw, 0);
   }
 }
@@ -270,9 +288,10 @@ G.reports = reports;
 export function updatePeds(dt) {
   const pl = G.player, L = G.peds;
   if (reports.length) updateReports(dt);
+  if (!G.npcActOff) updateActivities(dt);   // (G.npcActOff: switched off, for measuring) idle activities, shopping, parking, NPC crimes and the police's NPC cases (js/npcact.js)
   for (let i = L.length - 1; i >= 0; i--) {
     const n = L[i], d = n.dist = Math.hypot(n.pos.x - pl.pos.x, n.pos.z - pl.pos.z);
-    if (d > (n.cop ? 150 : 175) || (n.cop && G.wanted === 0 && d > 60)) { n.remove(); continue; }
+    if (d > (n.cop ? 150 : 175) || (n.cop && G.wanted === 0 && d > (n.job ? 150 : 60))) { n.remove(); continue; }
     const cp = G.camera.position, ex = n.pos.x - cp.x, ez = n.pos.z - cp.z, el = Math.hypot(ex, ez);
     n.person.group.visible = d < 150 && (el < 10 || (ex * camDir.x + ez * camDir.z) / el > 0.4 || Math.abs(camDir.y) > 0.6);
     n.person.mesh.castShadow = el < 45;
@@ -312,28 +331,38 @@ export function updatePeds(dt) {
 export const drivers = [];
 const TYPES = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup', 'van', 'sport', 'muscle', 'motorcycle', 'sedan', 'van', 'bicycle'];   // (cyclists only in the city)
 class Driver {
-  constructor(v, prev, next, look) { this.v = v; this.prev = prev; this.next = next; this.panic = 0; this.stuckT = 0; this.wait = 0; this.hornT = 0; v.driver = this; v.npc = true; v.addRider(look); }
+  // park: pulling in at the kerb ({ a, b, along, off }); reckless: seconds of speeding; chase: an NPC case (police); pull: pulled over; angry: seconds to a stop, then out (js/npcact.js)
+  constructor(v, prev, next, look) { this.v = v; this.prev = prev; this.next = next; this.panic = 0; this.stuckT = 0; this.wait = 0; this.hornT = 0; this.park = null; this.reckless = 0; this.chase = null; this.pull = false; this.angry = 0; this.revT = 0; this.revS = 0; v.driver = this; v.npc = true; v.addRider(look); }
   pickNext() {
     const c = this.next, o = c.links.filter(n => n !== this.prev && n.t);
     this.prev = c; this.next = o.length ? pick(o) : (c.links.find(n => n.t) || c);
   }
   update(dt) {
     const v = this.v, p = v.pos, a = this.prev, b = this.next;
-    if (this.wait > 0) { this.wait -= dt; v.input.t = v.fwdSpeed > 0.5 ? -1 : 0; v.input.hb = true; v.input.s = 0; return; }
+    if (this.chase) { chaseDrive(this, dt); if (this.chase) return; }
+    if (this.wait > 0 || this.pull || this.angry > 0) {
+      this.wait -= dt; v.input.t = v.fwdSpeed > 0.5 ? -1 : 0; v.input.hb = true; v.input.s = 0;
+      if (this.angry > 0 && (this.angry -= dt) <= 0) { if (Math.abs(v.fwdSpeed) < 0.8) angryOut(this); else this.angry = 0.2; }
+      return;
+    }
     let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const lane = b.lane ?? 3.3, tx = b.x - dz * lane, tz = b.z + dx * lane;
+    let lane = b.lane ?? 3.3; const tx = b.x - dz * lane, tz = b.z + dx * lane;
     const along = (p.x - a.x) * dx + (p.z - a.z) * dz;
     if (along > l - 7 || Math.hypot(tx - p.x, tz - p.z) < 7) { this.pickNext(); return; }
-    const ah = Math.min(l, along + 9 + v.speed * 0.5), ax = a.x + dx * ah - dz * lane, az = a.z + dz * ah + dx * lane;
+    const ah = Math.min(l, along + 9 + v.speed * 0.5), pk = this.park, sy0 = Math.sin(v.yaw), cy0 = Math.cos(v.yaw), left = pk ? (pk.x - p.x) * sy0 + (pk.z - p.z) * cy0 : 0;
+    if (pk) { if (left < -4 || Math.hypot(pk.x - p.x, pk.z - p.z) > 90) this.park = null; else lane += (pk.off - lane) * clamp((33 - left) / 16, 0, 1); }   // pull in towards the kerb (js/npcact.js)
+    const ax = a.x + dx * ah - dz * lane, az = a.z + dz * ah + dx * lane;
     const diff = angDiff(Math.atan2(ax - p.x, az - p.z), v.yaw), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), sp = v.fwdSpeed;
     v.input.s = clamp(diff * 2.4, -1, 1);
     this.panic -= dt;
     let limit = (b.city ? 12.5 : 24) * (1 - Math.min(0.6, Math.abs(diff) * 0.9)); if (this.panic > 0) limit = (b.city ? 22 : 32);
+    if (this.reckless > 0) { this.reckless -= dt; limit = Math.max(limit, (b.city ? 21 : 33) * (1 - Math.min(0.5, Math.abs(diff) * 0.6))); this.hornT -= dt; if (this.hornT <= 0 && v.active) { this.hornT = 3 + Math.random() * 5; sfx.horn(G.camera.position.distanceTo(p)); } if (this.reckless <= 0) v.crookCar = null; }   // speeding (js/npcact.js)
+    if (this.park) { limit = Math.min(limit, Math.max(2.2, left * 0.45)); if (left < 1.2 || (left < 4 && sp < 0.8)) { v.input.t = sp > 0.3 ? -1 : 0; v.input.hb = true; if (Math.abs(sp) < 0.25) { this.park = null; parked(this); } return; } }
     let blocked = false, byPlayer = false;
     if (this.panic <= 0) {
       const look = 7 + sp * 1.1;
       const chk = (x, z, r) => { const rx = x - p.x, rz = z - p.z, f = rx * sy + rz * cy; return f > 1 && f < look + r && Math.abs(rx * cy - rz * sy) < 1.4 + r * 0.5; };
-      for (const o of G.vehicles) if (o !== v && o.active && Math.abs(o.pos.y - p.y) < 3 && chk(o.pos.x, o.pos.z, o.spec.r)) { blocked = true; byPlayer = o.driver === 'player'; break; }
+      for (const o of G.vehicles) if (o !== v && o.active && Math.abs(o.pos.y - p.y) < 3 && chk(o.pos.x, o.pos.z, o.kerb && !this.park ? -1.2 : o.spec.r)) { blocked = true; byPlayer = o.driver === 'player'; break; }   // (a car parked at the kerb is not in the way)
       if (!blocked && !G.player.vehicle && chk(G.player.pos.x, G.player.pos.z, 0.5)) blocked = byPlayer = true;
       if (!blocked) for (const n of G.peds) if (!n.dead && n.dist < 200 && chk(n.pos.x, n.pos.z, 0.4)) { blocked = true; break; }
     }
@@ -341,11 +370,13 @@ class Driver {
     if (blocked) {
       v.input.t = sp > 0.5 ? -1 : 0; v.input.hb = sp < 1; this.stuckT += dt;
       if (byPlayer && sp < 1 && this.hornT <= 0 && this.stuckT > 1.2) { this.hornT = 2.5 + Math.random() * 3; sfx.horn && sfx.horn(G.camera.position.distanceTo(p)); }
+      if (byPlayer && this.stuckT > 6 && this.stuckT - dt <= 6) fedUp(this);   // fed up: might get out and tell you off (js/npcact.js)
       if (this.stuckT > 9) { this.stuckT = 0; this.panic = 2.5; }   // squeeze past
     } else { v.input.t = sp < limit ? 0.7 : sp > limit + 2 ? -0.4 : 0; if (sp < 0.5) this.stuckT += dt; else this.stuckT = 0; }
     if (this.stuckT > 4 && !blocked) { v.input.t = -0.6; v.input.s = -v.input.s; if (this.stuckT > 6) this.stuckT = 0; }
   }
 }
+export function makeDriver(v, prev, next, look) { const d = new Driver(v, prev, next, look); drivers.push(d); return d; }
 // side: +1 = pulled out on the driver's (left) side
 export function ejectDriver(v, scared = true, side = 1, pulled = false) {
   const d = v.driver; if (!d || d === 'player') return null;

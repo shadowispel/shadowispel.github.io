@@ -226,7 +226,7 @@ export class Vehicle {
         else if (inp.t < 0) vf += vf > 0.5 ? (s.brake || 28) * inp.t * dt : s.acc * 0.6 * inp.t * Math.max(0, 1 + vf / (maxV * (s.rev || 0.3))) * dt;
         vf -= vf * (0.1 + (1 - offK) * 0.8 + (inp.t === 0 ? (s.brake ? 0.06 : 0.3) : 0)) * dt;   // a bicycle freewheels
         if (inp.hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (s.brake || 9) * dt);
-        vr -= vr * Math.min(1, s.grip * gripK * (inp.hb && !s.brake ? 0.2 : 1) * dt);
+        vr -= vr * Math.min(1, s.grip * gripK * (inp.hb && !s.brake ? 0.2 : 1) * (this.npc || !G.weather ? 1 : G.weather.grip) * dt);   // (a wet / snowy road: a little less grip, js/weather.js)
       }
       v.x = sy * vf + cy * vr; v.z = cy * vf - sy * vr;
       if (!parked) { v.x += this.up.x * 11 * dt; v.z += this.up.z * 11 * dt; }
@@ -446,8 +446,8 @@ export function updateVehicles(dt) {
     const v = list[i], d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z), far = isAir(v.kind) ? Math.max(R, 900) : v.asleep && !v.driver ? R * 0.7 : R;
     const active = d < far || v.driver === 'player' || v.keep;   // (keep: a police unit on its way from the station, js/police.js)
     v.setScene(active); v.active = active;
-    if (v.destroyed && v.wreckT <= 0) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (v.home) respawnQ.push({ ...v.home, t: G.now + 30 }); continue; }
-    if (v.npc && !active) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (G.onVehicleRemoved) G.onVehicleRemoved(v); continue; }
+    if (v.destroyed && v.wreckT <= 0) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (v.home || v.npcHome) respawnQ.push({ ...(v.home || v.npcHome), t: G.now + 30 }); continue; }
+    if (v.npc && !active) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (G.onVehicleRemoved) G.onVehicleRemoved(v); if (v.npcHome) respawnQ.push({ ...v.npcHome, t: G.now + 30 }); continue; }   // (npcHome: a parked car an NPC car thief took, js/npcact.js)
     if (active && (v.driver || v.litOn) && !isAir(v.kind) && v.kind !== 'boat') vehLights(v, !!v.driver);   // lamps on while somebody drives it at night
     if (active && !v.asleep) { const n = v.kind === 'car' ? Math.min(4, Math.ceil(v.speed * dt / 1.6)) : 1; if (n > 1) for (let k = 0; k < n && !v.destroyed; k++) v.update(dt / n); else v.update(dt); }   // a very fast car moves in steps of at most 1.6 m so it cannot pass through a wall
   }
@@ -493,7 +493,7 @@ const respawnQ = [];
 // take a vehicle out of the world (sold); a parked one comes back at its spot later
 export function removeVehicle(v) {
   const i = G.vehicles.indexOf(v); if (i < 0) return; v.setScene(false); v.freeDents(); G.vehicles.splice(i, 1); v.active = false;
-  if (G.onVehicleRemoved) G.onVehicleRemoved(v); if (v.home) respawnQ.push({ ...v.home, t: G.now + 60 });
+  if (G.onVehicleRemoved) G.onVehicleRemoved(v); if (v.home || v.npcHome) respawnQ.push({ ...(v.home || v.npcHome), t: G.now + 60 });
 }
 export function spawnParked(s) {
   const v = new Vehicle(s.type, s.x, s.z, s.yaw, s.type === 'heli' && s.police ? 0x14151a : undefined);

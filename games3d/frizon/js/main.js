@@ -144,7 +144,7 @@ function step(dt) {
   if (GN) updateTrains(dt);
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
-  G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 0, G.night); vehGlowLit.value = lerp(0.5, 5, carLights.k);
+  G.scene.environmentIntensity = lerp(0.5, 0.08, G.night) * (G.envK || 1); vehGlow.value = lerp(0.5, 0, G.night); vehGlowLit.value = lerp(0.5, 5, carLights.k);
   // headlights for the vehicle you drive
   const v = p.vehicle;
   if (v && v.kind !== 'plane' && v.kind !== 'heli' && G.night > 0.05) {
@@ -156,7 +156,7 @@ function step(dt) {
   const air = v && (v.kind === 'heli' || v.kind === 'plane');
   updateAudio({ engine: v && !air && v.kind !== 'cycle' ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', boat: v && v.kind === 'boat', siren: sirenNear,
     rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
-  updateAmbience(dt, { city: (GN ? gnTown(p.pos.x, p.pos.z) : inRect(p.pos.x, p.pos.z, CITY, 40)) && p.pos.y < 60 ? 1 : 0, night: G.night });
+  updateAmbience(dt, { city: (GN ? gnTown(p.pos.x, p.pos.z) : inRect(p.pos.x, p.pos.z, CITY, 40)) && p.pos.y < 60 ? 1 : 0, night: G.night, rain: G.weather ? G.weather.rain : 0 });
   G.renderer.render(G.scene, G.camera);
   // adaptive resolution keeps the frame rate healthy on weaker machines
   fpsT += dt; fpsN++;

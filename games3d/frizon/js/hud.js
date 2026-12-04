@@ -49,7 +49,7 @@ export const hud = {
       set('hint', G.econHint ? G.econHint : G.trainHint ? G.trainHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + (n.spec.klass ? n.spec.name : n.spec.name.toLowerCase()) : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
     set('mtxt', kr(G.money || 0));
-    const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
+    const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (G.weather ? '  ' + G.weather.icon() + (G.touch ? '' : ' ' + G.weather.name()) : ''));   // (the weather: js/weather.js)
     const showX = !p.dead && !p.seq && !G.trainRide && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';
     const cr = $('cross'); if (lastTxt.cx !== showX) { lastTxt.cx = showX; cr.style.opacity = showX ? 0.92 : 0; }
     if (showX) { const gap = Math.round(3 + inv.spreadNow * innerHeight * 0.8 / Math.tan(G.camera.fov * Math.PI / 360) * 0.5); if (lastTxt.gap !== gap) { lastTxt.gap = gap; cr.style.setProperty('--g', gap + 'px'); } }
@@ -142,6 +142,7 @@ function drawBig() {
   bctx.font = '600 15px system-ui, sans-serif'; bctx.textAlign = 'center'; bctx.textBaseline = 'middle'; bctx.lineWidth = 3;
   for (const [t, x, z] of LABELS) { const [a, b] = tf(x, z); if (a < -80 || a > W + 80 || b < -20 || b > W + 20) continue; bctx.strokeStyle = 'rgba(0,0,0,0.7)'; bctx.strokeText(t, a, b); bctx.fillStyle = '#fff'; bctx.fillText(t, a, b); }
   blips(bctx, tf, 1.2, 1e9);
+  if (G.weather) { const t = G.weather.icon() + ' ' + G.weather.name(); bctx.font = '600 15px system-ui, sans-serif'; bctx.textAlign = 'left'; bctx.textBaseline = 'top'; bctx.lineWidth = 3; bctx.strokeStyle = 'rgba(0,0,0,0.75)'; bctx.strokeText(t, 10, 10); bctx.fillStyle = '#fff'; bctx.fillText(t, 10, 10); }   // the weather, top left
   const [x, y] = tf(p.pos.x, p.pos.z); arrow(bctx, x, y, Math.PI - p.yaw, 1.3);
   const txt = (Z > 1 ? '×' + Z + ' · ' : '') + (G.touch ? '+ / − zoomar' : 'scrolla eller + / − för att zooma');   // bottom right: the zoom and how to change it
   bctx.font = '600 13px system-ui, sans-serif'; bctx.textAlign = 'right'; bctx.textBaseline = 'alphabetic'; bctx.lineWidth = 3; bctx.strokeStyle = 'rgba(0,0,0,0.75)'; bctx.strokeText(txt, W - 10, W - 10); bctx.fillStyle = '#fff'; bctx.fillText(txt, W - 10, W - 10);
