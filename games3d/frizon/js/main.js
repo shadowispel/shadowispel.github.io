@@ -25,6 +25,7 @@ import { initEconomy, updateEconomy } from './economy.js';
 import { initInteriors, updateInteriors } from './interiors.js';
 import { initOnline, nameField } from './online.js';
 import { initAdmin } from './admin.js';
+import { initCreator } from './creator.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 import { initTrains, updateTrains } from './train.js';
 import { rcMix, rcHash } from './racecars.js';
@@ -66,6 +67,7 @@ async function boot() {
   $('pworldb').addEventListener('click', e => { e.stopPropagation(); setWorld(GN ? 'island' : 'gnesta'); });
   for (const t of ['pointerdown', 'mousedown', 'touchstart']) $('pworldb').addEventListener(t, e => e.stopPropagation());
   try { nameField($('startbox'), $('start'), 'Namn:'); } catch (e) { console.warn('name field', e); }   // your name (js/online.js)
+  try { initCreator({ lockPointer, touchReset }); } catch (e) { console.error('creator', e); }   // the character creator (js/creator.js): start menu, pause menu, K
   $('start').onclick = start;
   // Published inside the Spelhallen site (games3d/frizon/): link back to the hub and report the best police escape as the record.
   if (/\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
@@ -164,16 +166,17 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if ((TEST && on) || G.shopOpen || G.adminOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if ((TEST && on) || G.shopOpen || G.adminOpen || G.ccOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen && !G.adminOpen) setPaused(true);
+  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen && !G.adminOpen && !G.ccOpen) setPaused(true);
 });
 $('pause').addEventListener('click', () => { if (touch.on) { if (performance.now() - pausedAt > 400) setPaused(false); return; } lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
 canvas.addEventListener('click', () => { if (G.started && !touch.on && !locked && !G.paused) lockPointer(); });
 addEventListener('keydown', e => {
   if (!G.started) return;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;   // typing in a text field (name, admin password): no game keys
+  if (G.ccKey && G.ccKey(e)) return;   // the character creator (js/creator.js) has the keyboard while open; K opens it
   if (G.adminKey && G.adminKey(e)) return;   // the admin panel (js/admin.js) has the keyboard while open; P opens it
   if (G.shopOpen) { e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) G.closeShop(); return; }   // the shop menu (js/economy.js) has the keyboard
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (e.code.startsWith('Key') && !e.metaKey && !e.ctrlKey)) e.preventDefault();

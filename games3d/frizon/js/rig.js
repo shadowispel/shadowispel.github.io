@@ -65,6 +65,8 @@ const HAIR = [0x1a1410, 0x2b1d14, 0x3b2a1c, 0x5a3b22, 0x7a5230, 0xb08a4a, 0xd8b5
 const SHIRT = [0xc94a3a, 0x2f66b0, 0x3f8f4e, 0xd9b53a, 0xe6e6e6, 0x222428, 0x7a45a5, 0xd97a2e, 0x2fa39e, 0xc75a8a, 0x8a9aa8, 0x5a3a2a, 0xf0ead8, 0x1c3a5c, 0x9ab84a, 0xb02a4a, 0x4a4a52];
 const PANTS = [0x2a3550, 0x3a3a3e, 0x6b5a45, 0x1c1c20, 0x4a5a70, 0x7a7a6a, 0x34453a, 0x8a6a4a, 0x20283c, 0xc8bfa8];
 const SHOES = [0x1a1a1c, 0x4a3324, 0xe8e8e8, 0x7a2a2a, 0x2a3a5a, 0x8a8a8a], IRIS = [0x3a2616, 0x4a3320, 0x2a4a6a, 0x3a5a3a, 0x5a4a2a];
+export const PAL = { SKIN, HAIR, SHIRT, PANTS, SHOES, IRIS };   // (the creator's colour swatches)
+export const templateOf = model => T[model] ? templates[model] || buildTemplate(model) : null;
 const rp = a => a[Math.random() * a.length | 0], rr = (a, b) => a + Math.random() * (b - a);
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 const mixHex = (a, b, t) => tmpC.set(a).lerp(tmpC2.set(b), t).getHex();
@@ -98,6 +100,54 @@ function fillGeometry(tpl, g, L) {
   else if (!g.index) g.setIndex(tpl.idx);
 }
 
+// ---- body proportions (the character creator, js/creator.js) ----
+// Multipliers around 1 on top of the overall height / girth: head size, shoulder width, chest width, torso depth (front to back),
+// torso length, hip width, arm length, upper-arm and forearm (+ hand) thickness, leg length, thigh and calf (+ foot) thickness.
+// They are bone scales and joint offsets; a scale-cancelling node sits between every parent bone and its children, so a
+// stretched or widened part never shears or fattens the parts hanging from it. Only people with proportions get those nodes.
+export const BODY = ['head', 'shoulder', 'chest', 'depth', 'torso', 'hip', 'arm', 'uarm', 'farm', 'leg', 'thigh', 'calf'];
+export const bodyRange = k => k === 'head' ? [0.8, 1.25] : [0.75, 1.35];
+// clamped copy, or null when every value is 1 (= the plain figure)
+export function cleanBody(b) {
+  if (!b || typeof b !== 'object') return null; const o = {}; let any = false;
+  for (const k of BODY) { const r = bodyRange(k), v = +b[k]; o[k] = Number.isFinite(v) ? clamp(Math.round(v * 1000) / 1000, r[0], r[1]) : 1; if (o[k] !== 1) any = true; }
+  return any ? o : null;
+}
+const _v = new THREE.Vector3();
+// height of the group below the hip joint when seated (seat y + 0.1 - seatH). For the player and other online players (o.fit) the
+// hips are lifted / lowered so that thicker thighs or a taller figure sit on the seat instead of sinking into it (and the
+// opposite); measured on the seat poses: 'sit' rests on the thighs, the saddles ('ride', 'quad', 'cycle') on the pelvis. NPCs: hipsH as always.
+export const seatH = (R, mode) => { if (!R.fit) return R.hipsH; const h = R.look.h, th = R.look.body ? R.look.body.thigh : 1; return R.hipsH - (mode === 'sit' ? 0.118 * (h * th - 1) : 0.087 * (h * Math.sqrt(th) - 1)); };
+// how much higher the shoulders of the player / an online player are than the default figure's (the parachute lines end there); 0 for NPCs
+export const shoulderLift = R => { if (!R.fit) return 0; const d = R.J[UAL].y * R.look.h - 1.431; return Math.abs(d) < 0.02 ? 0 : d; };
+// (re)apply L.body to a person from makePerson(); also used live by the creator's preview
+export function setBody(R, body) {
+  const B = R.bones, tpl = R.tpl, J = tpl.joints, L = R.look, b = L.body = cleanBody(body), g = k => b ? b[k] : 1;
+  if (!R.comp) {
+    R.comp = [null]; for (let i = 1; i < NB; i++) { const c = new THREE.Object3D(); B[i].parent.add(c); c.add(B[i]); R.comp.push(c); }
+    R.mc = new THREE.Object3D(); B[FAR].add(R.mc); R.mc.add(R.mount); R.J = J.map(j => j.clone()); R.hand = tpl.hand.clone();
+  }
+  const hk = Math.pow(L.h / L.w, 0.75), hd = g('head'), ua = [g('uarm'), g('arm'), g('uarm')], fa = [g('farm'), g('arm'), g('farm')], th = [g('thigh'), g('leg'), g('thigh')], sh = [g('calf'), g('leg'), g('calf')];
+  const S = R.bsc = [[g('hip'), 1, 1 + (g('depth') - 1) * 0.5], [g('chest'), g('torso'), g('depth')], [hk * hd, hd, hk * hd], ua, fa, ua, fa, th, sh, th, sh];
+  const hy = J[0].y + J[THL].y * (g('leg') - 1);   // the soles stay at y = 0 (where they are in every template)
+  B[0].scale.fromArray(S[0]); B[0].position.set(J[0].x, hy, J[0].z); R.J[0].copy(B[0].position);
+  for (let i = 1; i < NB; i++) {
+    const s = S[PARENT[i]]; B[i].scale.fromArray(S[i]); R.comp[i].scale.set(1 / s[0], 1 / s[1], 1 / s[2]);
+    B[i].position.copy(J[i]).sub(J[PARENT[i]]).multiply(_v.fromArray(s)); if (i === UAL || i === UAR) B[i].position.x *= g('shoulder');
+    R.J[i].copy(R.J[PARENT[i]]).add(B[i].position);
+  }
+  R.hand.copy(tpl.hand).multiply(_v.fromArray(fa));
+  const d = J[FAL].clone().sub(J[UAL]); R.apL = Math.atan2(d.x * ua[0], -d.y * ua[1]); R.apR = -R.apL;   // rest arm angle after the stretch (straightened by animate)
+  R.mc.position.copy(tpl.hand); R.mc.position.z += 0.03; R.mc.scale.set(1 / fa[0], 1 / fa[1], 1 / fa[2]);   // the gun keeps its size and sits in the hand
+  R.mount.position.set(0, 0, 0); R.mount.rotation.set(Math.PI / 2, 0, Math.atan2(R.hand.x, -R.hand.y));
+  R.hipsY = hy; R.hipsH = hy * L.h; R.legK = g('leg'); R.ragRest = null; R.fresh = true;
+}
+// overall height / girth and the proportions, in place (the creator's preview drags sliders without rebuilding)
+export function reshape(R, h, w, body) {
+  const L = R.look; L.h = h; L.w = w; R.group.scale.set(w, h, w); R.scaleH = h;
+  if (R.comp || cleanBody(body)) setBody(R, body); else { const hk = Math.pow(h / w, 0.75); R.bones[HD].scale.set(hk, 1, hk); R.hipsH = R.hipsY * h; }
+}
+
 export function makePerson(o = {}) {
   const avail = CHARS.filter(n => T[n]);
   let model = o.model && T[o.model] ? o.model : null;
@@ -107,6 +157,7 @@ export function makePerson(o = {}) {
   const L = Object.assign(randomLook(tpl), o);
   if (o.on) L.on = o.on.filter(n => tpl.overlays.includes(n));
   if (o.fixed) { L.h = 1; L.w = 1; }
+  L.body = o.body ? cleanBody(o.body) : null;
   let geo = tpl.pool.pop();
   if (!geo) { geo = new THREE.BufferGeometry(); geo.setAttribute('position', tpl.aPos); geo.setAttribute('normal', tpl.aNor); geo.setAttribute('skinIndex', tpl.aSI); geo.setAttribute('skinWeight', tpl.aSW); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); }
   fillGeometry(tpl, geo, L);
@@ -119,7 +170,11 @@ export function makePerson(o = {}) {
   // build: height and girth. The head keeps (most of) its size so heavy people do not get wide faces.
   group.scale.set(L.w, L.h, L.w); const hk = Math.pow(L.h / L.w, 0.75); bones[HD].scale.set(hk, 1, hk);
   const mount = new THREE.Object3D(); mount.position.copy(tpl.hand); mount.position.z += 0.03; mount.rotation.order = 'ZXY'; mount.rotation.set(Math.PI / 2, 0, Math.atan2(tpl.hand.x, -tpl.hand.y)); bones[FAR].add(mount);
-  return { group, mesh, bones, mount, gun: null, tpl, look: L, hipsY: J[0].y, hipsH: J[0].y * L.h, scaleH: L.h, cur: new Float32Array(NCH), tgt: new Float32Array(NCH), fresh: true, seed: Math.random() * 100, step: false, lastS: 0 };
+  const R = { group, mesh, bones, mount, gun: null, tpl, look: L, hipsY: J[0].y, hipsH: J[0].y * L.h, scaleH: L.h, cur: new Float32Array(NCH), tgt: new Float32Array(NCH), fresh: true, seed: Math.random() * 100, step: false, lastS: 0,
+    J, hand: tpl.hand, apL: tpl.apL, apR: tpl.apR, legK: 1, fit: !!o.fit };   // (J / hand / apL / apR: rest joints, hand offset and arm angle of this figure - the template's unless it has proportions)
+  if (L.body) setBody(R, L.body);
+  if (o.helmet) setGear(R, 'helmet', true);   // cosmetic helmet (the creator); not armour
+  return R;
 }
 // give the geometry back when a person is removed (it is reused for the next one)
 export function freePerson(R) { if (R && R.mesh && !R.freed) { R.freed = true; R.tpl.pool.push(R.mesh.geometry); } }
@@ -169,12 +224,13 @@ const SHORT = { gun_pistol: 1, grenade: 1, bat: 1 };
 // hands up (held up / robbed), blended (k) on top of whatever animate() posed this frame
 export function handsUp(R, k) {
   const b = R.bones, tpl = R.tpl, set = (i, x, y, z, ap = 0) => { const r = b[i].rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - ap - r.z) * k; };
-  set(3, -2.55, 0, 0.45, tpl.apL); set(5, -2.55, 0, -0.45, tpl.apR); set(4, -0.85, 0, 0); set(6, -0.85, 0, 0); set(2, -0.12, 0, 0); set(1, -0.06, 0, 0);
+  set(3, -2.55, 0, 0.45, R.apL ?? tpl.apL); set(5, -2.55, 0, -0.45, R.apR ?? tpl.apR); set(4, -0.85, 0, 0); set(6, -0.85, 0, 0); set(2, -0.12, 0, 0); set(1, -0.06, 0, 0);
 }
 export function setGun(R, model, scale = 1) {
   if (R.gun) { R.mount.remove(R.gun); R.gun = null; }
-  R.gunLong = false; R.melee = false;
-  if (!model || !T[model]) return; R.gun = T[model].clone(true); R.gun.scale.setScalar(scale / R.scaleH); R.gunLong = !SHORT[model]; R.melee = model === 'bat';
+  R.gunLong = false; R.melee = false; R.gunModel = null;
+  if (!model || !T[model]) return; R.gunModel = model; R.gunScale = scale;   // (remembered so a rebuilt figure can take the same weapon, js/player.js setLook)
+  R.gun = T[model].clone(true); R.gun.scale.setScalar(scale / R.scaleH); R.gunLong = !SHORT[model]; R.melee = model === 'bat';
   if (R.melee) R.gun.rotation.x = -2.0;   // the bat points up and forward out of the fist
   R.mount.add(R.gun);
 }
@@ -209,13 +265,13 @@ export function animate(R, dt, s, rate = 14) {
       t[THL * 3] = t[THR * 3] = -1.42; t[SHL * 3] = t[SHR * 3] = 1.25; t[UAL * 3] = t[UAR * 3] = -1.1 + rc * 0.92; t[UAL * 3 + 2] = 0.1; t[UAR * 3 + 2] = -0.1; t[FAL * 3] = t[FAR * 3] = -0.5 - rc * 0.25;   // the chest leans back by rc, so the arms come down by as much to stay on the wheel t[CH * 3] = -0.1 - rc; t[HD * 3] = 0.08 + rc * 0.85;
       t[UAL * 3] += (s.steer || 0) * 0.25; t[UAR * 3] -= (s.steer || 0) * 0.25; break; }
     case 'cycle': if (s.cyc) {   // pedalling: the feet follow the pedals and the hands hold the grips (IK in the bicycle's frame, see SPECS.bicycle.cyc)
-      const J = R.tpl.joints, L = R.look, C = s.cyc, S = s.seat, gy = S[1] + 0.1 - R.hipsH, a = s.crank || 0, lean = 0.42, cl = Math.cos(lean), sl = Math.sin(lean);
+      const J = R.J, L = R.look, C = s.cyc, S = s.seat, gy = S[1] + 0.1 - seatH(R, 'cycle'), a = s.crank || 0, lean = 0.42, cl = Math.cos(lean), sl = Math.sin(lean);
       t[CH * 3] = lean; t[HD * 3] = -0.34; t[CH * 3 + 2] = -(s.steer || 0) * 0.06;
       for (let i = 0; i < 2; i++) {
         const th = i ? THR : THL, sh = th + 1, b = a + i * Math.PI;
         ik(t, th, sh, (C.bb[0] + Math.cos(b) * C.cr - gy) / L.h - J[th].y, (C.bb[1] + Math.sin(b) * C.cr - S[2]) / L.w - J[th].z, J[th].y - J[sh].y, J[sh].y - 0.06, 1);
       }
-      const l2 = Math.hypot(R.tpl.hand.x, R.tpl.hand.y, R.tpl.hand.z);
+      const l2 = Math.hypot(R.hand.x, R.hand.y, R.hand.z);
       for (let i = 0; i < 2; i++) {
         const ua = i ? UAR : UAL, ry = J[ua].y - J[CH].y, rz = J[ua].z - J[CH].z, shy = J[CH].y + ry * cl - rz * sl, shz = J[CH].z + ry * sl + rz * cl;   // shoulder after the lean
         const hy = (C.bar[1] - gy) / L.h - shy, hz = (C.bar[2] - S[2]) / L.w - shz, ly = hy * cl + hz * sl, lz = -hy * sl + hz * cl;   // grip seen from the leaning chest
@@ -267,7 +323,7 @@ export function animate(R, dt, s, rate = 14) {
   const c = R.cur, k = rate <= 0 || R.fresh ? 1 : 1 - Math.exp(-dt * rate); R.fresh = false;
   for (let i = 0; i < NCH; i++) c[i] += (t[i] - c[i]) * k;
   const B = R.bones; for (let i = 0; i < NB; i++) B[i].rotation.set(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]);
-  B[UAL].rotation.z -= R.tpl.apL; B[UAR].rotation.z -= R.tpl.apR;   // straighten the rest-pose (A-pose) arms
-  B[0].position.y = R.hipsY + c[HY];
+  B[UAL].rotation.z -= R.apL; B[UAR].rotation.z -= R.apR;   // straighten the rest-pose (A-pose) arms
+  B[0].position.y = R.hipsY + c[HY] * R.legK;   // (legK: leg length of a figure with proportions; the hips dip less on short legs)
   R.step = (s.mode === 'walk' || s.mode === 'run') && (sn >= 0) !== (R.lastS >= 0); R.lastS = sn;
 }

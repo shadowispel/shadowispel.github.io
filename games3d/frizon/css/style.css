@@ -221,3 +221,40 @@ html.touch #adminbadge { left: calc(env(safe-area-inset-left, 0px) + 8px); top: 
 html.touch #admin .panel { padding: 8px 12px 10px; max-height: calc(100vh - 12px); max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
 html.touch #admin .asec button { padding: 7px 11px; }
 html.touch #admin .ahead { top: -8px; margin: -8px -12px 0; padding: 8px 12px 4px; }
+/* character creator (js/creator.js): the preview is drawn straight onto the game canvas through the transparent #ccview */
+body.ccopen > *:not(#cc):not(#c):not(#rotate) { visibility: hidden !important; }
+#cc { position: fixed; inset: 0; z-index: 8; display: none; text-align: left; }
+#cc.on { display: flex; }
+#ccview { position: relative; flex: 1; min-width: 0; touch-action: none; cursor: grab; }
+#ccview:active { cursor: grabbing; }
+#cchint { position: absolute; top: 10px; left: 0; right: 0; margin: 0; text-align: center; font-size: 13px; opacity: .75; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+#cctools { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); display: flex; gap: 6px; white-space: nowrap; }
+#cctools button { margin: 0; padding: 7px 13px; font-size: 14px; background: rgba(10,16,24,.55); }
+#cctools button.sel { background: #ffd23a; }
+#ccpanel { width: min(460px, 50vw); display: flex; flex-direction: column; background: #0d141d; border-left: 1px solid rgba(255,255,255,.15); box-shadow: -10px 0 40px rgba(0,0,0,.45); padding-right: env(safe-area-inset-right, 0px); }
+#cchead { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 4px; } #cchead h2 { margin: 0; font-size: 24px; } #ccnote { color: #ffd23a; opacity: 1; }
+#ccbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px 14px; }
+#ccfoot { display: flex; gap: 6px; align-items: center; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid rgba(255,255,255,.15); }
+#ccfoot span { flex: 1; } #ccfoot button { margin: 0; padding: 8px 14px; } #ccok { padding: 8px 22px !important; font-weight: 800; }
+.ccsec h3 { margin: 16px 0 4px; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: #ffd23a; }
+.ccsec > .small { margin: 6px 0 0; }
+.ccrow { margin: 7px 0; } .ccrow > p { margin: 0 0 4px; font-size: 13px; opacity: .8; }
+.ccopts { display: flex; flex-wrap: wrap; gap: 4px; } .ccopts button { margin: 0; padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.ccsl > p { display: flex; justify-content: space-between; gap: 8px; } .ccsl b { font-variant-numeric: tabular-nums; color: #fff; opacity: .95; }
+#cc input[type=range] { display: block; width: 100%; margin: 0; padding: 0; height: 22px; background: none; border: none; accent-color: #ffd23a; touch-action: pan-y; }
+.ccsw { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ccsw i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); cursor: pointer; flex: none; }
+.ccsw i.sel { border-color: #ffd23a; box-shadow: 0 0 0 2px #ffd23a; }
+#cc input[type=color] { width: 38px; height: 26px; padding: 0 2px; border-radius: 7px; background: rgba(0,0,0,.35); cursor: pointer; }
+#cc input[type=color].sel { border-color: #ffd23a; box-shadow: 0 0 0 2px #ffd23a; }
+#cc .ccsmall { margin: 8px 0 0; padding: 5px 10px; font-size: 13px; }
+#pchar { margin-top: 12px; } #pchar button { font-weight: 700; }
+#startbox .ccbtn { margin: 14px 0 0; }
+@media (max-aspect-ratio: 1/1) { #cc.on { flex-direction: column; } #ccpanel { width: 100%; flex: 1; min-height: 0; border-left: none; border-top: 1px solid rgba(255,255,255,.15); } #ccview { flex: none; height: 44vh; } }
+html.touch #cchead { padding: 6px 12px 2px; } html.touch #cchead h2 { font-size: 19px; }
+html.touch #ccbody { padding: 0 12px 10px; } html.touch #ccfoot { padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 6px); } html.touch #ccfoot button { padding: 8px 11px; }
+html.touch .ccsec h3 { margin-top: 10px; } html.touch .ccrow { margin: 5px 0; }
+html.touch .ccsw i { width: 28px; height: 28px; } html.touch #cc input[type=range] { height: 28px; }
+html.touch #cchint { font-size: 11px; top: calc(env(safe-area-inset-top, 0px) + 4px); } html.touch #cctools button { padding: 7px 10px; font-size: 13px; }
+html.touch #pchar { margin-top: 6px; }
+@media (max-height: 520px) { #startbox .ccbtn { margin: 2px 0 0; } #startbox .ccbtn button { padding: 4px 14px; font-size: 14px; } html.touch #startbox .nmrow { margin-top: 5px; } }   /* (phones in landscape: the start menu still fits) */

@@ -37,8 +37,16 @@ function limbQ(dir, hint, out) {   // frame whose -y runs along the limb and who
   return out.setFromRotationMatrix(_m.makeBasis(_bx, _by, _bz));
 }
 
-function restOf(tpl) {
-  if (tpl.rag) return tpl.rag;
+// rest points + constraints: per body template, or per person for a figure with proportions (rig.js setBody: R.J rest joints, R.bsc bone scales)
+function restOf(R) {
+  const tpl = R.tpl, base = tpl.rag || (tpl.rag = tplRest(tpl));
+  if (!R.comp) return base;
+  if (R.ragRest) return R.ragRest;
+  const P = new Float32Array(N * 3), J = R.J, S = R.bsc;
+  for (let i = 0; i < N; i++) { const b = SRC[i], o = base.off[i], s = S[b]; P[i * 3] = J[b].x + o.x * s[0]; P[i * 3 + 1] = J[b].y + o.y * s[1]; P[i * 3 + 2] = J[b].z + o.z * s[2]; }
+  return R.ragRest = restFrom(P, base.off);
+}
+function tplRest(tpl) {
   const J = tpl.joints, P = new Float32Array(N * 3), set = (i, x, y, z) => { P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; }, sj = (i, b) => set(i, J[b].x, J[b].y, J[b].z), hd = tpl.hand;
   sj(HIPS, 0); sj(CHEST, 1); sj(NECK, 2); set(HEAD, J[2].x, J[2].y + 0.15, J[2].z);
   sj(SHL, 3); sj(ELL, 4); set(HAL, J[4].x - hd.x, J[4].y + hd.y, J[4].z + hd.z);
@@ -46,14 +54,17 @@ function restOf(tpl) {
   sj(HPL, 7); sj(KNL, 8); set(FTL, J[8].x, 0.07, J[8].z + 0.03);
   sj(HPR, 9); sj(KNR, 10); set(FTR, J[10].x, 0.07, J[10].z + 0.03);
   set(FRONT, J[1].x, J[1].y + 0.16, J[1].z + 0.13);
+  const off = []; for (let i = 0; i < N; i++) off.push(new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).sub(J[SRC[i]]));
+  return restFrom(P, off);
+}
+function restFrom(P, off) {
   const pv = i => new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), d = (a, b) => pv(b).sub(pv(a)), dist = (a, b) => d(a, b).length();
   const ca = [], cb = [], cl = [], ck = [];
   for (const [a, b] of EQ) { ca.push(a); cb.push(b); cl.push(dist(a, b)); ck.push(0); }
   for (const [a, b, l] of MIN) { ca.push(a); cb.push(b); cl.push(l < 0 ? -l * dist(a, b) : l); ck.push(1); }
   for (const [a, b, l] of MAX) { ca.push(a); cb.push(b); cl.push(l); ck.push(2); }
-  const off = []; for (let i = 0; i < N; i++) off.push(pv(i).sub(J[SRC[i]]));
   const dUA = [d(SHL, ELL).normalize(), d(SHR, ELR).normalize()], dTH = [d(HPL, KNL).normalize(), d(HPR, KNR).normalize()];
-  return tpl.rag = { P, ca, cb, cl, ck, off, nc: ca.length,
+  return { P, ca, cb, cl, ck, off, nc: ca.length,
     qPel: basisQ(d(HPR, HPL), d(HIPS, CHEST), Q4()).invert(), qCh: basisQ(d(SHR, SHL), d(CHEST, NECK), Q4()).invert(), dHead: d(NECK, HEAD).normalize(),
     dUA, dFA: [d(ELL, HAL).normalize(), d(ELR, HAR).normalize()], dTH, dSH: [d(KNL, FTL).normalize(), d(KNR, FTR).normalize()],
     qUA: dUA.map(v => limbQ(v, X, Q4()).invert()), qTH: dTH.map(v => limbQ(v, X, Q4()).invert()) };
@@ -63,7 +74,7 @@ function restOf(tpl) {
 // o.bias > 0: the upper body gets more of the push (shot, punched), < 0: the legs do (hit by a bumper). o.ignore: vehicle to ignore briefly.
 export function startRagdoll(R, vx = 0, vy = 0, vz = 0, o = {}) {
   if (R.rag) { pushRagdoll(R.rag, vx, vy, vz); return R.rag; }
-  const rest = restOf(R.tpl), grp = R.group, B = R.bones;
+  const rest = restOf(R), grp = R.group, B = R.bones;
   grp.updateWorldMatrix(true, true);
   const O = grp.getWorldPosition(new THREE.Vector3()), sx = grp.scale.x, sy = grp.scale.y;
   const p = new Float32Array(N * 3), v = new Float32Array(N * 3), bias = o.bias || 0;
@@ -80,7 +91,7 @@ export function startRagdoll(R, vx = 0, vy = 0, vz = 0, o = {}) {
   grp.position.copy(O); grp.rotation.set(0, 0, 0); grp.visible = true;
   const g = R.rag = { R, rest, O, sx, sy, p, v, x0: new Float32Array(N * 3), fl: new Float32Array(N), vy0: new Float32Array(N), ct: new Uint8Array(N), veh: [],
     hips: new THREE.Vector3(O.x + p[0] * sx, O.y + p[1] * sy, O.z + p[2] * sx), vel: new THREE.Vector3(vx, vy, vz), floorY: O.y, t: 0, restT: 0, impact: 0, asleep: false, wet: false,
-    ignoreV: o.ignore || null, ignoreT: 0.7 };
+    ignoreV: o.ignore || null, ignoreT: 0.7, rad: R.comp ? RAD.map((r, i) => { const b = R.bsc[SRC[i]]; return r * Math.max(b[0], b[2]); }) : RAD };   // (rad: point radii, thicker for a figure with thicker parts, js/rig.js setBody)
   writeBones(g);
   return g;
 }
@@ -101,7 +112,7 @@ export function stepRagdoll(g, dt) {
   writeBones(g); g.R.group.position.copy(g.O); g.R.group.rotation.set(0, 0, 0);
   g.vel.set((p[0] - ox) * g.sx / dt, (p[1] - oy) * g.sy / dt, (p[2] - oz) * g.sx / dt);
   g.hips.set(g.O.x + p[0] * g.sx, g.O.y + p[1] * g.sy, g.O.z + p[2] * g.sx);
-  g.floorY = g.O.y + (g.fl[HIPS] - RAD[HIPS]) * g.sy;
+  g.floorY = g.O.y + (g.fl[HIPS] - g.rad[HIPS]) * g.sy;
   g.restT = rest ? g.restT + dt : 0;
   if (g.restT > 1.6) { g.asleep = true; g.v.fill(0); }
 }
@@ -117,7 +128,7 @@ function substep(g, h) {
     p[k] += v[k] * h; p[k + 1] += v[k + 1] * h; p[k + 2] += v[k + 2] * h;
     const wy = O.y + p[k + 1] * sy; let f = supportY(O.x + p[k] * sx, O.z + p[k + 2] * sx, wy - 0.4);
     if (f < -0.75) { f = -0.62; if (wy < -0.3) g.wet = true; }   // bodies float
-    fl[i] = (f - O.y) / sy + RAD[i];
+    fl[i] = (f - O.y) / sy + g.rad[i];
   }
   const ca = c.ca, cb = c.cb, cl = c.cl, ck = c.ck, nc = c.nc;
   for (let it = 0; it < 6; it++) {
@@ -171,7 +182,7 @@ function statics(g) {
   const p = g.p, O = g.O, sx = g.sx, sy = g.sy;
   for (let i = 0; i < FRONT; i++) {
     const k = i * 3; probe.x = O.x + p[k] * sx; probe.z = O.z + p[k + 2] * sx;
-    if (resolveStatic(probe, RAD[i] * sx, O.y + (p[k + 1] - RAD[i]) * sy)) { p[k] = (probe.x - O.x) / sx; p[k + 2] = (probe.z - O.z) / sx; }
+    if (resolveStatic(probe, g.rad[i] * sx, O.y + (p[k + 1] - g.rad[i]) * sy)) { p[k] = (probe.x - O.x) / sx; p[k + 2] = (probe.z - O.z) / sx; }
   }
 }
 
@@ -190,13 +201,13 @@ function vehicles(g) {
     const inf = info[v.spec.model], sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), air = v.kind === 'heli' || v.kind === 'plane', car = v.kind === 'car';
     const fw = v.spec.fus || 1.0, x1 = air ? fw : inf.max.x, xm = air ? -fw : inf.min.x, z0 = inf.min.z, z1 = inf.max.z, top = inf.max.y * (air ? 0.6 : 0.93), low = top * 0.62;
     for (let i = 0; i < FRONT; i++) {
-      const k = i * 3, r = RAD[i] * sx, dx = O.x + p[k] * sx - v.pos.x, dz = O.z + p[k + 2] * sx - v.pos.z, ly = O.y + p[k + 1] * sy - v.pos.y;
+      const k = i * 3, r = g.rad[i] * sx, dx = O.x + p[k] * sx - v.pos.x, dz = O.z + p[k + 2] * sx - v.pos.z, ly = O.y + p[k + 1] * sy - v.pos.y;
       const lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
       if (lx < xm - r || lx > x1 + r || lz < z0 - r || lz > z1 + r || ly < -0.6) continue;
       const tp = car && (lz > z1 * 0.42 || lz < z0 * 0.6) ? low : top;
       if (ly > tp + r) continue;
       const dl = lx - (xm - r), dr = x1 + r - lx, db = lz - (z0 - r), df = z1 + r - lz, du = tp + r - ly, m = Math.min(dl, dr, db, df);
-      if (du < m && du < 0.4) { const f = (v.pos.y + tp - O.y) / sy + RAD[i]; if (f > fl[i]) fl[i] = f; continue; }   // lying on top of it
+      if (du < m && du < 0.4) { const f = (v.pos.y + tp - O.y) / sy + g.rad[i]; if (f > fl[i]) fl[i] = f; continue; }   // lying on top of it
       let ex = 0, ez = 0; if (m === dl) ex = -dl; else if (m === dr) ex = dr; else if (m === db) ez = -db; else ez = df;
       p[k] += (cs * ex + sn * ez) / sx; p[k + 2] += (-sn * ex + cs * ez) / sx;
     }
@@ -253,11 +264,11 @@ export function endRagdoll(R, pos, yaw) {
 }
 // call right after animate(): k = 0 frozen ragdoll pose ... 1 animation
 export function blendFromRagdoll(R, snap, k) {
-  const B = R.bones, J = R.tpl.joints[0];
+  const B = R.bones, J = (R.J || R.tpl.joints)[0];
   if (k < 1) for (let i = 0; i < B.length; i++) { _qi.copy(B[i].quaternion); B[i].quaternion.slerpQuaternions(snap.q[i], _qi, k); }
   B[0].position.set(snap.hp.x + (J.x - snap.hp.x) * k, snap.hp.y + (B[0].position.y - snap.hp.y) * k, snap.hp.z + (J.z - snap.hp.z) * k);
 }
 // drop the physics without blending (respawn)
 export function resetRagdoll(R) {
-  const J = R.tpl.joints[0]; R.rag = null; R.bones[0].position.set(J.x, J.y, J.z); R.group.rotation.set(0, 0, 0); R.fresh = true;
+  const J = (R.J || R.tpl.joints)[0]; R.rag = null; R.bones[0].position.set(J.x, J.y, J.z); R.group.rotation.set(0, 0, 0); R.fresh = true;
 }

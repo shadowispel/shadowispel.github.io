@@ -4,7 +4,7 @@ import { groundY, getH, surfaceAt, HALF } from './terrain.js';
 import { resolveStatic, supportY, lastBreak } from './collide.js';
 import { breakProp, propMass } from './props.js';
 import { makeVehicleMesh, info } from './assets.js';
-import { makePerson, animate, freePerson } from './rig.js';
+import { makePerson, animate, freePerson, seatH } from './rig.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { RC_SPECS } from './racecars.js';
@@ -99,7 +99,7 @@ export class Vehicle {
   addRider(o) {
     if (this.rider) return; const R = makePerson(o), s = this.spec.seat, k = this.kind;
     animate(R, 0, { mode: seatMode(this), recline: this.recline, crank: this.crank, cyc: this.spec.cyc, seat: s }, 0);
-    R.group.position.set(s[0], s[1] + 0.1 - R.hipsH, s[2]); this.chassis.add(R.group); this.rider = R;
+    R.group.position.set(s[0], s[1] + 0.1 - seatH(R, seatMode(this)), s[2]); this.chassis.add(R.group); this.rider = R;
   }
   removeRider() { if (this.rider) { this.chassis.remove(this.rider.group); freePerson(this.rider); this.rider = null; } }
 

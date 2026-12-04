@@ -12,7 +12,8 @@
 import { THREE, clamp, angDiff } from './util.js';
 import { G } from './state.js';
 import { SPECS, Vehicle, COLORS, seatMode as vSeat } from './vehicles.js';
-import { makePerson, animate, setGun, setVest, setHelmet, freePerson } from './rig.js';
+import { makePerson, animate, setGun, setVest, setHelmet, freePerson, BODY, seatH, shoulderLift } from './rig.js';
+import { cleanLook, lookOpts as personOpts } from './look.js';
 import { COP, SWAT } from './npc.js';
 import { police, lightBar } from './police.js';
 import { startRagdoll, stepRagdoll, endRagdoll, blendFromRagdoll, resetRagdoll } from './ragdoll.js';
@@ -25,7 +26,7 @@ import { GN } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '6';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '7';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];
@@ -43,7 +44,7 @@ const $ = id => document.getElementById(id);
 let aloneT = 0, healMs = 15000, liveSince = 0, mod = null, net = null, on = lsGet(LS_ON, '1') !== '0', failed = false, retryT = 0, lastSend = 0, lastStep = 0, todT = 0, todErr = 0, wasDead = false, lastHit = null, nidN = 0, hudTxt = '', idleTick = null, bgStop = null;
 const remotes = new Map(), RL = [], parked = [], rockets = [], dmgBudget = new Map();
 const stats = { sent: 0, bytes: 0, recv: 0, pbytes: 0, pmsgs: 0, ev: { shot: 0, boom: 0, hit: 0, died: 0, phit: 0, pdie: 0 } };
-export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; }, ridersIn: v => RL.some(r => r.rv === v && performance.now() - r.lastRecv < 3000) };   // (ridersIn: another player rides along in our vehicle v – js/economy.js garage)
+export const online = { remotes, parked, stats, get own() { return own; }, get net() { return net; }, step, connect, disconnect, get on() { return on; }, ridersIn: v => RL.some(r => r.rv === v && performance.now() - r.lastRecv < 3000), buildPerson: (r, meta) => buildPerson(r, meta), metaOk: m => !!V && lookSchema()(m) };   // (buildPerson, metaOk: tests / console)   // (ridersIn: another player rides along in our vehicle v – js/economy.js garage)
 
 // ---------------- schemas ----------------
 let V, isId;
@@ -72,14 +73,20 @@ function defineAll() {
   net.on('peerjoin', p => { if (p && p.id) setTimeout(() => sendDestList(p.id), 1500 + Math.random() * 1500); });
   net.onMsg('tod', t => { if (!net.isHost) todErr = ((t - G.time + 36) % 24) - 12; });
 }
-const lookSchema = () => V.obj({ m: V.str(24, /^[a-z_]*$/), c: V.nums(9, 0, 0xffffff), s: V.str(8, /^[a-z]*$/), b: V.str(10, /^[a-z]*$/), o: V.arr(V.str(24, /^[a-z_]+$/), 12), h: V.num(0.8, 1.2), w: V.num(0.8, 1.3) });
-function myLook() {
-  const L = G.player.person.look, n = x => clamp(Math.round(+x || 0), 0, 0xffffff);
-  return { m: String(L.model || ''), c: [L.skin, L.hair, L.shirt, L.pants, L.shoes, L.acc, L.jacket, L.skirtCol, L.iris].map(n), s: L.sleeve || 'tee', b: L.bottom || 'trousers', o: (L.on || []).slice(0, 12), h: L.h || 1, w: L.w || 1 };
+// the look (js/look.js, edited in js/creator.js): model, 9 colours, sleeve, bottom, overlays, height, girth, body proportions (rig.js BODY order), cosmetic helmet
+const lookSchema = () => V.obj({ m: V.str(24, /^[a-z_]*$/), c: V.nums(9, 0, 0xffffff), s: V.str(8, /^[a-z]*$/), b: V.str(10, /^[a-z]*$/), o: V.arr(V.str(24, /^[a-z_]+$/), 12), h: V.num(0.8, 1.2), w: V.num(0.8, 1.3),
+  p: V.nums(BODY.length, 0.75, 1.35), g: V.int(0, 1) });
+export function myLook() {
+  const L = G.player.person.look, n = x => clamp(Math.round(+x || 0), 0, 0xffffff), r = x => Math.round(x * 100) / 100;
+  return { m: String(L.model || ''), c: [L.skin, L.hair, L.shirt, L.pants, L.shoes, L.acc, L.jacket, L.skirtCol, L.iris].map(n), s: L.sleeve || 'tee', b: L.bottom || 'trousers', o: (L.on || []).slice(0, 12), h: r(clamp(L.h || 1, 0.8, 1.2)), w: r(clamp(L.w || 1, 0.8, 1.3)),
+    p: BODY.map(k => r(clamp(L.body ? L.body[k] : 1, 0.75, 1.35))), g: L.helmet ? 1 : 0 };
 }
-function lookOpts(m) {
+// meta -> makePerson options; everything clamped again (js/look.js cleanLook) on top of the schema
+export function lookOpts(m) {
   if (!m) return { sex: 'm' };
-  const c = m.c; return { model: m.m, skin: c[0], hair: c[1], shirt: c[2], pants: c[3], shoes: c[4], acc: c[5], jacket: c[6], skirtCol: c[7], iris: c[8], sleeve: m.s, bottom: m.b, on: m.o, h: m.h, w: m.w };
+  const c = m.c, body = {}; BODY.forEach((k, i) => { body[k] = Array.isArray(m.p) ? m.p[i] : 1; });
+  const L = { model: m.m, skin: c[0], hair: c[1], shirt: c[2], pants: c[3], shoes: c[4], acc: c[5], jacket: c[6], skirtCol: c[7], iris: c[8], sleeve: m.s, bottom: m.b, on: m.o, h: m.h, w: m.w, body, helmet: m.g === 1 };
+  return L.model && /^char_/.test(L.model) ? personOpts(cleanLook(L)) : { ...L, model: undefined, body: null };   // (an unknown model: a random figure, as before)
 }
 
 // ---------------- connection ----------------
@@ -103,6 +110,7 @@ export function initOnline() {
   G.mp = online;
   G.onDestruct = r => { if (others()) send('dh', recMsg(r)); };
   G.onPropBroken = (c, vx, vz) => { if (others()) send('dp', { p: [r2(c.x), r2(c.z)], v: [r2(clamp(vx, -80, 80)), r2(clamp(vz, -80, 80))] }); };
+  G.onLookChange = () => { if (net) try { net.setMeta(myLook()); } catch (e) { /* ignorera */ } };   // a new look from the character creator (js/player.js setLook)
   G.mpRay = mpRay; G.mpMelee = mpMelee; G.mpBlast = mpBlast; G.mpNear = mpNear; G.mpBlips = mpBlips; G.mpBoard = board; G.mpUnboard = unboard;
   const prevFire = G.onGunfire; G.onGunfire = pos => { if (prevFire) prevFire(pos); onLocalFire(pos); };
   buildUI();
@@ -243,8 +251,13 @@ function getRemote(id) {
 }
 function buildPerson(r, meta) {
   const key = meta ? JSON.stringify(meta) : ''; if (r.R && key === r.lookKey) return; r.lookKey = key;
-  if (r.R) { if (r.R.group.parent) r.R.group.parent.remove(r.R.group); freePerson(r.R); }
-  r.R = makePerson(lookOpts(meta)); r.rag = null; r.rise = null; r.gunK = -2; r.vest = false; G.scene.add(r.R.group);
+  const old = r.R, R = r.R = makePerson(lookOpts(meta)), g = R.group; r.rag = null; r.rise = null; r.gunK = -2; r.vest = false;   // (gun and vest are put back by updateRemote)
+  if (old) {   // the look changed mid-game (js/creator.js): the new figure takes the old one's place, seat and pose; a ragdoll starts over
+    const og = old.group, p = og.parent && !old.rag ? og.parent : G.scene; p.add(g); g.position.copy(og.position); g.rotation.copy(og.rotation); g.visible = og.visible;
+    if (p !== G.scene) { const v = r.veh ? r.veh.v : r.rv, m = v ? vSeat(v) : 'sit'; g.position.y += seatH(old, m) - seatH(R, m); } else if (old.rag) g.rotation.set(0, 0, 0);
+    if (!old.rag) { for (let i = 0; i < R.bones.length; i++) R.bones[i].quaternion.copy(old.bones[i].quaternion); R.cur.set(old.cur); R.fresh = false; }
+    if (og.parent) og.parent.remove(og); freePerson(old);
+  } else G.scene.add(g);
 }
 function removeRemote(r) {
   const R = r.R; if (R) { if (R.group.parent) R.group.parent.remove(R.group); freePerson(R); }
@@ -794,7 +807,7 @@ function board() {
 }
 function seatRider() {
   const P = G.player.person, g = P.group, v = ride.v, q = seatsOf(v)[ride.seat];
-  if (g.parent !== v.chassis) v.chassis.add(g); g.position.set(q[0], q[1] + 0.1 - P.hipsH, q[2]); g.rotation.set(0, 0, 0); P.fresh = true; g.visible = v.kind !== 'plane' || !!v.spec.showPilot;
+  if (g.parent !== v.chassis) v.chassis.add(g); g.position.set(q[0], q[1] + 0.1 - seatH(P, vSeat(v)), q[2]); g.rotation.set(0, 0, 0); P.fresh = true; g.visible = v.kind !== 'plane' || !!v.spec.showPilot;
 }
 // out of the seat, by the same rules as a driver bailing out (js/player.js leave: steps out slow, tumbles fast, free fall high up, swims from boats)
 function unboard(force, why = 'F') {
@@ -902,20 +915,21 @@ function updateRemote(r, dt) {
   const vest = (c.f & F_VEST) !== 0; if (vest !== r.vest) { r.vest = vest; setVest(R, vest); }
   if (c.pu > r.punch0 + 0.5 && r.dist < 25) sfx.swish(); r.punch0 = c.pu;
   // chute
-  if ((c.f & F_CHUTE) && !far) { if (!r.chute) { r.chute = chuteMesh(); r.chuteT = 0; G.scene.add(r.chute); } r.chuteT += dt; const sc = Math.min(1, 0.15 + r.chuteT * 1.8); r.chute.scale.set(sc, Math.min(1, 0.35 + r.chuteT * 1.4), sc); r.chute.position.set(c.x, c.y, c.z); r.chute.rotation.set(0, c.yaw, c.rz, 'YXZ'); }
+  if ((c.f & F_CHUTE) && !far) { if (!r.chute) { r.chute = chuteMesh(); r.chuteT = 0; G.scene.add(r.chute); } r.chuteT += dt; const sc = Math.min(1, 0.15 + r.chuteT * 1.8); r.chute.scale.set(sc, Math.min(1, 0.35 + r.chuteT * 1.4), sc); r.chute.position.set(c.x, c.y + shoulderLift(R), c.z); r.chute.rotation.set(0, c.yaw, c.rz, 'YXZ'); }
   else if (r.chute) { G.scene.remove(r.chute); r.chute = null; }
   g.visible = r.shown;
   if (RV) {
     const S = seatsOf(RV), q = S[clamp(c.rs - 1, 0, Math.max(0, S.length - 1))] || RV.spec.seat;
     if (R.rag) { resetRagdoll(R); R.rag = null; } r.rise = null;
-    if (g.parent !== RV.chassis) { resetRagdoll(R); RV.chassis.add(g); R.fresh = true; }   // (resetRagdoll also puts the hips back if a get-up blend was cut short) g.position.set(q[0], q[1] + 0.1 - R.hipsH, q[2]); g.rotation.set(0, 0, 0);
+    if (g.parent !== RV.chassis) { resetRagdoll(R); RV.chassis.add(g); R.fresh = true; }   // (resetRagdoll also puts the hips back if a get-up blend was cut short)
+    g.position.set(q[0], q[1] + 0.1 - seatH(R, vSeat(RV)), q[2]); g.rotation.set(0, 0, 0);   // (this line used to sit inside the comment above, so a passenger was never put on the seat)
     g.visible = r.shown && RV.inScene && (RV.kind !== 'plane' || !!RV.spec.showPilot);
     r.pos.copy(RV.pos); r.vel.copy(RV.vel);
     if (!far) { anim.mode = vSeat(RV); anim.crank = 0; anim.cyc = RV.spec.cyc; anim.seat = RV.spec.seat; anim.steer = 0; anim.recline = RV.recline; anim.phase = 0; anim.aim = false; anim.punch = 0; anim.reload = 0; anim.throwing = 0; anim.time = G.now; animate(R, dt, anim, 10); }
   } else if (r.veh) {
     const v = r.veh.v, s = v.spec.seat;
     if (R.rag) { resetRagdoll(R); R.rag = null; } r.rise = null;
-    if (g.parent !== v.chassis) { v.chassis.add(g); g.position.set(s[0], s[1] + 0.1 - R.hipsH, s[2]); g.rotation.set(0, 0, 0); R.fresh = true; }
+    if (g.parent !== v.chassis) { v.chassis.add(g); g.position.set(s[0], s[1] + 0.1 - seatH(R, vSeat(v)), s[2]); g.rotation.set(0, 0, 0); R.fresh = true; }
     r.pos.set(c.q[0], c.q[1], c.q[2]); r.vel.set(c.q[7], c.q[8], c.q[9]);
     if (!far) { anim.mode = vSeat(v); anim.crank = v.crank; anim.cyc = v.spec.cyc; anim.seat = v.spec.seat; anim.steer = c.q[12]; anim.recline = v.recline; anim.phase = 0; anim.aim = false; anim.punch = 0; anim.reload = 0; anim.throwing = 0; anim.time = G.now; animate(R, dt, anim, 10); }
   } else {

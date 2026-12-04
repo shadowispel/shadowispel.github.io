@@ -2,7 +2,8 @@ import { THREE, clamp, lerp, angDiff } from './util.js';
 import { G } from './state.js';
 import { groundY, getH, HALF } from './terrain.js';
 import { resolveStatic, supportY, pointBlocked, rayStatic } from './collide.js';
-import { makePerson, animate, setGun } from './rig.js';
+import { makePerson, animate, setGun, setGear, freePerson, seatH, shoulderLift } from './rig.js';
+import { loadLook, lookOpts, cleanLook } from './look.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw, resetRagdoll } from './ragdoll.js';
 import { sfx } from './audio.js';
 import { SPOTS } from './city.js';
@@ -32,7 +33,8 @@ const quick = v => v.kind === 'cycle' || v.kind === 'boat';   // no doors: you j
 
 export class Player {
   constructor() {
-    this.person = makePerson({ model: 'char_m_avg', sex: 'm', fixed: true, shirt: 0xf2f2f2, sleeve: 'tee', bottom: 'trousers', pants: 0x27324a, skin: 0xe0ac80, hair: 0x2a1c12, shoes: 0xe8e8e8, on: ['hair_short'] });
+    this.person = makePerson(lookOpts(loadLook()));   // the saved look from the character creator (js/creator.js, js/look.js); the old fixed look when nothing is saved
+    this.pendingLook = null;
     G.scene.add(this.person.group);
     this.pos = new THREE.Vector3(SPOTS.start.x, 0, SPOTS.start.z); this.pos.y = groundY(this.pos.x, this.pos.z);
     this.vy = 0; this.yaw = 0; this.hp = 100; this.armor = 0; this.vehicle = null; this.phase = 0; this.onGround = true;
@@ -41,6 +43,25 @@ export class Player {
     this.chute = null; this.chuteMesh = null; this.chuteLean = 0; this.freefall = false; this.tilt = 0; this.fx = 0; this.fz = 0;
   }
   get inVehicle() { return !!this.vehicle; }
+  // a new look from the character creator: the figure is rebuilt in place (weapon, vest, pose, seat, visibility kept).
+  // Not while dead, ragdolling, getting up or getting in / out of a vehicle: then it waits (pendingLook) and is applied as soon as that is over. Returns true when applied now.
+  get lookSafe() { return !this.dead && !this.rag && !this.rise && !this.seq; }
+  setLook(look) {
+    look = cleanLook(look);
+    if (!this.lookSafe) { this.pendingLook = look; return false; }
+    this.pendingLook = null;
+    const old = this.person, og = old.group, P = makePerson(lookOpts(look)), g = P.group;
+    (og.parent || G.scene).add(g); g.position.copy(og.position); g.rotation.copy(og.rotation); g.visible = og.visible;
+    const sv = this.vehicle || G.mpRideV; if (sv && og.parent && og.parent !== G.scene) { const m = seatMode(sv); g.position.y += seatH(old, m) - seatH(P, m); }   // seated on a vehicle: the hips stay on the seat
+    for (let i = 0; i < P.bones.length; i++) P.bones[i].quaternion.copy(old.bones[i].quaternion);
+    P.bones[0].position.y = P.hipsY + (old.bones[0].position.y - old.hipsY); P.cur.set(old.cur); P.fresh = false; P.seed = old.seed;
+    if (old.gun && old.gunModel) setGun(P, old.gunModel, old.gunScale);
+    if (old.vest && old.vest.visible) setGear(P, 'vest', true);
+    if (og.parent) og.parent.remove(og); freePerson(old);
+    this.person = P;
+    if (G.onLookChange) G.onLookChange();   // (js/online.js: tell the other players)
+    return true;
+  }
   get busy() { return !!this.seq || !!this.rag || !!this.rise; }
   get down() { return !!this.rag || !!this.rise; }
 
@@ -139,7 +160,7 @@ export class Player {
   }
   sit(v) {   // attach the character to the seat
     const g = this.person.group, s = v.spec.seat;
-    v.chassis.add(g); g.position.set(s[0], s[1] + 0.1 - this.person.hipsH, s[2]); g.rotation.set(0, 0, 0);
+    v.chassis.add(g); g.position.set(s[0], s[1] + 0.1 - seatH(this.person, seatMode(v)), s[2]); g.rotation.set(0, 0, 0);
     g.visible = v.kind !== 'plane' || !!v.spec.showPilot;
   }
   updateSeq(dt) {
@@ -172,7 +193,7 @@ export class Player {
         g.position.copy(this.pos); g.rotation.set(0, this.yaw + (s.t >= 0.22 ? s.side * 0.7 : 0), 0);
         if (s.t >= 0.5) { s.phase = 'in'; s.t = 0; s.from.copy(this.pos); s.yaw0 = this.yaw; }
       } else if (s.phase === 'in') {
-        const T = v.kind === 'cycle' ? 0.3 : 0.5, k = ease(Math.min(1, s.t / T)); v.seatWorld(tmp); tmp.y += 0.1 - P.hipsH;
+        const T = v.kind === 'cycle' ? 0.3 : 0.5, k = ease(Math.min(1, s.t / T)); v.seatWorld(tmp); tmp.y += 0.1 - seatH(P, seatMode(v));
         g.position.lerpVectors(s.from, tmp, k); g.position.y += Math.sin(k * Math.PI) * (v.kind === 'boat' ? 0.7 : 0.18);
         g.rotation.set(0, s.yaw0 + angDiff(v.yaw, s.yaw0) * k, 0);
         animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
@@ -188,7 +209,7 @@ export class Player {
         animate(P, dt, { mode: seatMode(v), recline: v.recline }, 10);
         if (s.t >= 0.24 || v.kind !== 'car') {
           v.driver = null; this.vehicle = null; G.scene.add(g); g.visible = true;
-          v.seatWorld(s.from); s.from.y += 0.1 - P.hipsH; s.phase = 'out'; s.t = 0;
+          v.seatWorld(s.from); s.from.y += 0.1 - seatH(P, seatMode(v)); s.phase = 'out'; s.t = 0;
         }
       } else if (s.phase === 'out') {
         const k = ease(Math.min(1, s.t / 0.45)); if (s.to) tmp.copy(s.to); else { v.doorPoint(s.side, tmp); tmp.y = Math.max(groundY(tmp.x, tmp.z), v.pos.y - 0.4); }
@@ -221,6 +242,7 @@ export class Player {
   }
 
   update(dt) {
+    if (this.pendingLook && this.lookSafe) this.setLook(this.pendingLook);
     const k = G.keys, P = this.person;
     if (!this.dead && this.hp < 100 && G.now - (this.hurtAt ?? -99) > 7) this.hp = Math.min(100, this.hp + dt * 4);   // health comes back after 7 s without taking damage
     if (this.rag) {
@@ -319,8 +341,8 @@ export class Player {
     animate(P, dt, { mode, phase: this.phase, time: G.now, aim: aiming && !this.swim && !this.chute && !this.freefall && !(this.reloadP > 0), aimPitch: G.camPitch, punch: this.punchT, reload: this.reloadP || 0, throwing: this.throwT || 0 });
     if (P.step && this.onGround) sfx.step && sfx.step(run);
     P.group.position.copy(this.pos); P.group.rotation.set(this.swim ? 1.25 : this.tilt, this.yaw, this.chute ? this.chuteLean : 0, 'YXZ');
-    if (this.chute) { const c = this.chute; c.t += dt; const sc = Math.min(1, 0.15 + c.t * 1.8); c.g.scale.set(sc, Math.min(1, 0.35 + c.t * 1.4), sc); c.g.position.copy(this.pos); c.g.rotation.set(0, this.yaw, this.chuteLean, 'YXZ'); }
-    if (this.swim) P.group.position.y += 0.75;
+    if (this.chute) { const c = this.chute; c.t += dt; const sc = Math.min(1, 0.15 + c.t * 1.8); c.g.scale.set(sc, Math.min(1, 0.35 + c.t * 1.4), sc); c.g.position.copy(this.pos); c.g.position.y += shoulderLift(P); c.g.rotation.set(0, this.yaw, this.chuteLean, 'YXZ'); }
+    if (this.swim) { const d = P.fit ? P.J[1].y * P.look.h - 1.068 : 0; P.group.position.y += 0.75 - (Math.abs(d) < 0.02 ? 0 : 0.315 * d); }   // (a longer / shorter body from the creator: the chest stays at the surface)
   }
 
   drive(dt) {
@@ -352,8 +374,10 @@ export function updateCamera(dt) {
       const wantP = v.kind === 'plane' ? clamp(0.2 - v.pitch * 0.6, -0.5, 0.9) : 0.26;
       G.camPitch += (wantP - G.camPitch) * Math.min(1, dt * 1.5);
     }
-  } else if (G.scoped) { dist = 0.05; ty = 1.66; p.camDist = dist; }
-  else { dist = G.mouse.right ? 2.5 : 4.4; ty = 1.6; }
+  } else {   // on foot: the camera height follows the neck of a taller / shorter figure (js/creator.js); 0 for the default look
+    const P = p.person, n = P.J[2].y * P.look.h - 1.511, dy = Math.abs(n) < 0.03 ? 0 : clamp(n, -0.4, 1.0);
+    if (G.scoped) { dist = 0.05; ty = 1.66 + dy; p.camDist = dist; } else { dist = (G.mouse.right ? 2.5 : 4.4) + Math.max(0, dy) * 1.2; ty = 1.6 + dy; }
+  }
   p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
   if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV && !G.trainRide) p.person.group.visible = !G.scoped;
   const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
