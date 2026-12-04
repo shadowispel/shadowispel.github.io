@@ -6,9 +6,9 @@
 //    every other vehicle, so damage, lamps and the car customizer just work. The cannon (yaw) and its barrel (pitch) are their own nodes.
 //  - The engine replaces the fire van parked in the left bay. A long vehicle in a world of circles: extra collision probes at both ends.
 //  - Water cannon: hold the right mouse button (the left one is the drive-by gun) or VATTEN on touch screens. The stream goes where the
-//    camera looks (35 m at most, in an arc around the truck), knocks people over, shoves cars, topples light street furniture and cools
+//    camera looks (55 m at most, in an arc around the truck), knocks people over, shoves cars, topples light street furniture and cools
 //    fires. It never hurts anyone by itself and never calls the police.
-//  - Call-outs: drive the engine through the glowing ring in front of the station; a fire starts at one of the hand-picked sites below.
+//  - Call-outs: drive the engine through the glowing ring in front of the shut gate; a fire starts at one of the hand-picked sites below.
 //  - Only on the island: the Gnesta world has no fire station (the model is still registered so another player's engine can be shown).
 import { THREE, clamp, angDiff } from './util.js';
 import { G } from './state.js';
@@ -24,7 +24,7 @@ import { sfx } from './audio.js';
 import { GN } from './gnesta_map.js';
 
 const TYPE = 'brandbil', MODEL = 'firetruck';
-const RANGE = 35, V0 = 19.5, GRAV = 9.8, YAWMAX = 2.4, PIV = [0, 3.18, 1.5];   // cannon reach (m), muzzle speed, the arc it can turn (rad either side of ahead), pivot in the model
+const RANGE = 55, V0 = 24.5, GRAV = 9.8, YAWMAX = 2.4, PIV = [0, 3.18, 1.5];   // cannon reach (m), muzzle speed, the arc it can turn (rad either side of ahead), pivot in the model
 // The call-out sites: checked in the running game (dry land, flat, next to a road, nothing built within 7 m). k: gras / bil / cont
 const SITES = [
   { n: 'Gräsbrand i Villastaden', k: 'gras', x: -1238, z: 735 },
@@ -130,7 +130,7 @@ let on = false, S = null, placed = false, placeWait = 0, scanT = 0, homeT = 0, l
 const trucks = [];
 let beaconOff, beaconA, beaconB, beaconGeo, ring = null, ringC = null, armed = true, mission = null, fire = null, oldFire = null, oldT = 0, hudEl = null, btnEl = null, btnHeld = false, lights = [];
 const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), nz = new THREE.Vector3(), impact = new THREE.Vector3(), sdir = new THREE.Vector3();
-const poly = []; for (let i = 0; i < 64; i++) poly.push(new THREE.Vector3());
+const poly = []; for (let i = 0; i < 80; i++) poly.push(new THREE.Vector3());
 let polyN = 0, tHit = 0, hitVeh = null, streamOK = false;
 const isTruck = v => v && v.type === TYPE;
 
@@ -277,7 +277,7 @@ function traceStream(v) {
   sdir.set(Math.sin(wy) * ce, Math.sin(b.pitch), Math.cos(wy) * ce);
   v.toWorld(PIV[0], PIV[1], PIV[2], poly[0]).addScaledVector(sdir, 0.95);
   const o = poly[0], near = [];
-  for (const w of G.vehicles) if (w !== v && w.active && !w.destroyed && w.pos.distanceToSquared(o) < 45 * 45) near.push(w);
+  for (const w of G.vehicles) if (w !== v && w.active && !w.destroyed && w.pos.distanceToSquared(o) < 65 * 65) near.push(w);
   polyN = 1; hitVeh = null; tHit = 0; const DT = 0.06;
   for (let i = 1; i < poly.length; i++) {
     const t = i * DT, a = poly[i - 1], q = poly[i].set(o.x + sdir.x * V0 * t, o.y + sdir.y * V0 * t - 0.5 * GRAV * t * t, o.z + sdir.z * V0 * t);
@@ -297,7 +297,7 @@ function applyStream(v, dt) {
   const P = impact, ux = sdir.x, uz = sdir.z, ul = Math.hypot(ux, uz) || 1, fx_ = ux / ul, fz_ = uz / ul;
   // people: in the splash or in the path of the jet
   for (const n of G.peds) {
-    if (n.dead || n.pos.distanceToSquared(poly[0]) > 45 * 45) continue;
+    if (n.dead || n.pos.distanceToSquared(poly[0]) > 65 * 65) continue;
     let hit = Math.hypot(n.pos.x - P.x, n.pos.z - P.z) < 2.0 && Math.abs(n.pos.y + 0.9 - P.y) < 2.2;
     if (!hit) for (let i = 1; i < polyN; i++) { const q = poly[i]; if (Math.abs(q.x - n.pos.x) < 0.8 && Math.abs(q.z - n.pos.z) < 0.8 && q.y > n.pos.y - 0.2 && q.y < n.pos.y + 1.9) { hit = true; break; } }
     if (!hit) continue;
@@ -448,8 +448,8 @@ function updateLights() {
 }
 
 // ---------------- the call-out ring and the missions ----------------
-function buildRing(scene) {
-  const [x, z] = S.W(-7, -8); ringC = { x, z, y: S.y, r: 3.6 };
+function buildRing(scene) {   // (in front of the shut gate 1: the engine drives out of bays 2 and 3 without starting a call-out)
+  const [x, z] = S.W(-13.5, -8); ringC = { x, z, y: S.y, r: 3.6 };
   const g = new THREE.Group(); g.position.set(x, S.y, z);
   const fade = document.createElement('canvas'); fade.width = 4; fade.height = 64; const c = fade.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#000'); gr.addColorStop(0.55, '#3a1004'); gr.addColorStop(1, '#ff5a1a'); c.fillStyle = gr; c.fillRect(0, 0, 4, 64);
   const ft = new THREE.CanvasTexture(fade); ft.colorSpace = THREE.SRGBColorSpace;   // (added on top of the scene: black at the top fades the wall out)
