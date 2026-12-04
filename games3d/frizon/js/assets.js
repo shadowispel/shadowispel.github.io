@@ -204,7 +204,7 @@ export function updateLightPools(scene, cam, skip) {
   glare.geometry.setDrawRange(0, m); glare.geometry.attributes.position.needsUpdate = glare.geometry.attributes.color.needsUpdate = true; glare.visible = m > 0;
 }
 const GLOW = { headlight: [1, 0.93, 0.75], taillight: [1, 0.06, 0.03] };
-function mergeVehicle(t, name) {
+export function mergeVehicle(t, name) {   // (exported for the fire engine built in js/brandbil.js)
   const inv = new THREE.Matrix4(), mm = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   const SI = styleInfo[name] = { rim: false, stripe: false, glass: false, plates: [] }, pb = [[1e9, 1e9, 1e9, -1e9, -1e9, -1e9, 0], [1e9, 1e9, 1e9, -1e9, -1e9, -1e9, 0]];
   t.updateMatrixWorld(true);
