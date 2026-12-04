@@ -53,7 +53,7 @@ function sizeUp() { u = Math.max(44, Math.min(74, Math.min(innerWidth, innerHeig
 
 function build() {
   root = document.createElement('div'); root.id = 'touch';
-  root.innerHTML = '<div id="tstick"><i id="tknob"></i></div><div id="tsys"><b data-b="pause">❚❚</b><b data-b="map">KARTA</b><b data-b="help">?</b></div><div id="twhint">Tryck på ett vapen · mitten stänger</div>';
+  root.innerHTML = '<div id="tstick"><i id="tknob"></i></div><div id="tsys"><b data-b="pause">❚❚</b><b data-b="zout" class="mz">−</b><b data-b="map">KARTA</b><b data-b="zin" class="mz">+</b><b data-b="help">?</b></div><div id="twhint">Tryck på ett vapen · mitten stänger</div>';
   for (const d of DEFS) {
     const e = document.createElement('div'); e.className = 'tb' + (d.cls ? ' ' + d.cls : ''); e.dataset.b = d.id; e.style.display = 'none';
     e.innerHTML = (d.icon ? '<svg viewBox="0 0 64 32"><path/></svg>' : '') + '<span>' + (d.label || '') + '</span><small>' + (d.sub || '') + '</small>';
@@ -89,6 +89,7 @@ function down(e) {
     if (id === 'aim') aimOn = !aimOn;
     else if (id === 'reload') reload();
     else if (id === 'map') hud.toggleMap();
+    else if (id === 'zin' || id === 'zout') hud.zoomMap(id === 'zin' ? 1 : -1);
     else if (id === 'help') hud.toggleHelp();
     else if (id === 'pause' && hooks.setPaused) hooks.setPaused(true);
   }
@@ -152,6 +153,7 @@ export function touchUpdate() {
   if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act, vk }); }
   if (curIcon !== inv.cur) { curIcon = inv.cur; wIcon.setAttribute('d', ICONS[inv.cur] || ''); }
   root.querySelector('[data-b=aim]').classList.toggle('lit', aimOn);
+  root.classList.toggle('map', hud.mapOpen());   // the + / − zoom buttons beside KARTA
   if (!root.classList.contains('live')) root.classList.add('live');
 }
 function layout(s) {

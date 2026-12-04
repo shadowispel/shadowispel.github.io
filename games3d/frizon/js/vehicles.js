@@ -436,7 +436,7 @@ export function updateVehicles(dt) {
     v.setScene(active); v.active = active;
     if (v.destroyed && v.wreckT <= 0) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (v.home) respawnQ.push({ ...v.home, t: G.now + 30 }); continue; }
     if (v.npc && !active) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (G.onVehicleRemoved) G.onVehicleRemoved(v); continue; }
-    if (active && !v.asleep) v.update(dt);
+    if (active && !v.asleep) { const n = v.kind === 'car' ? Math.min(4, Math.ceil(v.speed * dt / 1.6)) : 1; if (n > 1) for (let k = 0; k < n && !v.destroyed; k++) v.update(dt / n); else v.update(dt); }   // a very fast car moves in steps of at most 1.6 m so it cannot pass through a wall
   }
   // vehicle vs vehicle
   for (let i = 0; i < list.length; i++) {

@@ -133,6 +133,8 @@ html.touch #touch.live { display: block; }
 #tsys { position: absolute; top: calc(var(--st) + 6px); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 #tsys b { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * .95); height: calc(var(--u) * .72); padding: 0 8px; border-radius: 9px; background: rgba(10,16,24,.4); border: 1.5px solid rgba(255,255,255,.4); font: 800 calc(var(--u) * .24) system-ui, sans-serif; color: #fff; }
 #twhint { display: none; position: absolute; left: 0; right: 0; bottom: calc(var(--sb) + 10px); text-align: center; font-size: 15px; font-weight: 600; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#tsys b.mz { display: none; font-size: calc(var(--u) * .4); }
+#touch.map #tsys b.mz { display: flex; }
 #touch.wheel .tb, #touch.wheel #tsys, #touch.wheel #tstick { visibility: hidden; }
 #touch.wheel #twhint { display: block; }
 /* HUD on touch screens: minimap top-left, everything smaller and clear of notches */

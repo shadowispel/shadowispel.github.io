@@ -180,6 +180,7 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Digit')) { const k = ORDER[+e.code.slice(5) - 1]; if (k) select(k); }
   else if (e.code === 'KeyR') reload();
   else if (e.code === 'KeyM') hud.toggleMap();
+  else if (hud.mapOpen() && (e.key === '+' || e.key === '-' || e.code === 'NumpadAdd' || e.code === 'NumpadSubtract')) hud.zoomMap(e.key === '+' || e.code === 'NumpadAdd' ? 1 : -1);
   else if (e.code === 'KeyH') hud.toggleHelp();
   else if (e.code === 'KeyN') { setMuted(!isMuted()); hud.msg(isMuted() ? 'Ljud av' : 'Ljud på'); }
   else if (e.code === 'KeyT') { G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); }
@@ -190,7 +191,8 @@ addEventListener('mousemove', e => { if (G.paused) return; if (G.wheelOpen) { wh
 addEventListener('mousedown', e => { if (G.started && hud.helpOpen()) { hud.toggleHelp(); return; } if (G.paused || !G.started || e.target !== canvas) return; if (e.button === 0) G.mouse.left = true; if (e.button === 2) G.mouse.right = true; });
 addEventListener('mouseup', e => { if (e.button === 0) G.mouse.left = false; if (e.button === 2) G.mouse.right = false; });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', e => { if (!G.paused && G.started) cycle(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+let mapWheel = 0, mapWheelT = 0;   // with the big map open the scroll wheel zooms it (a trackpad sends a stream of small steps: one zoom step per 80 units, at most every 0.12 s)
+addEventListener('wheel', e => { if (G.paused || !G.started) return; if (!hud.mapOpen()) { cycle(e.deltaY > 0 ? 1 : -1); return; } mapWheel += e.deltaY; const t = performance.now(); if (Math.abs(mapWheel) >= 80 && t - mapWheelT > 120) { hud.zoomMap(mapWheel < 0 ? 1 : -1); mapWheel = 0; mapWheelT = t; } }, { passive: true });
 addEventListener('resize', () => {
   if (!G.renderer) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
   if (touch.on && G.Q) { basePR = calcPR(); G.renderer.setPixelRatio(basePR * resScale); if (innerHeight > innerWidth) setPaused(true); }   // turned to portrait: the "Vrid telefonen" overlay covers the game

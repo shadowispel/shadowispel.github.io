@@ -25,7 +25,7 @@ import { GN } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '5';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '6';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];

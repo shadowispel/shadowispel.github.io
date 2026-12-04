@@ -35,12 +35,17 @@ const FJ = [
 ];
 export const RC_IDS = FJ.map(f => f[0]);
 const OFF = { Terräng: 0.9, Rally: 0.8, Kompakt: 0.5, Klassiker: 0.45, El: 0.45, Sport: 0.4, Muskel: 0.4, Super: 0.35 };
-// FRIZON scale: top speed 47..71 -> 33..70 m/s, accel 8..14 -> acc 7..18, grip 13.6..17.8 -> 6.3..9.7 minus a bit for cars that like to drift;
+// FRIZON scale: top speed 47..71 -> max 33..70 m/s (the everyday cars; the fast ones: TOP below), accel 8..14 -> acc 7..18, grip 13.6..17.8 -> 6.3..9.7 minus a bit for cars that like to drift;
 // seat / roof / pass are filled in from the built model (buildRaceCar)
 export const RC_SPECS = {}, RC_PRICE = {}, RC_SELL = {};
+// The fast ones are a level above FRIZON's own cars: the speed they really reach on a straight road, km/h (the old sports car does about 175).
+// A car levels off where its pull acc * (1 - v / max) meets the rolling drag 0.1 * v (js/vehicles.js), so max is solved from that; the four
+// fastest also pull harder so they get there in about a kilometre.
+const TOP = { norrsken: 310, ion: 300, valkyria: 295, stormfagel: 280, aurora: 250, aska: 235, vraken: 215, tempesta: 215, kaze: 212, bison: 210, blixten: 208, falk: 200, lodjuret: 185 };
+const PULL = { norrsken: 1.25, ion: 1.25, valkyria: 1.25, stormfagel: 1.25 };
 for (const [id, name, klass, top, accel, grip, mass, drift, price] of FJ) {
-  const D = CAR_DEFS[id], m = 0.5 + 0.75 * mass, r2 = n => Math.round(n * 100) / 100;
-  RC_SPECS[id] = { seat: [0.36, 0.45, 0], model: 'rc_' + id, kind: 'car', max: r2(33 + (top - 47) * 37 / 24), acc: r2(7 + (accel - 8) * 11 / 6),
+  const D = CAR_DEFS[id], m = 0.5 + 0.75 * mass, r2 = n => Math.round(n * 100) / 100, acc = r2((7 + (accel - 8) * 11 / 6) * (PULL[id] || 1));
+  RC_SPECS[id] = { seat: [0.36, 0.45, 0], model: 'rc_' + id, kind: 'car', max: r2(TOP[id] ? 1 / (3.6 / TOP[id] - 0.1 / acc) : 33 + (top - 47) * 37 / 24), acc,
     grip: r2(clamp(6.3 + (grip - 13.6) * 0.8 - Math.max(0, drift - 1) * 1.6, 5.5, 9.7)), off: id === 'algen' ? 0.55 : OFF[klass], hp: Math.round(55 + 50 * mass), r: r2(clamp(D.L * 0.4, 1.3, 2.15)),
     mass: r2(m), cam: r2(clamp(7.5 + (D.L - 4.6) * 1.5 + (D.offroad ? 0.5 : 0), 6.5, 9.5)), name, klass };
   RC_PRICE[id] = price; RC_SELL[id] = Math.round(price * 0.0267 / 100) * 100;
@@ -48,18 +53,18 @@ for (const [id, name, klass, top, accel, grip, mass, drift, price] of FJ) {
 
 // ---------------- where they turn up: a share of the parked / passing cars of a type becomes one of these ----------------
 const MIX = {
-  sedan: [0.25, { viggen: 5, algen: 4, pixel: 4, spark: 3, vega: 1.5, ankar: 1, kupol: 1 }],
-  suv: [0.25, { fjallbjorn: 3, algen: 2, lodjuret: 1 }],
-  pickup: [0.25, { timmer: 4, fjallbjorn: 1 }],
-  sport: [0.45, { blixten: 4, falk: 3, kaze: 3, aurora: 2, tempesta: 1, ion: 0.5, valkyria: 0.3, norrsken: 0.2, stormfagel: 0.2 }],
-  muscle: [0.4, { vraken: 3, bison: 3, aska: 3 }],
+  sedan: [0.6, { viggen: 5, algen: 4, pixel: 4, spark: 3, vega: 1.5, ankar: 1, kupol: 1 }],
+  suv: [0.55, { fjallbjorn: 3, algen: 2, lodjuret: 1 }],
+  pickup: [0.5, { timmer: 4, fjallbjorn: 1 }],
+  sport: [0.75, { blixten: 4, falk: 3, kaze: 3, aurora: 2.5, tempesta: 1.5, ion: 1, valkyria: 0.8, norrsken: 0.7, stormfagel: 0.7 }],
+  muscle: [0.65, { vraken: 3, bison: 3, aska: 3 }],
 };
 const COUNTRY = {   // out of town: more off-roaders, rally cars and old classics
-  sedan: [0.3, { viggen: 3, algen: 4, pixel: 2, spark: 1, vega: 2, ankar: 1, kupol: 1, lodjuret: 1.5 }],
-  suv: [0.4, { fjallbjorn: 4, lodjuret: 2, algen: 1, tempesta: 0.6 }],
-  pickup: [0.4, { timmer: 4, fjallbjorn: 2 }],
-  sport: [0.45, { lodjuret: 3, tempesta: 2, falk: 2, blixten: 2, kaze: 2, valkyria: 0.3, norrsken: 0.2, stormfagel: 0.2, ion: 0.3 }],
-  muscle: [0.4, { vraken: 3, bison: 3, aska: 3 }],
+  sedan: [0.6, { viggen: 3, algen: 4, pixel: 2, spark: 1, vega: 2, ankar: 1, kupol: 1, lodjuret: 1.5 }],
+  suv: [0.65, { fjallbjorn: 4, lodjuret: 2, algen: 1, tempesta: 0.6 }],
+  pickup: [0.6, { timmer: 4, fjallbjorn: 2 }],
+  sport: [0.75, { lodjuret: 3, tempesta: 2, falk: 2, blixten: 2, kaze: 2, aurora: 1, valkyria: 0.7, norrsken: 0.6, stormfagel: 0.6, ion: 0.8 }],
+  muscle: [0.65, { vraken: 3, bison: 3, aska: 3 }],
 };
 // type: an ordinary FRIZON type, u: a number in [0, 1) (Math.random() for traffic, rcHash(x, z) for parked cars so every player
 // sees the same car in the same spot), country: out of town. Returns the type to spawn.

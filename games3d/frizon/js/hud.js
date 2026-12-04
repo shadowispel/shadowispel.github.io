@@ -1,6 +1,6 @@
-import { angDiff } from './util.js';
+import { angDiff, clamp } from './util.js';
 import { G } from './state.js';
-import { mapCanvas, MAPPX, SIZE, HALF, CITY, AIRPORT, SUBURB, MOUNTAIN, DESERT } from './terrain.js';
+import { mapCanvas, MAPPX, SIZE, HALF, CITY, AIRPORT, SUBURB, MOUNTAIN, DESERT, roads, rails } from './terrain.js';
 import { WEAPONS, inv } from './weapons.js';
 import { ICONS } from './wheel.js';
 import { police } from './police.js';
@@ -11,6 +11,7 @@ import { GN_LABELS } from './gnesta.js';
 
 const $ = id => document.getElementById(id);
 let mini, mctx, big, bctx, msgT = 0, hurtA = 0, miniT = 0, mapOpen = false, lastStars = -1, lastTxt = {};
+let mapZ = 1;   // zoom of the big map: 1 (the whole world), 2, 4 or 8 (centred on you)
 let area = '', areaT = 0, areaShow = 0;
 const set = (id, txt) => { if (lastTxt[id] !== txt) { lastTxt[id] = txt; $(id).textContent = txt; } };
 const LABELS = GN ? GN_LABELS : [['Staden', 0, CITY.z0 + 430], ['Flygplatsen', 1430, 700], ['Förorten', -1125, 500], ['Berget', MOUNTAIN.x, MOUNTAIN.z], ['Öknen', DESERT.x, DESERT.z], ['Stranden', 0, 2150], ['Skogen', 500, -1900]];
@@ -24,6 +25,8 @@ export const hud = {
   hurt() { hurtA = Math.min(0.8, hurtA + 0.35); },
   death(on) { $('dead').style.display = on ? 'flex' : 'none'; },
   toggleMap() { mapOpen = !mapOpen; big.style.display = mapOpen ? 'block' : 'none'; if (mapOpen) drawBig(); },
+  mapOpen() { return mapOpen; },
+  zoomMap(d) { const z = clamp(d > 0 ? mapZ * 2 : mapZ / 2, 1, 8); if (z !== mapZ) { mapZ = z; if (mapOpen) drawBig(); } },
   helpOpen() { return $('help').style.display === 'block'; },
   toggleHelp() { const h = $('help'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; },
   update(dt) {
@@ -122,11 +125,24 @@ function drawMini() {
 }
 function drawBig() {
   if (!mapCanvas) return;
-  const W = big.width, s = W / SIZE, p = G.player;
-  bctx.drawImage(mapCanvas, 0, 0, W, W);
-  const tf = (wx, wz) => [(wx + HALF) * s, (wz + HALF) * s];
+  const W = big.width, Z = mapZ, view = SIZE / Z, s = W / view, p = G.player, lim = HALF - view / 2;
+  const ox = clamp(p.pos.x, -lim, lim) - view / 2, oz = clamp(p.pos.z, -lim, lim) - view / 2;   // zoomed in: centred on you, never past the edge of the world
+  bctx.imageSmoothingEnabled = true; bctx.drawImage(mapCanvas, (ox + HALF) / SIZE * MAPPX, (oz + HALF) / SIZE * MAPPX, MAPPX / Z, MAPPX / Z, 0, 0, W, W);
+  const tf = (wx, wz) => [(wx - ox) * s, (wz - oz) * s];
+  if (Z > 1) {   // the map picture gets blurry when it is stretched: draw the roads (and the railway) again, sharp, at their real width
+    const x1 = ox + view, z1 = oz + view; bctx.lineCap = bctx.lineJoin = 'round'; bctx.setLineDash([]);
+    const line = (S, closed) => { const st = Math.max(1, Math.floor(2 / (s * (Math.hypot(S[1].x - S[0].x, S[1].z - S[0].z) || 1)))); bctx.beginPath(); for (let i = 0; i < S.length; i += st) { const q = S[i]; i ? bctx.lineTo((q.x - ox) * s, (q.z - oz) * s) : bctx.moveTo((q.x - ox) * s, (q.z - oz) * s); } const e = S[S.length - 1]; bctx.lineTo((e.x - ox) * s, (e.z - oz) * s); if (closed) bctx.closePath(); bctx.stroke(); };
+    const seen = rd => { let b = rd.bb; if (!b) { b = rd.bb = [1e9, -1e9, 1e9, -1e9]; for (const q of rd.S) { if (q.x < b[0]) b[0] = q.x; if (q.x > b[1]) b[1] = q.x; if (q.z < b[2]) b[2] = q.z; if (q.z > b[3]) b[3] = q.z; } } return b[1] > ox - 20 && b[0] < x1 + 20 && b[3] > oz - 20 && b[2] < z1 + 20; };
+    for (const pass of [1, 0]) for (const rd of roads) {
+      if (!rd.S || rd.S.length < 2 || !seen(rd)) continue; const main = GN ? rd.kind < 2 : !rd.dirt; if (main !== !pass) continue;
+      bctx.strokeStyle = rd.dirt ? '#8a6a45' : GN && rd.kind >= 2 ? '#dcdcd2' : '#fbfbf4'; bctx.lineWidth = Math.max(GN ? (rd.kind < 2 ? 2.2 : 1.2) : rd.dirt ? 1.4 : 2.4, (rd.width || 6) * s * 0.9); line(rd.S, rd.closed);
+    }
+    if (rails) { bctx.strokeStyle = '#2b2b2f'; bctx.lineWidth = Math.max(1.6, 3 * s); bctx.setLineDash([7, 5]); for (const R of rails) if (R.S && R.S.length > 1 && seen(R)) line(R.S, false); bctx.setLineDash([]); }
+  }
   bctx.font = '600 15px system-ui, sans-serif'; bctx.textAlign = 'center'; bctx.textBaseline = 'middle'; bctx.lineWidth = 3;
-  for (const [t, x, z] of LABELS) { const [a, b] = tf(x, z); bctx.strokeStyle = 'rgba(0,0,0,0.7)'; bctx.strokeText(t, a, b); bctx.fillStyle = '#fff'; bctx.fillText(t, a, b); }
+  for (const [t, x, z] of LABELS) { const [a, b] = tf(x, z); if (a < -80 || a > W + 80 || b < -20 || b > W + 20) continue; bctx.strokeStyle = 'rgba(0,0,0,0.7)'; bctx.strokeText(t, a, b); bctx.fillStyle = '#fff'; bctx.fillText(t, a, b); }
   blips(bctx, tf, 1.2, 1e9);
   const [x, y] = tf(p.pos.x, p.pos.z); arrow(bctx, x, y, Math.PI - p.yaw, 1.3);
+  const txt = (Z > 1 ? '×' + Z + ' · ' : '') + (G.touch ? '+ / − zoomar' : 'scrolla eller + / − för att zooma');   // bottom right: the zoom and how to change it
+  bctx.font = '600 13px system-ui, sans-serif'; bctx.textAlign = 'right'; bctx.textBaseline = 'alphabetic'; bctx.lineWidth = 3; bctx.strokeStyle = 'rgba(0,0,0,0.75)'; bctx.strokeText(txt, W - 10, W - 10); bctx.fillStyle = '#fff'; bctx.fillText(txt, W - 10, W - 10);
 }
