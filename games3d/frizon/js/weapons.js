@@ -1,7 +1,7 @@
 import { THREE, clamp, smoothstep } from './util.js';
 import { G } from './state.js';
 import { groundY } from './terrain.js';
-import { rayStatic, pointBlocked, staticNormal } from './collide.js';
+import { rayStatic, pointBlocked, staticNormal, rayOBox } from './collide.js';
 import { T, info } from './assets.js';
 import { setGun } from './rig.js';
 import * as fx from './fx.js';
@@ -83,7 +83,30 @@ function rayEntities(o, d, maxT, ignoreVeh) {
     const d2 = lx * lx + ly * ly + lz * lz - tc * tc; if (d2 > r * r) continue;
     const t = tc - Math.sqrt(r * r - d2); if (t > 0 && t < bt) { bt = t; best = { veh: v }; }
   }
+  if (G.rayTrain) { const t = G.rayTrain(o, d, bt); if (t < bt) { bt = t; best = { train: true }; } }   // the train (js/train.js) stops bullets
   if (best) best.t = bt; return best;
+}
+// Shots fired AT the player (police on foot, in cars, the helicopter): from -> to, the distance to the first solid thing on the way -
+// buildings, room walls, terrain and props (rayStatic, like the player's bullets), any vehicle (parked, traffic, wrecks; as its box)
+// and the train. The full length when the line is clear. skipA / skipB: the shooter's own vehicle and the vehicle the player sits in
+// (that one takes the hit itself).
+const sd = new THREE.Vector3();
+export function shotLine(from, to, skipA = null, skipB = null) {
+  sd.subVectors(to, from); const L = sd.length(); if (L < 0.05) return L; sd.multiplyScalar(1 / L);
+  let t = rayStatic(from.x, from.y, from.z, sd.x, sd.y, sd.z, L, 1.0);
+  for (const v of G.vehicles) {
+    if (!v.active || v === skipA || v === skipB) continue; const dx = v.pos.x - from.x, dz = v.pos.z - from.z, r = v.spec.r + 1;
+    if (dx * dx + dz * dz > (t + r) * (t + r)) continue; const inf = info[v.spec.model], sy = Math.sin(v.yaw), cy = Math.cos(v.yaw);
+    const h = rayOBox(from.x, from.y, from.z, sd.x, sd.y, sd.z, v.pos.x, v.pos.z, sy, cy, -v.hb, v.hb, v.pos.y + Math.max(0.15, inf.min.y), v.pos.y + inf.max.y * 0.92, inf.min.z, inf.max.z, t);
+    if (h < t) t = h;
+  }
+  if (G.rayTrain) t = G.rayTrain(from, sd, t);
+  return t;
+}
+// a shot that stopped short of where it was going: tracer to the obstacle, a spark / a puff of dust there
+export function shotImpact(from, to, t) {
+  c.copy(to).sub(from).setLength(t).add(from); fx.tracer(from, c);
+  if (c.y < groundY(c.x, c.z) + 0.3) fx.dust(c.x, c.y, c.z, 0.55, 0.5, 0.42); else fx.sparks(c, 2);
 }
 
 function muzzle(out, w) {
@@ -117,6 +140,7 @@ function fireBullet(w, kind) {
     const dmg = w.dmg * (1 - 0.6 * smoothstep(w.falloff[0], w.falloff[1], t));
     if (i % 2 === 0 || !w.pellets) fx.tracer(o, c);
     if (he && he.ped) { const was = he.ped.dead; he.ped.hurt(dmg * (he.head ? 2.6 : he.leg ? 0.7 : he.ped.swat ? 0.65 : 1), true, d.x, d.z); fx.spawn(c.x, c.y, c.z, -d.x, 0.5, -d.z, 0.25, 0.14, 0.5, 0.45, 0.05, 0.05, 0.7); hitAny = true; if (!was && he.ped.dead) killed = true; }
+    else if (he && he.train) { fx.sparks(c, 4); if (i === 0) sfx.ping(t); }
     else if (he && he.veh) { he.veh.damage(dmg * 0.8, true); if (he.veh.bulletHit) he.veh.bulletHit(c); fx.sparks(c, 4); if (i === 0) sfx.ping(t); hitAny = true; if (G.onVehicleShot) G.onVehicleShot(he.veh); }
     else if (ts < w.range) { staticNormal(c.x, c.y, c.z, d.x, d.y, d.z, nrm); decal(c, nrm); if (nrm.y > 0.9) fx.dust(c.x, c.y, c.z, 0.55, 0.5, 0.42); else { fx.sparks(c, 2); fx.spawn(c.x, c.y, c.z, nrm.x, 0.4, nrm.z, 0.5, 0.15, 0.6, 0.62, 0.62, 0.6, 0.5); } if (i === 0) sfx.thud(t); }
   }

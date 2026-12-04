@@ -287,7 +287,7 @@ function overlays(C, scene) {
     const In = R.S; if (In.length < 2) continue;
     ribbon(gr, In, R.width, false, yS, 3.2 * R.width / 3.6);
     for (const s of In) markRect(s.x, s.z, 3, 3, 0);
-    for (let i = 3; i < In.length - 1; i += 6) { const s = In[i], t = In[i + 1], l = Math.hypot(t.x - s.x, t.z - s.z) || 1, nx = -(t.z - s.z) / l, nz = (t.x - s.x) / l, x = s.x + nx * 3.1, z = s.z + nz * 3.1, y = getH(x, z), k = kitAt(x, z); if (occAt(x + nx * 3, z + nz * 3) && rnd() < 0.5) continue; k.box(x, y, z, 0.22, 6.6, 0.22, [0.34, 0.36, 0.38]); k.beam([x, y + 6.1, z], [x - nx * 3.1, y + 6.1, z - nz * 3.1], 0.12, [0.34, 0.36, 0.38]); addCircle(x, z, 0.25, y + 6.5); }
+    for (let i = 3; i < In.length - 1; i += 6) { const s = In[i], t = In[i + 1], l = Math.hypot(t.x - s.x, t.z - s.z) || 1, nx = -(t.z - s.z) / l, nz = (t.x - s.x) / l, x = s.x + nx * 3.1, z = s.z + nz * 3.1, y = getH(x, z), k = kitAt(x, z); if (occAt(x + nx * 3, z + nz * 3) && rnd() < 0.5) continue; k.box(x, y, z, 0.22, 6.6, 0.22, [0.34, 0.36, 0.38]); k.beam([x, y + 6.1, z], [x - nx * 3.1, y + 6.1, z - nz * 3.1], 0.12, [0.34, 0.36, 0.38]); }   // (no collider: cars and people pass through the masts)
   }
   // station platforms: a low concrete slab you can step up on
   for (const [x0, z0, x1, z1, w] of (GD.plat || []).map(p => p.map(v => v / 10))) {

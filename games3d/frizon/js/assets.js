@@ -91,7 +91,7 @@ export async function loadAssets(onProgress) {
       if (m.name === 'lamp') { m.emissive.set(0xffd9a0); nightMats.push({ m, k: 5, min: 0 }); }
       if (m.name === 'siren_red' || m.name === 'siren_blue') { m.emissive.set(m.name === 'siren_red' ? 0xff0000 : 0x0030ff); m.emissiveIntensity = 0.2; sirenMats.push(m); }
     });
-    if (VEH.includes(name) || RC.includes(name)) mergeVehicle(t);
+    if (VEH.includes(name) || RC.includes(name)) mergeVehicle(t, name);
     const inf = info[name] = {};
     box.setFromObject(t); inf.size = box.getSize(new THREE.Vector3()); inf.min = box.min.clone(); inf.max = box.max.clone();
     const w = t.getObjectByName('wheel_fl') || t.getObjectByName('wheel_f');
@@ -111,28 +111,108 @@ function recolor(root, matName, color) {
 // ---- vehicle draw-call reduction ----
 // Every part (body, each door, each wheel...) is merged into ONE opaque mesh (+ one glass mesh) that carries
 // per-vertex colour, paint mask, roughness, metalness and glow, so a car costs ~10 draw calls instead of 30-40.
-export const vehGlow = { value: 1 };
-const vehMats = new Map();
+// Lamps: one shared glow uniform for switched-off lamps (parked) and one for lit ones (driven, at night), set once per frame in
+// js/main.js. Each paint colour has two materials, off and lit (same shader program), and a vehicle is switched between them
+// (vehLights) only when its lamps go on or off - never one material per car, and a parked car never lights up with the traffic.
+export const vehGlow = { value: 0.5 }, vehGlowLit = { value: 0.5 }, carLights = { k: 0 };   // k: 0 day .. 1 night (headlights on)
+// Car styles (js/carlook.js): vinfo.x is the paint mask (0..1, dents fade it), -1..0 a racing stripe (Fjällracet cars), -2 a rim.
+// A styled car gets materials keyed by colour + style (stripe / rim colour, finish); plain cars keep exactly the old ones.
+// FIN: paint roughness / metalness per finish (0 = as the model has it).
+export const FIN = [null, [0.12, 0.25], [0.85, 0.04], [0.22, 0.95]];
+const vehMats = new Map(), styMats = new Map(), STY_MAX = 96;
 let glassMat = null;
-export function vehMat(color) {
-  let m = vehMats.get(color); if (m) return m;
-  m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'veh';
-  const pc = { value: new THREE.Color(color) };
+export const styKey = st => !st ? '' : (st.f || st.r >= 0 || st.s >= 0) ? st.f + ':' + st.r + ':' + st.s : '';
+// a vehicle material; U: { paint, stripe, rim, sty, fin } uniform objects (own ones for the customizer's live preview)
+export function makeVehMat(U, lit) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'veh';
   m.onBeforeCompile = sh => {
-    sh.uniforms.paintColor = pc; sh.uniforms.uGlow = vehGlow;
+    sh.uniforms.paintColor = U.paint; sh.uniforms.stripeColor = U.stripe; sh.uniforms.rimColor = U.rim; sh.uniforms.uSty = U.sty; sh.uniforms.uFin = U.fin; sh.uniforms.uGlow = U.glow || (lit ? vehGlowLit : vehGlow);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 vinfo; varying vec4 vInfo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = vinfo;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 paintColor; uniform float uGlow; varying vec4 vInfo;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, paintColor, vInfo.x);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vInfo.y;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vInfo.z;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vInfo.w * uGlow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 paintColor; uniform vec3 stripeColor; uniform vec3 rimColor; uniform vec3 uSty; uniform vec2 uFin; uniform float uGlow; varying vec4 vInfo;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat pM = clamp(vInfo.x, 0.0, 1.0), sM = clamp(-vInfo.x, 0.0, 1.0) * step(-1.5, vInfo.x) * uSty.x, rM = step(vInfo.x, -1.5) * uSty.y;\ndiffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, paintColor, pM), stripeColor, sM), rimColor, rM);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vInfo.y, uFin.x, pM * uSty.z);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vInfo.z, uFin.y, pM * uSty.z);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vInfo.w * uGlow * mix(0.45, 1.0, vColor.g);');
   };
   m.customProgramCacheKey = () => 'veh';
-  vehMats.set(color, m); return m;
+  return m;
+}
+export function styUniforms(color, st) {
+  const f = st && FIN[st.f];
+  return { paint: { value: new THREE.Color(color) }, stripe: { value: new THREE.Color(st && st.s >= 0 ? st.s : 0xffffff) }, rim: { value: new THREE.Color(st && st.r >= 0 ? st.r : 0xffffff) },
+    sty: { value: new THREE.Vector3(st && st.s >= 0 ? 1 : 0, st && st.r >= 0 ? 1 : 0, f ? 1 : 0) }, fin: { value: new THREE.Vector2(f ? f[0] : 0.32, f ? f[1] : 0.55) } };
+}
+// cached: one per colour (+ style) and lamp state, shared by every vehicle that looks the same. Styled ones are capped
+// (least recently used dropped from the cache; a car still wearing one keeps it, lamps on/off just make a fresh one)
+export function vehMat(color, lit = false, st = null) {
+  const sk = styKey(st), key = (lit ? 'L' : '') + color + (sk ? '|' + sk : ''), M = sk ? styMats : vehMats; let m = M.get(key);
+  if (m) { if (sk) { M.delete(key); M.set(key, m); } return m; }
+  m = makeVehMat(styUniforms(color, sk ? st : null), lit); m.userData.paint = color; m.userData.lit = lit; m.userData.st = sk ? { f: st.f, r: st.r, s: st.s } : null;
+  if (sk && M.size >= STY_MAX) M.delete(M.keys().next().value);
+  M.set(key, m); return m;
+}
+// window tint: 0 = as before (the shared glass), 1..3 lighter to limo black
+const tints = [];
+export function tintMat(k) {
+  k = Math.max(0, Math.min(3, k | 0)); if (!k) return glassMat;
+  return tints[k] ||= new THREE.MeshStandardMaterial({ color: [0, 0x141c22, 0x0a0e12, 0x040506][k], transparent: true, opacity: [0, 0.72, 0.86, 0.94][k], depthWrite: false, roughness: 0.06, metalness: 0.7 });
+}
+// per model: what a style can change (rims, stripes, glass, number plates: [{ x, y, z, w, h, s: +1 front / -1 rear }])
+export const styleInfo = {};
+// headlights / tail lights of a vehicle on or off (on only at night, never on a wreck). Lit ones also get a light pool on the road.
+const litNow = [];
+export function vehLights(v, on) {
+  on = on && carLights.k > 0.01 && !v.destroyed; v.litOn = on;
+  let ms = v.lampMeshes; if (!ms) { ms = v.lampMeshes = []; v.group.traverse(o => { if (o.isMesh && o.userData.veh) ms.push(o); }); }
+  for (const o of ms) { const u = o.material.userData; if (u.paint === undefined || u.lit === on) continue; o.material = vehMat(u.paint, on, u.st); }   // (a charred wreck has no paint: left alone)
+  if (on && litNow.length < 64) litNow.push(v);
+}
+// where a model's head lamps are (the centre of the glowing faces in the front half, right side; mirrored for the left)
+function lampsOf(model) {
+  const inf = info[model]; if (inf.head !== undefined) return inf.head; inf.head = null; const t = T[model]; if (!t) return null;
+  t.updateMatrixWorld(true); const v = new THREE.Vector3(); let n = 0, x = 0, y = 0, z = 0;
+  t.traverse(o => { if (!o.isMesh || !o.userData.veh) return; const P = o.geometry.attributes.position, F = o.geometry.attributes.vinfo, C = o.geometry.attributes.color; if (!F || !C) return;
+    for (let k = 0; k < P.count; k++) { if (F.getW(k) <= 0 || C.getY(k) < 0.5) continue; v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); if (v.z <= 0) continue; n++; x += Math.abs(v.x); y += v.y; z += v.z; } });
+  if (n) inf.head = [x / n, y / n, z / n + 0.05]; return inf.head;
+}
+// soft additive pools of light on the road in front of the lit vehicles near the camera (one instanced draw call, no real lights),
+// and a glare dot on each head lamp that faces the camera (one draw call of points) so oncoming cars read from far away
+let pool = null, glare = null;
+const gp = new Float32Array(96 * 3), gc = new Float32Array(96 * 3); const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pp = new THREE.Vector3(), ps = new THREE.Vector3(), po = new THREE.Vector3();
+export function updateLightPools(scene, cam, skip) {
+  if (!pool) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xffe6b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
+    pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, 48); pool.frustumCulled = false; pool.count = 0; pool.renderOrder = 2; scene.add(pool);
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.BufferAttribute(gc, 3));
+    glare = new THREE.Points(gg, new THREE.PointsMaterial({ map: mat.map, size: 1.1, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+    glare.frustumCulled = false; glare.renderOrder = 3; scene.add(glare);
+  }
+  let n = 0, m = 0;
+  for (const v of litNow) {
+    if (n >= 48 || v === skip || !v.inScene || (v.kind !== 'car' && v.kind !== 'bike' && v.kind !== 'quad')) continue;
+    const d2 = v.pos.distanceToSquared(cam); if (d2 > 400 * 400) continue;
+    const big = v.kind === 'car', inf = info[v.spec.model]; pq.copy(v.group.quaternion);
+    if (d2 < 160 * 160) { po.set(0, 0.07, (inf ? inf.max.z : 2) + (big ? 4.6 : 3)).applyQuaternion(pq); pp.copy(v.pos).add(po); ps.set(big ? 4.6 : 2.6, 1, big ? 9 : 6); pool.setMatrixAt(n++, pm.compose(pp, pq, ps)); }
+    const L = lampsOf(v.spec.model); if (!L) continue;
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), f = ((cam.x - v.pos.x) * sy + (cam.z - v.pos.z) * cy) / Math.sqrt(d2 + 1); if (f < 0.05) continue;   // only from in front
+    const k = Math.min(1, f * 1.6) * carLights.k;
+    for (const sd of big ? [1, -1] : [0]) { if (m >= 96) break; po.set(L[0] * sd, L[1], L[2]).applyQuaternion(pq).add(v.pos); gp[m * 3] = po.x; gp[m * 3 + 1] = po.y; gp[m * 3 + 2] = po.z; gc[m * 3] = k; gc[m * 3 + 1] = k * 0.93; gc[m * 3 + 2] = k * 0.78; m++; }
+  }
+  litNow.length = 0; pool.count = n; pool.instanceMatrix.needsUpdate = true; pool.material.opacity = 0.4 * carLights.k; pool.visible = n > 0;
+  glare.geometry.setDrawRange(0, m); glare.geometry.attributes.position.needsUpdate = glare.geometry.attributes.color.needsUpdate = true; glare.visible = m > 0;
 }
 const GLOW = { headlight: [1, 0.93, 0.75], taillight: [1, 0.06, 0.03] };
-function mergeVehicle(t) {
+function mergeVehicle(t, name) {
   const inv = new THREE.Matrix4(), mm = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  const SI = styleInfo[name] = { rim: false, stripe: false, glass: false, plates: [] }, pb = [[1e9, 1e9, 1e9, -1e9, -1e9, -1e9, 0], [1e9, 1e9, 1e9, -1e9, -1e9, -1e9, 0]];
+  t.updateMatrixWorld(true);
+  t.traverse(m => {   // number plates (front / rear), in the model's frame
+    if (!m.isMesh || m.material.name !== 'plate') return; const P = m.geometry.attributes.position;
+    for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(m.matrixWorld); const b = pb[v.z > 0 ? 0 : 1]; b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.min(b[2], v.z); b[3] = Math.max(b[3], v.x); b[4] = Math.max(b[4], v.y); b[5] = Math.max(b[5], v.z); b[6]++; }
+  });
+  pb.forEach((b, i) => { if (b[6] >= 4 && b[3] - b[0] > 0.12 && b[4] - b[1] > 0.04) SI.plates.push({ x: (b[0] + b[3]) / 2, y: (b[1] + b[4]) / 2, z: i ? b[2] - 0.006 : b[5] + 0.006, w: b[3] - b[0], h: b[4] - b[1], s: i ? -1 : 1 }); });
   for (const node of [...t.children]) {
     const B = { op: { p: [], n: [], c: [], f: [], i: [] }, gl: { p: [], n: [], c: [], f: [], i: [] } }, drop = [];
     inv.copy(node.matrixWorld).invert();
@@ -145,9 +225,10 @@ function mergeVehicle(t) {
       for (let k = 0; k < P.count; k++) {
         v.fromBufferAttribute(P, k).applyMatrix4(mm); b.p.push(v.x, v.y, v.z);
         if (N) { v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); b.n.push(v.x, v.y, v.z); } else b.n.push(0, 1, 0);
-        b.c.push(col[0], col[1], col[2]); b.f.push(nmn === 'paint' ? 1 : 0, mat.roughness, mat.metalness, gw ? 1 : 0);
+        b.c.push(col[0], col[1], col[2]); b.f.push(nmn === 'paint' ? 1 : nmn === 'stripe' ? -1 : nmn === 'rim' || nmn === 'rim_painted' ? -2 : 0, mat.roughness, mat.metalness, gw ? 1 : 0);
       }
       if (g.index) for (let k = 0; k < g.index.count; k++) b.i.push(base + g.index.getX(k)); else for (let k = 0; k < P.count; k++) b.i.push(base + k);
+      if (nmn === 'rim' || nmn === 'rim_painted') SI.rim = true; else if (nmn === 'stripe') SI.stripe = true; else if (nmn === 'glass') SI.glass = true;
       drop.push(m);
     });
     const geo = b => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); g.setAttribute('vinfo', new THREE.Float32BufferAttribute(b.f, 4)); g.setIndex(b.i); g.computeBoundingSphere(); g.computeBoundingBox(); return g; };

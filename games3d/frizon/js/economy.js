@@ -14,6 +14,7 @@ import { kr } from './hud.js';
 import { GN } from './gnesta_map.js';
 import { GN_PLACES } from './gnesta.js';
 import { RC_PRICE, RC_SELL } from './racecars.js';
+import { applyLook, cleanStyle } from './carlook.js';
 
 const $ = id => document.getElementById(id);
 // sign: atlas cell; css: map icon colour; rob: { seconds, min, max, stars }
@@ -154,7 +155,14 @@ const hex = c => '#' + c.toString(16).padStart(6, '0'), mmss = s => { s = Math.c
 // a new one of your vehicles at (x, z): the previous one goes away (unless someone sits in it), the new one is G.myCar
 function deliver(type, c, x, z, yaw) {
   const o = G.myCar; if (o && G.vehicles.includes(o) && !busy(o)) removeVehicle(o);
-  const v = new Vehicle(type, x, z, yaw, c); v.bought = G.now; v.owned = true; v.place(); G.vehicles.push(v); G.myCar = v; return v;
+  const v = new Vehicle(type, x, z, yaw, c); v.bought = G.now; v.owned = true; v.place(); G.vehicles.push(v); G.myCar = v;
+  const e = garage.find(q => q.t === type); if (e && e.s) applyLook(v, { ...e.s, p: c });   // the style it was given (js/carstyle.js)
+  return v;
+}
+// an owned vehicle got a new style: kept with it in the garage (paint as its colour); s null = plain
+export function saveOwnedStyle(v, st) {
+  const e = v && v.owned && garage.find(q => q.t === v.type); if (!e) return false;
+  e.c = st ? st.p : v.color; if (st) e.s = { ...st }; else delete e.s; saveGarage(); return true;
 }
 const busy = v => v.driver || G.player.vehicle === v || G.mpRideV === v || (G.mp && G.mp.ridersIn && G.mp.ridersIn(v));
 // a free spot near the player: flat, not in water, no building / roof / interior / vehicle / person on it, in sight; in front and on a road preferred
@@ -207,7 +215,7 @@ function renderGarage() {
   const m = el.children[2]; m.textContent = gMsg || wait; m.classList.toggle('st', !!gMsg);
 }
 export function initGarage() {
-  try { const s = JSON.parse(localStorage.getItem('frizon_garage') || '[]'); if (Array.isArray(s)) garage = s.filter(e => e && SPECS[e.t] && (CAR_PRICE[e.t] || AIR_PRICE[e.t])).map(e => ({ t: e.t, c: +e.c || 0 })); } catch (e) { /* no storage */ }
+  try { const s = JSON.parse(localStorage.getItem('frizon_garage') || '[]'); if (Array.isArray(s)) garage = s.filter(e => e && SPECS[e.t] && (CAR_PRICE[e.t] || AIR_PRICE[e.t])).map(e => { const c = +e.c || 0, st = e.s && cleanStyle(e.s, c); return st ? { t: e.t, c, s: { ...st, p: c } } : { t: e.t, c }; }); } catch (e) { /* no storage */ }
   const el = $('garage'); if (!el) return; const stop = e => e.stopPropagation();
   el.addEventListener('pointerdown', stop);
   el.addEventListener('click', e => {
@@ -217,7 +225,7 @@ export function initGarage() {
     G.hud.msg('Hämtad: ' + G.myCar.spec.name + ' · ' + Math.round(Math.hypot(G.myCar.pos.x - G.player.pos.x, G.myCar.pos.z - G.player.pos.z)) + ' m bort (grön på kartan)');
   });
   G.onPause = () => { gMsg = ''; renderGarage(); };
-  G.garage = { list: garage, summon, render: renderGarage, get cd() { return Math.max(0, cdUntil - G.now); }, set cd(s) { cdUntil = G.now + s; } };   // (debugging / tests)
+  G.garage = { list: garage, summon, render: renderGarage, save: saveGarage, get cd() { return Math.max(0, cdUntil - G.now); }, set cd(s) { cdUntil = G.now + s; } };   // (debugging / tests)
 }
 
 // ---------- the shop menu (pauses the game) ----------
@@ -288,7 +296,7 @@ function interact() {
       if (money < RESPRAY) { G.hud.msg('Omlackering kostar ' + kr(RESPRAY) + ' – du har för lite pengar'); sfx.click(); return; }
       if (!police.respray()) return;
       let c = v.color; while (c === v.color) c = COLORS[Math.random() * COLORS.length | 0];
-      v.color = c; const m = vehMat(c); v.group.traverse(o => { if (o.isMesh && o.userData.veh) o.material = m; });
+      if (v.style) applyLook(v, { ...v.style, p: c }); else { v.color = c; const m = vehMat(c); v.group.traverse(o => { if (o.isMesh && o.userData.veh) o.material = m; }); }   // (a styled car keeps its rims, neon …)
       v.repair(); addMoney(-RESPRAY); sfx.pickup(); G.hud.msg('Omlackad och lagad – polisen har tappat spåret'); return;
     }
     if (v.hp >= v.maxHp && !v.dentGeos) { G.hud.msg('Fordonet är redan helt'); return; }

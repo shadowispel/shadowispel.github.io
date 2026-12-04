@@ -11,6 +11,7 @@ import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { GN } from './gnesta_map.js';
 import { GN_STATIONS } from './gnesta.js';
+import { shotLine, shotImpact } from './weapons.js';
 
 // Wanted level: every crime has a level (1-5). Committing it raises the stars TO that level, never past it.
 // Response per star:        -   1    2    3    4    5   (a second van only once the first team is dead, a second helicopter only once the first is down)
@@ -141,8 +142,10 @@ class Unit {
     if (w >= 3 && !this.van && dist < 35 && this.shootT <= 0) {
       this.shootT = 1.2 - w * 0.08;
       a3.set(p.x, p.y + 1.3, p.z); b3.copy(tp); b3.y += 1;
+      if (shotLine(a3, b3, v, pl.vehicle) < a3.distanceTo(b3) - 0.3) { this.shootT = 0.4; return; }   // no clear line of fire: hold it (js/weapons.js)
       const hit = Math.random() < 0.09; if (!hit) { b3.x += (Math.random() - 0.5) * 4; b3.z += (Math.random() - 0.5) * 4; b3.y += Math.random(); }
-      fx.tracer(a3, b3); sfx.shot('pistol', G.camera.position.distanceTo(p)); if (G.onCopShot) G.onCopShot(v);
+      const tb = hit ? Infinity : shotLine(a3, b3, v, pl.vehicle); if (tb < a3.distanceTo(b3) - 0.05) shotImpact(a3, b3, tb); else fx.tracer(a3, b3);
+      sfx.shot('pistol', G.camera.position.distanceTo(p)); if (G.onCopShot) G.onCopShot(v);
       if (hit) { if (pl.vehicle) pl.vehicle.damage(4 + w); else pl.damage(5 + w); }
     }
   }
@@ -164,9 +167,11 @@ class HeliUnit {
     this.shootT -= dt; const dist = p.distanceTo(tp);
     if (!this.leave && G.wanted >= 3 && dist < 95 && this.shootT <= 0) {
       this.shootT = 0.5; a3.copy(p); a3.y += 1; b3.copy(tp); b3.y += 1;
+      if (shotLine(a3, b3, v, pl.vehicle) < a3.distanceTo(b3) - 0.3) return;   // under a roof, behind a wall or a vehicle: no shot
       const hit = Math.random() < 0.06; if (!hit) { b3.x += (Math.random() - 0.5) * 6; b3.z += (Math.random() - 0.5) * 6; }
-      fx.tracer(a3, b3); sfx.shot('rifle', dist * 0.6); if (G.onCopShot) G.onCopShot(v);
-      if (hit) { if (pl.vehicle) pl.vehicle.damage(5); else pl.damage(7); } else fx.dust(b3.x, groundY(b3.x, b3.z), b3.z);
+      const tb = hit ? Infinity : shotLine(a3, b3, v, pl.vehicle); if (tb < a3.distanceTo(b3) - 0.05) shotImpact(a3, b3, tb); else fx.tracer(a3, b3);
+      sfx.shot('rifle', dist * 0.6); if (G.onCopShot) G.onCopShot(v);
+      if (hit) { if (pl.vehicle) pl.vehicle.damage(5); else pl.damage(7); } else if (tb >= a3.distanceTo(b3) - 0.05) fx.dust(b3.x, groundY(b3.x, b3.z), b3.z);
     }
   }
 }

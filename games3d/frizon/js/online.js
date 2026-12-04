@@ -19,7 +19,8 @@ import { cleanLook, lookOpts as personOpts } from './look.js';
 import { COP, SWAT } from './npc.js';
 import { police, lightBar } from './police.js';
 import { startRagdoll, stepRagdoll, endRagdoll, blendFromRagdoll, resetRagdoll } from './ragdoll.js';
-import { T, info, vehMat } from './assets.js';
+import { T, info, vehMat, vehLights } from './assets.js';
+import { hideDeco, applyLook, netStyle, fromNet, forget, plainStyle } from './carlook.js';
 import { WEAPONS, inv, equip } from './weapons.js';
 import { camDir } from './player.js';
 import { rayStatic, supportY } from './collide.js';
@@ -28,7 +29,7 @@ import { GN, WORLD } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '7';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '8';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];
@@ -90,7 +91,7 @@ let V, isId;
 function defineAll() {
   const N = V.nums, pos = N(3, -HALF - 1000, HALF + 1000);
   net.define('st', { schema: V.obj({ t: V.num(0, 1e12), p: N(9, -HALF - 1000, HALF + 1000), a: N(6, -1e4, 1e4), f: V.int(0, 4095), w: V.int(0, 63), h: V.int(0, 100),
-    v: V.opt(V.obj({ k: V.str(20, /^[a-z0-9_]+$/), c: V.int(0, 0xffffff), i: V.int(0, 1e7), q: N(14, -HALF - 1000, HALF + 1000), d: V.int(0, 1) })), r: V.opt(V.obj({ o: isId, i: V.int(1, 1e7), s: V.int(1, 8) })) }), rate: 20, maxBytes: 800 });
+    v: V.opt(V.obj({ k: V.str(20, /^[a-z0-9_]+$/), c: V.int(0, 0xffffff), i: V.int(0, 1e7), q: N(14, -HALF - 1000, HALF + 1000), d: V.int(0, 1), y: V.opt(V.nums(5, -1, 0xffffff)), l: V.opt(V.str(7, /^[A-Z0-9ÅÄÖ \-]*$/)) })), r: V.opt(V.obj({ o: isId, i: V.int(1, 1e7), s: V.int(1, 8) })) }), rate: 20, maxBytes: 800 });
   net.define('shot', { schema: V.obj({ w: V.int(0, 63), o: pos, e: pos }), rate: 20, maxBytes: 200 });
   net.define('boom', { schema: V.obj({ p: pos, r: V.num(1, 20), i: V.int(0, 1e7) }), rate: 8, maxBytes: 200 });
   net.define('hit', { schema: V.obj({ d: V.num(0, 200), k: V.opt(N(3, -40, 40)), v: V.num(0, 500), h: V.int(0, 4) }), rate: 20, maxBytes: 200 });
@@ -198,6 +199,8 @@ const others = () => live() && net.order.length > 1 && net.order.includes(net.se
 const NAME_KEY = 'spelhallen:net:name';
 // engine/net.js sanitizeName without the word filter, for when the engine is not loaded: letters, digits, space and _-.! only, max 16 characters, at least 2
 const cleanName = s => String(s || '').normalize('NFC').replace(/[^\p{L}\p{N} _\-.!]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+// text other players will see (a number plate): the site's word filter when the engine is loaded
+export const badText = s => !!(s && mod && mod.isBadName && mod.isBadName(s));
 export const curName = () => net ? net.name : lsGet(NAME_KEY, '');
 // same path as "Nytt namn": net.setName online, otherwise cleaned (by the engine when it can be loaded) and stored; returns the name you got ('' = refused)
 export async function saveName(raw) {
@@ -326,7 +329,8 @@ function hudLine() {
 }
 
 // ---------------- remotes ----------------
-function newSnap() { return { t: 0, x: 0, y: 0, z: 0, yaw: 0, rx: 0, rz: 0, vx: 0, vy: 0, vz: 0, mode: 0, ph: 0, ap: 0, pu: 0, rl: 0, th: 0, f: 0, w: 0, hp: 100, hv: false, vk: '', vc: 0, vi: 0, vd: 0, ro: '', ri: 0, rs: 0, q: new Float32Array(14) }; }
+// (sy, sl: the vehicle's style, js/carlook.js; vy is the vertical speed)
+function newSnap() { return { t: 0, x: 0, y: 0, z: 0, yaw: 0, rx: 0, rz: 0, vx: 0, vy: 0, vz: 0, mode: 0, ph: 0, ap: 0, pu: 0, rl: 0, th: 0, f: 0, w: 0, hp: 100, hv: false, vk: '', vc: 0, vi: 0, vd: 0, sy: null, sl: '', ro: '', ri: 0, rs: 0, q: new Float32Array(14) }; }
 function makeTag(r) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; r.tagCv = c;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -397,8 +401,8 @@ function onState(d, from) {
   const s = r.snaps[r.head]; r.head = (r.head + 1) % NS; r.n = Math.min(NS, r.n + 1);
   s.t = d.t; s.x = p[0]; s.y = p[1]; s.z = p[2]; s.yaw = p[3]; s.rx = clamp(p[4], -2, 2); s.rz = clamp(p[5], -2, 2); s.vx = p[6]; s.vy = p[7]; s.vz = p[8];
   const a = d.a; s.mode = clamp(a[0] | 0, 0, MODES.length - 1); s.ph = a[1]; s.ap = clamp(a[2], -1.5, 1.5); s.pu = clamp(a[3], 0, 1); s.rl = clamp(a[4], 0, 1); s.th = clamp(a[5], 0, 1);
-  s.f = d.f; s.w = d.w; s.hp = d.h; s.hv = false; s.ro = d.r ? d.r.o : ''; s.ri = d.r ? d.r.i : 0; s.rs = d.r ? d.r.s : 0;
-  if (d.v && Object.prototype.hasOwnProperty.call(SPECS, d.v.k) && info[SPECS[d.v.k].model]) { s.hv = true; s.vk = d.v.k; s.vc = d.v.c; s.vi = d.v.i; s.vd = d.v.d; s.q.set(d.v.q); const q = s.q, l = Math.hypot(q[3], q[4], q[5], q[6]); for (let i = 3; i < 7; i++) q[i] /= l; }
+  s.f = d.f; s.w = d.w; s.hp = d.h; s.hv = false; s.sy = null; s.sl = ''; s.ro = d.r ? d.r.o : ''; s.ri = d.r ? d.r.i : 0; s.rs = d.r ? d.r.s : 0;
+  if (d.v && Object.prototype.hasOwnProperty.call(SPECS, d.v.k) && info[SPECS[d.v.k].model]) { s.hv = true; s.vk = d.v.k; s.vc = d.v.c; s.vi = d.v.i; s.vd = d.v.d; s.sy = d.v.y ? Array.from(d.v.y) : null; s.sl = d.v.l || ''; s.q.set(d.v.q); const q = s.q, l = Math.hypot(q[3], q[4], q[5], q[6]); for (let i = 3; i < 7; i++) q[i] /= l; }
   r.lastRecv = now; stats.recv++;
 }
 function sample(r) {
@@ -490,6 +494,7 @@ function send(type, data, to) {
 const PAINTS = [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c, 0x14151a, ...COLORS];
 function paintOf(v) {
   let m = null; v.chassis.traverse(o => { if (!m && o.isMesh && o.userData.veh) m = o.material; });
+  if (m && m.userData.paint !== undefined) return m.userData.paint;   // (lit or not: js/assets.js vehMat)
   if (!m || v.color == null || vehMat(v.color) === m) return v.color ?? 0xffffff;
   for (const c of PAINTS) if (vehMat(c) === m) return c;
   return v.color;
@@ -509,6 +514,7 @@ function sendState(away) {
     const gq = v.group.quaternion; mode = vSeat(v);
     x = v.pos.x; y = v.pos.y; z = v.pos.z; yaw = v.yaw;
     vd = { k: v.type, c: v._mpPaint & 0xffffff, i: v._mpId % 1e7, q: [r2(x), r2(y), r2(z), r3(gq.x), r3(gq.y), r3(gq.z), r3(gq.w), r2(v.vel.x), r2(v.vel.y), r2(v.vel.z), r2(v.rotor || 0), r2(v.throttle || 0), r2(v.steer || 0), v.gear ? (v.gearOut ? 1 : 0) : 1], d: v.destroyed ? 1 : 0 };
+    if (v.style) { const ns = netStyle(v.style); vd.y = ns.y; if (ns.l) vd.l = ns.l; }   // the car's style (js/carlook.js): finish, rims, stripes, tint, neon, plate
   } else if (p.rag) { x = p.pos.x; y = p.pos.y; z = p.pos.z; }
   else if (g.parent === G.scene) { x = g.position.x; y = g.position.y; z = g.position.z; yaw = g.rotation.y; rx = g.rotation.x; rz = g.rotation.z; }
   else { x = p.pos.x; y = p.pos.y; z = p.pos.z; }
@@ -715,6 +721,7 @@ function shotFx(r, e, x, y, z, yaw, s) {
   if (Math.hypot(x - G.player.pos.x, z - G.player.pos.z) > HIDE) return;
   const heli = e.veh && e.kind === 2; t0.set(x + (e.veh ? 0 : Math.sin(yaw) * 0.7), y + (heli ? 1 : e.veh ? 1.3 : 1.4), z + (e.veh ? 0 : Math.cos(yaw) * 0.7));
   t1.set(r.pos.x + (Math.random() - 0.5) * 3, r.pos.y + 1.1 + Math.random(), r.pos.z + (Math.random() - 0.5) * 3);
+  { const L = t0.distanceTo(t1); t1.sub(t0).multiplyScalar(1 / L); const t = rayStatic(t0.x, t0.y, t0.z, t1.x, t1.y, t1.z, L, 1.0); t1.multiplyScalar(t).add(t0); }   // (the tracer stops at a wall, like the shot on the owner's screen)
   fx.tracer(t0, t1); if (!e.veh) fx.flash(t0, 12, 0.04);
   sfx.shot(heli ? 'rifle' : e.veh ? 'pistol' : PGUN[(s >> 8) & 3] || 'pistol', G.camera.position.distanceTo(t0));
 }
@@ -942,11 +949,11 @@ function rideStep(dt) {
 
 // ---------------- remote vehicles ----------------
 function makeVeh(r, s) {
-  const v = new Vehicle(s.vk, s.q[0], s.q[2], 0, s.vc); v.pos.set(s.q[0], s.q[1], s.q[2]); v.driver = null; v.setScene(true);
-  return { v, nid: s.vi, owner: r.id, type: s.vk, until: 0, spin: 0, burnt: false };
+  const v = new Vehicle(s.vk, s.q[0], s.q[2], 0, s.vc); v.pos.set(s.q[0], s.q[1], s.q[2]); v.driver = null; v.mpRemote = true; v.setScene(true);
+  return { v, nid: s.vi, owner: r.id, type: s.vk, until: 0, spin: 0, burnt: false, sk: '|' + s.vc };
 }
-function dropVeh(pv) { const v = pv.v; v.setScene(false); v.freeDents && v.freeDents(); }
-function charVeh(pv) { if (pv.burnt) return; pv.burnt = true; pv.v.destroyed = true; pv.v.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) o.material = charred; }); }
+function dropVeh(pv) { const v = pv.v; v.setScene(false); v.freeDents && v.freeDents(); forget(v); }
+function charVeh(pv) { if (pv.burnt) return; pv.burnt = true; pv.v.destroyed = true; hideDeco(pv.v); pv.v.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.deco) o.material = charred; }); }
 function poseVeh(pv, c, dt) {
   const v = pv.v, q = c.q; v.pos.set(q[0], q[1], q[2]); v.vel.set(q[7], q[8], q[9]);
   v.group.position.copy(v.pos); v.group.quaternion.set(q[3], q[4], q[5], q[6]);
@@ -959,8 +966,10 @@ function poseVeh(pv, c, dt) {
   pv.spin += (v.vel.x * Math.sin(v.yaw) + v.vel.z * Math.cos(v.yaw)) / (v.wheelR || 0.34) * dt;
   const W = v.wheels; for (let i = 0; i < W.length; i++) { W[i].rotation.x = pv.spin; if (i < 2 && (W.length === 4 || i === 0)) W[i].rotation.y = v.steer * 0.45; }
   if (c.vd && !pv.burnt) charVeh(pv);
+  const sk = (c.sy ? c.sy.join(',') + ',' + c.sl : '') + '|' + c.vc;   // their car's style (or a new plain paint job): applied when it changes
+  if (sk !== pv.sk && !pv.burnt) { pv.sk = sk; const st = c.sy ? fromNet(c.vc, c.sy, badText(c.sl) ? '' : c.sl) : null; if (st) applyLook(v, st); else if (v.style || c.vc !== v.color) { applyLook(v, plainStyle(c.vc)); v.style = null; forget(v); } }
 }
-function park(r) { const pv = r.veh; if (!pv) return; r.veh = null; pv.until = G.now + 60; pv.v.vel.set(0, 0, 0); parked.push(pv); }
+function park(r) { const pv = r.veh; if (!pv) return; r.veh = null; if (pv.v.litOn) vehLights(pv.v, false); pv.until = G.now + 60; pv.v.vel.set(0, 0, 0); parked.push(pv); }
 
 // ---------------- per frame ----------------
 const seatMode = k => k === 'bike' ? 'ride' : k === 'quad' ? 'quad' : 'sit';
@@ -1010,7 +1019,7 @@ function updateRemote(r, dt) {
   if (want && !r.veh) { const i = parked.findIndex(pv => pv.owner === r.id && pv.nid === want && pv.type === c.vk); if (i >= 0) { r.veh = parked[i]; parked.splice(i, 1); } else r.veh = makeVeh(r, c); }
   const RV = !r.veh && c.ro ? rideVeh(c.ro, c.ri) : null; r.rv = RV;   // a passenger: seated in that vehicle (ours, or another player's)
   r.inVeh = !!r.veh || !!RV; r.open = r.inVeh && !ENCLOSED[(r.veh ? r.veh.v : RV).kind];
-  if (r.veh) { r.veh.v.setScene(r.dist < Math.max(HIDE, G.Q.far)); poseVeh(r.veh, c, dt); }
+  if (r.veh) { r.veh.v.setScene(r.dist < Math.max(HIDE, G.Q.far)); poseVeh(r.veh, c, dt); const k = r.veh.v.kind; if (k === 'car' || k === 'bike' || k === 'quad') vehLights(r.veh.v, !r.veh.burnt); }   // their lamps at night
   const far = r.dist > HIDE;
   r.shown = !far && (c.f & F_VIS) !== 0;
   // gear in hand / vest

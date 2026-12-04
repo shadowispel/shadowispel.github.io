@@ -1,7 +1,7 @@
 import { THREE, clamp, angDiff, pick } from './util.js';
 import { G } from './state.js';
 import { CITY, groundY, getH, nodes, inRect, surfaceAt } from './terrain.js';
-import { resolveStatic, lineOfSight } from './collide.js';
+import { resolveStatic } from './collide.js';
 import { makePerson, animate, setGun, freePerson, setVest, setHelmet, handsUp } from './rig.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw } from './ragdoll.js';
 import { Vehicle } from './vehicles.js';
@@ -10,6 +10,7 @@ import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { camDir } from './player.js';
 import { cornerOK, edgeOK, walkPoints } from './world.js';
+import { shotLine, shotImpact } from './weapons.js';
 
 const q = { x: 0, z: 0 }, a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const P = CITY.pitch;
@@ -131,7 +132,10 @@ export class Ped {
     if (this.cop) {
       const w = G.wanted;
       if (w > 0 && !pl.dead) {
-        const range = 26 + w * 6, see = dp < 75 && lineOfSight(p.x, p.y + 1.5, p.z, pl.pos.x, pl.pos.y + 1.2, pl.pos.z);
+        const range = 26 + w * 6;
+        // a clear line of fire (js/weapons.js shotLine: walls, room walls, hills, vehicles, the train), checked a few times a second
+        if ((this.losT = (this.losT || 0) - dt) <= 0 || dp >= 75) { this.losT = 0.25 + Math.random() * 0.1; this.clear = false; if (dp < 75) { a3.set(p.x, p.y + 1.45, p.z); b3.copy(pl.pos); b3.y += 1.1; const L = a3.distanceTo(b3); this.clear = shotLine(a3, b3, null, pl.vehicle) >= L - 0.3; } }
+        const see = this.clear;
         if (w === 1) {   // one star: they run you down and use their fists, nobody shoots
           if (dp > 1.5) { tx = pl.pos.x; tz = pl.pos.z; sp = COP_RUN; }
           else { this.yaw += angDiff(Math.atan2(dxp, dzp), this.yaw) * Math.min(1, dt * 12); this.hitT -= dt; if (this.hitT <= 0 && G.now - copHitT > 0.9 && !pl.vehicle && !pl.down) { this.hitT = 1.3 + Math.random() * 0.7; copHitT = G.now; this.punchT = 1; pl.damage(4); sfx.punch(); } }   // one at a time
@@ -150,8 +154,10 @@ export class Ped {
             const ch = ((0.08 + 0.03 * w) * (1 - dp / R) + 0.02) * (pl.vehicle ? 0.5 : 1) * (pl.vel.lengthSq() > 30 ? 0.6 : 1) * (this.swat ? 1.6 : 1);
             a3.set(p.x + Math.sin(this.yaw) * 0.7, p.y + 1.4, p.z + Math.cos(this.yaw) * 0.7); b3.copy(pl.pos); b3.y += 1.1;
             const hit = Math.random() < ch; if (!hit) { b3.x += (Math.random() - 0.5) * 4; b3.y += Math.random() * 1.8; b3.z += (Math.random() - 0.5) * 4; }
-            fx.tracer(a3, b3); fx.flash(a3, 12, 0.04); sfx.shot(rifle ? 'rifle' : smg ? 'smg' : 'pistol', dp); if (G.onCopShot) G.onCopShot(this);
-            if (hit) { if (pl.vehicle) { pl.vehicle.damage(4 + w); if (Math.random() < 0.25) pl.damage(2 + w); } else pl.damage((rifle ? 3.5 : smg ? 2 : 3) + w * 0.8); }
+            const L = a3.distanceTo(b3), tb = shotLine(a3, b3, null, pl.vehicle), stop = tb < L - (hit ? 0.3 : 0.05);   // (the player moved behind something since the last check: the bullet stops there)
+            if (stop) { shotImpact(a3, b3, tb); if (hit) { this.clear = false; this.losT = 0.4; } } else fx.tracer(a3, b3);
+            fx.flash(a3, 12, 0.04); sfx.shot(rifle ? 'rifle' : smg ? 'smg' : 'pistol', dp); if (G.onCopShot) G.onCopShot(this);
+            if (hit && !stop) { if (pl.vehicle) { pl.vehicle.damage(4 + w); if (Math.random() < 0.25) pl.damage(2 + w); } else pl.damage((rifle ? 3.5 : smg ? 2 : 3) + w * 0.8); }
           }
         }
       }

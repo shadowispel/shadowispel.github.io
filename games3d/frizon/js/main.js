@@ -3,7 +3,7 @@ import { G, QUALITY } from './state.js';
 import { generateTerrain, buildTerrainMeshes, buildMapCanvas } from './terrain.js';
 import { buildEnv, updateEnv } from './env.js';
 import { buildCity, scatterVegetation, buildVegetation, updateVegetation, spawns } from './city.js';
-import { loadAssets, T, PROPS, vehGlow } from './assets.js';
+import { loadAssets, T, PROPS, vehGlow, vehGlowLit, carLights, updateLightPools } from './assets.js';
 import { initFx, updateFx } from './fx.js';
 import { initAudio, updateAudio, updateAmbience, setMuted, isMuted, suspendAudio } from './audio.js';
 import { inRect, CITY } from './terrain.js';
@@ -27,6 +27,7 @@ import { initOnline, nameField, roomField } from './online.js';
 import { initVersion } from './version.js';
 import { initAdmin } from './admin.js';
 import { initCreator } from './creator.js';
+import { initCarStyle, updateCarStyle } from './carstyle.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 import { initTrains, updateTrains } from './train.js';
 import { rcMix, rcHash } from './racecars.js';
@@ -119,6 +120,7 @@ async function start() {
   hud.msg(GN ? 'Välkommen till Gnesta' : 'Välkommen till FRIZON'); if (!TEST) setTimeout(() => { if (!G.keys.used) hud.toggleHelp(); }, 600);
   try { initOnline(); } catch (e) { console.warn('online', e); }   // automatic drop-in multiplayer, only on the Spelhallen site (js/online.js)
   try { initAdmin({ lockPointer, touchReset }); } catch (e) { console.error('admin', e); }   // (js/admin.js: only for one name, behind a password)
+  try { initCarStyle({ lockPointer, touchReset }); } catch (e) { console.error('carstyle', e); }   // the car customizer (js/carstyle.js): L, LACK, the pause menu
   last = performance.now(); requestAnimationFrame(frame);
 }
 let basePR = 1, placesBroken = false;
@@ -138,11 +140,11 @@ function step(dt) {
   if (G.mp) G.mp.step(dt);
   updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
-  updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
+  updateCarStyle(dt); updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   if (GN) updateTrains(dt);
-  updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt);
+  updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
-  G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 3.2, G.night);
+  G.scene.environmentIntensity = lerp(0.5, 0.08, G.night); vehGlow.value = lerp(0.5, 0, G.night); vehGlowLit.value = lerp(0.5, 5, carLights.k);
   // headlights for the vehicle you drive
   const v = p.vehicle;
   if (v && v.kind !== 'plane' && v.kind !== 'heli' && G.night > 0.05) {
@@ -169,18 +171,19 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if ((TEST && on) || G.shopOpen || G.adminOpen || G.ccOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if ((TEST && on) || G.shopOpen || G.adminOpen || G.ccOpen || G.csOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen && !G.adminOpen && !G.ccOpen) setPaused(true);
+  if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen && !G.adminOpen && !G.ccOpen && !G.csOpen) setPaused(true);
 });
 $('pause').addEventListener('click', () => { if (touch.on) { if (performance.now() - pausedAt > 400) setPaused(false); return; } lockPointer(); setTimeout(() => { if (!locked) setPaused(false); }, 300); });
 canvas.addEventListener('click', () => { if (G.started && !touch.on && !locked && !G.paused) lockPointer(); });
 addEventListener('keydown', e => {
   if (!G.started) return;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;   // typing in a text field (name, admin password): no game keys
-  if (G.ccKey && G.ccKey(e)) return;   // the character creator (js/creator.js) has the keyboard while open; K opens it
-  if (G.adminKey && G.adminKey(e)) return;   // the admin panel (js/admin.js) has the keyboard while open; P opens it
+  if (G.ccKey && G.ccKey(e)) return;   // the character creator (js/creator.js) has the keyboard while open (it opens from the start / pause menu)
+  if (G.csKey && G.csKey(e)) return;   // the car customizer (js/carstyle.js) has the keyboard while open; L opens it while driving
+  if (G.adminKey && G.adminKey(e)) return;   // the admin panel (js/admin.js) has the keyboard while open; K opens it
   if (G.shopOpen) { e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) G.closeShop(); return; }   // the shop menu (js/economy.js) has the keyboard
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (e.code.startsWith('Key') && !e.metaKey && !e.ctrlKey)) e.preventDefault();
   if (e.code === 'Escape' && !locked) { setPaused(!G.paused); return; }

@@ -46,6 +46,13 @@ function slab(B, ox, oy, oz, dx, dy, dz, maxD) {
   }
   return t0;
 }
+// a box standing upright, turned to face (fx, fz) about (cx, cz): local x along (fz, -fx) from x0 to x1, local z along F from z0 to z1,
+// y from y0 to y1 (vehicles, train carriages). Entry distance of the ray within [0, maxD], maxD if missed.
+const OB = [0, 0, 0, 0, 0, 0];
+export function rayOBox(ox, oy, oz, dx, dy, dz, cx, cz, fx, fz, x0, x1, y0, y1, z0, z1, maxD) {
+  const rx = ox - cx, rz = oz - cz; OB[0] = x0; OB[1] = y0; OB[2] = z0; OB[3] = x1; OB[4] = y1; OB[5] = z1;
+  return slab(OB, rx * fz - rz * fx, oy, rx * fx + rz * fz, dx * fz - dz * fx, dy, dx * fx + dz * fz, maxD);
+}
 export function rayThin(ox, oy, oz, dx, dy, dz, maxD) {
   let best = maxD;
   for (const g of thin) { if (slab(g.b, ox, oy, oz, dx, dy, dz, best) >= best) continue; for (const B of g.boxes) { const t = slab(B, ox, oy, oz, dx, dy, dz, best); if (t < best) best = t; } }

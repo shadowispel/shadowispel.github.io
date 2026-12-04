@@ -280,3 +280,31 @@ html.touch .ccsw i { width: 28px; height: 28px; } html.touch #cc input[type=rang
 html.touch #cchint { font-size: 11px; top: calc(env(safe-area-inset-top, 0px) + 4px); } html.touch #cctools button { padding: 7px 10px; font-size: 13px; }
 html.touch #pchar { margin-top: 6px; }
 @media (max-height: 520px) { #startbox .ccbtn { margin: 2px 0 0; } #startbox .ccbtn button { padding: 4px 14px; font-size: 14px; } html.touch #startbox .nmrow { margin-top: 5px; } }   /* (phones in landscape: the start menu still fits) */
+
+/* car customizer (js/carstyle.js): same layout as the character creator, its own ids; the preview is drawn onto the game canvas through the transparent #csview */
+body.csopen > *:not(#cs):not(#c):not(#rotate) { visibility: hidden !important; }
+#cs { position: fixed; inset: 0; z-index: 8; display: none; text-align: left; }
+#cs.on { display: flex; }
+#csview { position: relative; flex: 1; min-width: 0; touch-action: none; cursor: grab; }
+#csview:active { cursor: grabbing; }
+#cshint { position: absolute; top: 10px; left: 0; right: 0; margin: 0; text-align: center; font-size: 13px; opacity: .75; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+#cstools { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); display: flex; gap: 6px; white-space: nowrap; }
+#cstools button { margin: 0; padding: 7px 13px; font-size: 14px; background: rgba(10,16,24,.55); }
+#cstools button.sel { background: #ffd23a; }
+#cspanel { width: min(460px, 50vw); display: flex; flex-direction: column; background: #0d141d; border-left: 1px solid rgba(255,255,255,.15); box-shadow: -10px 0 40px rgba(0,0,0,.45); padding-right: env(safe-area-inset-right, 0px); }
+#cshead { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 4px; } #cshead h2 { margin: 0; font-size: 24px; } #csnote { color: #ffd23a; opacity: 1; }
+#csbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px 14px; }
+#csfoot { display: flex; gap: 6px; align-items: center; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid rgba(255,255,255,.15); }
+#csfoot span { flex: 1; } #csfoot button { margin: 0; padding: 8px 14px; } #csok { padding: 8px 22px !important; font-weight: 800; }
+#cs input[type=color] { width: 38px; height: 26px; padding: 0 2px; border-radius: 7px; background: rgba(0,0,0,.35); cursor: pointer; }
+#cs input[type=color].sel { border-color: #ffd23a; box-shadow: 0 0 0 2px #ffd23a; }
+@media (max-aspect-ratio: 1/1) { #cs.on { flex-direction: column; } #cspanel { width: 100%; flex: 1; min-height: 0; border-left: none; border-top: 1px solid rgba(255,255,255,.15); } #csview { flex: none; height: 44vh; } }
+html.touch #cshead { padding: 6px 12px 2px; } html.touch #cshead h2 { font-size: 19px; }
+html.touch #csbody { padding: 0 12px 10px; } html.touch #csfoot { padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 6px); } html.touch #csfoot button { padding: 8px 11px; }
+html.touch #cshint { font-size: 11px; top: calc(env(safe-area-inset-top, 0px) + 4px); } html.touch #cstools button { padding: 7px 10px; font-size: 13px; }
+#cs .csnone { margin: 0; padding: 3px 9px; font-size: 12px; border-radius: 13px; } #cs .csnone.sel { box-shadow: 0 0 0 2px #ffd23a; }
+#cs .csplate { align-items: center; } #cs .csplate input { width: 7.5em; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; padding: 5px 9px; } #cs .csplate .small:empty { display: none; } #cs .csplate .small { color: #ff8a7a; opacity: 1; }
+#csfoot button:disabled, #cslast:disabled { opacity: .4; cursor: default; } #cslast { margin: 10px 0 0; padding: 6px 14px; font-size: 14px; font-weight: 700; }
+#pchar button + button { margin-left: 6px; } #pcarb:disabled { opacity: .4; cursor: default; } #pcarn { margin: 4px 0 0; }
+#tsys b[data-b=style] { display: none; } #touch.csok #tsys b[data-b=style] { display: flex; }
+html.touch #pcarn { display: none !important; }

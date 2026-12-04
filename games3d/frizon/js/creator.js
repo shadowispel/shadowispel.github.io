@@ -1,6 +1,6 @@
 // Character creator ("Karaktär"): body model, height / girth, ARK-style body proportions (js/rig.js BODY), skin, eyes,
 // hair, beard, every piece of clothing and every accessory the chosen model has, with a live 3D preview.
-// Opened from the start menu, the pause menu or with K while playing. The preview is drawn by the game's own renderer
+// Opened from the start menu or the pause menu (K is the admin panel now). The preview is drawn by the game's own renderer
 // (no second WebGL context) into the transparent left part of the screen, in a small studio scene of its own; the panel
 // on the right covers the rest of the canvas. Klar saves the look (js/look.js, localStorage['frizon_look']) and, in the
 // game, rebuilds the player in place (js/player.js setLook). Avbryt / Esc throws the changes away.
@@ -189,7 +189,7 @@ function randomize() {
 }
 
 // ---------- open / close ----------
-// src: 'menu' (start menu), 'pause' (pause menu: back to it on close), 'game' (K while playing: back to the game)
+// src: 'menu' (start menu), 'pause' (pause menu: back to it on close), 'game' (back to the game: ?test, the console)
 export function openCreator(src = 'game') {
   if (open || !G.renderer || !CHARS.some(m => T[m])) return; build(); studio();
   open = true; G.ccOpen = true; from = src;
@@ -215,7 +215,7 @@ function close(apply) {
   if (P) { scene.remove(P.group); freePerson(P); P = null; }
   if (!G.started) { if (prevPR) G.renderer.setPixelRatio(prevPR); return; }
   try { G.renderer.render(G.scene, G.camera); } catch (e) { /* the next frame draws it */ }   // the paused game picture again (the preview drew over the canvas)
-  if (from !== 'pause' || $('pause').style.display !== 'flex') {   // back to the game (K, or ?test where there is no pause menu)
+  if (from !== 'pause' || $('pause').style.display !== 'flex') {   // back to the game (?test, where there is no pause menu)
     G.paused = false; suspendAudio(false); G.keys = {}; G.mouse.left = G.mouse.right = false;
     if (!G.touch && hooks.lockPointer) hooks.lockPointer();
   }
@@ -225,10 +225,9 @@ export function initCreator(h) {
   hooks = h || {};
   const wire = (id, src) => { const b = $(id); if (!b) return; b.addEventListener('click', e => { e.stopPropagation(); openCreator(src); }); for (const ev of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(ev, e => e.stopPropagation()); };
   wire('ccmenu', 'menu'); wire('pcharb', 'pause');
-  // keyboard: the open creator has it (Esc = Avbryt, see build); K opens it while playing
+  // keyboard: the open creator has it (Esc = Avbryt, see build)
   G.ccKey = e => {
     if (open) { if (e.code !== 'Escape' && !/^(Arrow|Tab|Home|End|Page)/.test(e.code)) e.preventDefault(); return true; }
-    if (e.code === 'KeyK' && !e.repeat && !G.paused && !G.shopOpen && !G.adminOpen && !e.metaKey && !e.ctrlKey) { e.preventDefault(); openCreator('game'); return true; }
     return false;
   };
   G.creator = { open: openCreator, close: closeCreator, get look() { return cur; }, set look(v) { cur = cleanLook(v); if (open) { rebuild(); sync(true); } }, get preview() { return P; }, get isOpen() { return open; }, ctrls: () => ctrls, draw: () => draw() };   // (tests / console)

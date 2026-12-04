@@ -8,7 +8,7 @@
 import { THREE, clamp } from './util.js';
 import { G } from './state.js';
 import { groundY, getH, HALF } from './terrain.js';
-import { supportY } from './collide.js';
+import { supportY, rayOBox } from './collide.js';
 import { GD, gnRails, skirtH } from './gnesta_map.js';
 import { sfx, railSound } from './audio.js';
 import { setGun } from './rig.js';
@@ -221,7 +221,7 @@ export function initTrains(scene) {
   GEO = { cab: buildCar(true), mid: buildCar(false) };
   const per = Math.ceil(routes[0].T / HEAD) + 1;   // trains that can be under way on one track at once
   for (let k = 0; k < 2; k++) for (let i = 0; i < per; i++) { const tr = makeTrain(k); trains.push(tr); lists[k].push(tr); }
-  G.trainBoard = board; G.trainOff = off; G.trainBlips = blips; G.trainDebug = { routes, trains, clock, ride: () => ride, board, off, poseRun, HEAD };
+  G.trainBoard = board; G.trainOff = off; G.rayTrain = rayTrain; G.trainBlips = blips; G.trainDebug = { routes, trains, clock, ride: () => ride, board, off, poseRun, HEAD };
 }
 
 // ---------------- per frame ----------------
@@ -445,6 +445,16 @@ function horn(tr, dc) {
 let htr = null, hlook = 0;
 function ahead(x, z) { const c = htr.cars[0], dx = x - htr.fx, dz = z - htr.fz, f = dx * c.F.x + dz * c.F.z; return f > 0 && f < hlook && Math.abs(dx * c.Rt.x + dz * c.Rt.z) < 2.6 + f * 0.015; }
 export const hornCount = () => hornN;
+// bullets: distance along a ray to the first carriage it enters (maxD if none) - shots stop at the train both ways (js/weapons.js)
+export function rayTrain(o, d, maxD) {
+  let best = maxD;
+  for (const tr of trains) {
+    if (!tr.active || !tr.near) continue; const mx = (tr.fx + tr.rx) / 2 - o.x, mz = (tr.fz + tr.rz) / 2 - o.z, R = LEN / 2 + 4, tc = mx * d.x + mz * d.z;
+    const h2 = d.x * d.x + d.z * d.z; if (mx * mx + mz * mz > (best + R) ** 2 || tc < -R || (h2 > 1e-4 && mx * mx + mz * mz - tc * tc / h2 > R * R)) continue;   // (roughly: is the train anywhere near the ray)
+    for (const c of tr.cars) { const t = rayOBox(o.x, o.y, o.z, d.x, d.y, d.z, c.c.x, c.c.z, c.F.x, c.F.z, -HX, HX, c.c.y - 0.6, c.top, -HZ, HZ, best); if (t < best) best = t; }
+  }
+  return best;
+}
 
 // ---------------- minimap ----------------
 function blips(ctx, tf, s, range) {

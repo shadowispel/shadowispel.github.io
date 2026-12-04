@@ -3,11 +3,12 @@ import { G } from './state.js';
 import { groundY, getH, surfaceAt, HALF } from './terrain.js';
 import { resolveStatic, supportY, lastBreak } from './collide.js';
 import { breakProp, propMass } from './props.js';
-import { makeVehicleMesh, info } from './assets.js';
+import { makeVehicleMesh, info, vehLights, carLights } from './assets.js';
 import { makePerson, animate, freePerson, seatH } from './rig.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { RC_SPECS } from './racecars.js';
+import { reapply, hideDeco } from './carlook.js';
 import { dentWorld, dentLocal, bulletHit, repairParts, stepDamage, startRoll, breakup, blowParts, hardLanding, heliStrike, splinter } from './damage.js';
 
 export const SPECS = {
@@ -55,6 +56,7 @@ const charred = new THREE.MeshStandardMaterial({ color: 0x151412, roughness: 1 }
 const dP = new THREE.Vector3(), dD = new THREE.Vector3(), dPL = new THREE.Vector3(), dDL = new THREE.Vector3();
 const m4 = new THREE.Matrix4(), vR = new THREE.Vector3(), vF = new THREE.Vector3(), vN = new THREE.Vector3(), probe = { x: 0, z: 0 };
 const isAir = k => k === 'heli' || k === 'plane';
+const STICK = 26;   // m/s² of extra pull-down from the suspension while the wheels are on the road (see updateGround)
 export const seatMode = v => v.kind === 'bike' || v.spec.ride ? 'ride' : v.kind === 'quad' ? 'quad' : v.kind === 'cycle' ? 'cycle' : 'sit';
 const cycS = { mode: 'cycle', crank: 0, cyc: null, seat: null };
 // A hard enough crash throws the driver out: over the handlebars of a motorcycle / quad easily, through the windscreen of a car
@@ -73,7 +75,7 @@ export class Vehicle {
     this.pos = new THREE.Vector3(x, groundY(x, z), z); this.vel = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
     this.yaw = yaw; this.pitch = 0; this.roll = 0; this.steer = 0; this.maxHp = s.hp * (isAir(s.kind) ? 1.4 : 3); this.hp = this.maxHp; this.spin = 0; this.rotor = 0; this.throttle = 0; this.fs = 0;
     this.input = { t: 0, s: 0, hb: false, up: 0, pitch: 0, strafe: 0 };
-    this.driver = null; this.onGround = true; this.destroyed = false; this.inScene = false; this.asleep = false; this.fuse = -1; this.wreckT = 0; this.fxT = 0; this.lean = 0;
+    this.driver = null; this.onGround = true; this.planted = true; this.litOn = false; this.lampMeshes = null; this.destroyed = false; this.inScene = false; this.asleep = false; this.fuse = -1; this.wreckT = 0; this.fxT = 0; this.lean = 0;
     this.wheelR = info[s.model].wheelR || 0.34; this.len = info[s.model].size.z; this.byPlayer = false; this.lastHitT = -99;
     for (const w of this.wheels) { w.rotation.order = 'YXZ'; w.userData.y0 = w.position.y; }
     const roof = s.roof ?? { sedan: 1.45, police: 1.45, sport: 1.15, muscle: 1.35, suv: 1.85, pickup: 1.85, van: 2.2, swat: 2.2 }[type];   // roof height over the seat: the driver leans back under a low one
@@ -115,7 +117,7 @@ export class Vehicle {
   bulletHit(p) { if (this.kind === 'car' && !this.destroyed) bulletHit(this, p); }
   freeDents() { if (this.dmg) for (const k in this.dmg.lid) { const me = this.dmg.lid[k]; if (me) { me.geometry.dispose(); this.dmg.lid[k] = null; } } if (this.dentGeos) { for (const g of this.dentGeos) if (!g.userData.fly) g.dispose(); this.dentGeos = null; } }
   // workshop: back to the factory shape (the shared original geometry), full health, no smoke or fire
-  repair() { repairParts(this); this.chassis.traverse(m => { if (m.isMesh && m.geometry.userData.own) m.geometry = m.geometry.userData.src; }); this.freeDents(); this.hp = this.maxHp; this.fuse = -1; this.asleep = false; }
+  repair() { repairParts(this); this.chassis.traverse(m => { if (m.isMesh && m.geometry.userData.own) m.geometry = m.geometry.userData.src; }); this.freeDents(); this.hp = this.maxHp; this.fuse = -1; this.asleep = false; if (this.style) reapply(this); }   // (doors that flew off come back in the car's style)
   explode() {
     if (this.destroyed) return;
     this.destroyed = true; this.hp = 0; this.wreckT = 40; this.input.t = 0;
@@ -123,7 +125,7 @@ export class Vehicle {
     fx.boom(p); sfx.boom(G.camera.position.distanceTo(p));
     if (isAir(this.kind)) breakup(this); else blowParts(this);
     if (G.onVehicleDestroyed) G.onVehicleDestroyed(this);
-    this.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) o.material = charred; });
+    hideDeco(this); this.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.deco) o.material = charred; });   // (neon and plate text just go out)
     if (G.explodeAt) G.explodeAt(p.clone(), 9, this.byPlayer, this);
     this.removeRider(); this.driver = null; this.vel.y += 4;
   }
@@ -241,12 +243,21 @@ export class Vehicle {
     }
     p.x += v.x * dt; p.z += v.z * dt;
     if (this.kind === 'car') { this.hitStatic(this.len * 0.3, 1.0, dt); this.hitStatic(-this.len * 0.3, 1.0, dt); } else this.hitStatic(0, 0.6, dt);
-    const gy = groundY(p.x, p.z), prevY = p.y;
-    v.y -= 22 * dt; p.y += v.y * dt;
+    // Ground contact. On the ground the vertical speed is the slope of the road over a wheelbase-like stretch (longer at speed), not
+    // the height change of one step: that turned every few centimetres of unevenness into a hop. A drop ahead far below that line is
+    // a ramp lip or a ledge: the slope we came up is kept, so jumps still fly. The suspension holds a planted car down a little
+    // harder than gravity (STICK), so crests let go only when speed and curvature really call for it.
+    const gy = groundY(p.x, p.z), hs = Math.hypot(v.x, v.z), was = this.planted;
+    v.y -= (was ? 22 + STICK : 22) * dt; p.y += v.y * dt;
     if (p.y <= gy + 0.02) {
       if (!this.onGround && v.y < -13) { this.damage((-v.y - 13) * 5); sfx.crash(0.6, G.camera.position.distanceTo(p)); }
-      p.y = gy; v.y = clamp((gy - prevY) / dt, -40, 13); this.onGround = true;
-    } else this.onGround = p.y - gy < 0.3;
+      let gv = 0;
+      if (hs > 0.3) {
+        const a = clamp(hs * 0.05, 1.2, 4), ux = v.x / hs * a, uz = v.z / hs * a, sb = (gy - groundY(p.x - ux, p.z - uz)) / a, sf = (groundY(p.x + ux, p.z + uz) - gy) / a;
+        gv = (sb - sf > 0.3 / a ? sb : (sb + sf) / 2) * hs;
+      }
+      p.y = gy; v.y = clamp(gv, -40, 13); this.onGround = this.planted = true;
+    } else { this.planted = false; this.onGround = p.y - gy < 0.3; }
     if (this.onGround) {
       const a = 1.2, hf = groundY(p.x + sy * a, p.z + cy * a), hb = groundY(p.x - sy * a, p.z - cy * a), hl = groundY(p.x + cy * a, p.z - sy * a), hr = groundY(p.x - cy * a, p.z + sy * a);
       const dF = (hf - hb) / (2 * a), dR = (hl - hr) / (2 * a);
@@ -430,12 +441,14 @@ export class Vehicle {
 // keep the player's vehicle and nearby ones simulated; everything else sleeps out of the scene
 export function updateVehicles(dt) {
   const pp = G.player.pos, list = G.vehicles, R = G.Q.active;
+  carLights.k = clamp((G.night || 0) * 2.5, 0, 1);   // headlights come on at dusk and go off at dawn
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i], d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z), far = isAir(v.kind) ? Math.max(R, 900) : v.asleep && !v.driver ? R * 0.7 : R;
     const active = d < far || v.driver === 'player' || v.keep;   // (keep: a police unit on its way from the station, js/police.js)
     v.setScene(active); v.active = active;
     if (v.destroyed && v.wreckT <= 0) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (v.home) respawnQ.push({ ...v.home, t: G.now + 30 }); continue; }
     if (v.npc && !active) { v.setScene(false); v.freeDents(); list.splice(i, 1); if (G.onVehicleRemoved) G.onVehicleRemoved(v); continue; }
+    if (active && (v.driver || v.litOn) && !isAir(v.kind) && v.kind !== 'boat') vehLights(v, !!v.driver);   // lamps on while somebody drives it at night
     if (active && !v.asleep) { const n = v.kind === 'car' ? Math.min(4, Math.ceil(v.speed * dt / 1.6)) : 1; if (n > 1) for (let k = 0; k < n && !v.destroyed; k++) v.update(dt / n); else v.update(dt); }   // a very fast car moves in steps of at most 1.6 m so it cannot pass through a wall
   }
   // vehicle vs vehicle

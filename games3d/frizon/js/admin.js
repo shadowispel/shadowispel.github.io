@@ -1,5 +1,5 @@
 // Admin panel: only for the player named "jackadmin" (the Spelhallen site name, js/online.js), behind a password.
-// Opened from the pause menu (Admin) or with P while playing. The first open in a browser session asks for the password
+// Opened from the pause menu (Admin) or with K while playing. The first open in a browser session asks for the password
 // (checked against a salted SHA-256 digest, see sha256 below; the password itself is not in the project). Opening it
 // starts "admin mode": a snapshot of everything the panel can change is taken first, and "Avsluta admin" puts it all
 // back (money, garage, weapons, health, stars, time, position; spawned vehicles removed). The persisted values are also
@@ -193,7 +193,7 @@ function startAdmin() {
     if (!ok) { const s = footSpot(v.pos.x, v.pos.z, 20); foot = { x: s[0], y: s[1], z: s[2], yaw: v.yaw }; }
   } else if (p.rag || p.dead) foot.y = Math.max(groundY(p.pos.x, p.pos.z), -1.15);
   const ls = {}; for (const k of PK) ls[k] = lsGet(k);
-  snap = { money: G.money || 0, garage: G.garage ? G.garage.list.map(e => ({ ...e })) : [], cd: G.garage ? G.garage.cd : 0, inv: { cur: inv.cur, has: { ...inv.has }, mag: { ...inv.mag }, ammo: { ...inv.ammo } },
+  snap = { money: G.money || 0, garage: G.garage ? G.garage.list.map(e => ({ ...e, ...(e.s ? { s: { ...e.s } } : {}) })) : [], cd: G.garage ? G.garage.cd : 0, inv: { cur: inv.cur, has: { ...inv.has }, mag: { ...inv.mag }, ammo: { ...inv.ammo } },
     hp: p.dead ? 100 : p.hp, armor: p.armor, wanted: G.wanted, time: G.time, foot, vehicles: new Set(G.vehicles), myCar: G.myCar || null, ls };
   lsSet(RK, JSON.stringify({ v: 1, t: Date.now(), ls }));
   spawned = []; A.on = true; A.fly = A.god = A.nopol = false; grace = false;
@@ -215,6 +215,7 @@ function endAdmin() {
   // money, garage, weapons (memory and the saved copies, exactly as they were)
   if (G.setMoney) G.setMoney(s.money);
   if (G.garage) { const L = G.garage.list; L.length = 0; for (const e of s.garage) L.push({ ...e }); G.garage.cd = s.cd; }
+  if (G.carStyleSync) G.carStyleSync();   // owned cars in the world look like their (restored) garage entry again (js/carstyle.js)
   for (const k of Object.keys(inv.has)) delete inv.has[k]; for (const k of Object.keys(inv.mag)) delete inv.mag[k]; for (const k of Object.keys(inv.ammo)) delete inv.ammo[k];
   Object.assign(inv.has, s.inv.has); Object.assign(inv.mag, s.inv.mag); Object.assign(inv.ammo, s.inv.ammo); inv.cur = s.inv.cur; inv.reloadT = 0; inv.scoped = false;
   p.hp = s.hp; p.armor = s.armor; p.hurtAt = -99;
@@ -332,10 +333,10 @@ export function initAdmin(h) {
   for (const k of ['crime', 'atLeast', 'kill', 'wreck']) { const f = police[k]; police[k] = (...a) => A.nopol ? undefined : f(...a); }   // Ingen polis: crimes are not reported
   const prevPause = G.onPause; G.onPause = () => { if (prevPause) prevPause(); updUI(); };
   G.adminRefresh = () => { if (!allowed() && A.on) { endAdmin(); hud.msg('Admin avslutat – allt återställt'); } if (!allowed()) closePanel(); updUI(); };
-  // keyboard: the open panel has it (Esc closes); P opens it while playing
+  // keyboard: the open panel has it (Esc closes); K opens it while playing
   G.adminKey = e => {
     if (open) { e.preventDefault(); if (!e.repeat && e.code === 'Escape') closePanel(); return true; }
-    if (e.code === 'KeyP' && !e.repeat && !G.paused && !G.shopOpen && allowed() && !e.metaKey && !e.ctrlKey) { e.preventDefault(); openPanel(); return true; }
+    if (e.code === 'KeyK' && !e.repeat && !G.paused && !G.shopOpen && allowed() && !e.metaKey && !e.ctrlKey) { e.preventDefault(); openPanel(); return true; }
     return false;
   };
   G.admin = { A, open: openPanel, close: closePanel, start: startAdmin, end: endAdmin, teleport, spawn, setFly, get spawned() { return spawned; }, get snap() { return snap; }, sha256 };   // (tests / console)

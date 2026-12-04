@@ -147,10 +147,15 @@ export function layStrip(S, width, lift, solid = true) {
   }
   if (solid) solidStrip(S, width);
 }
+// Each piece reaches e past its ends (fills the outside of bends). Where a neighbouring piece of the same strip carries on, that
+// overhang is used only in the wedge the neighbour does not cover (pu / nu: the previous / next piece's direction) - a flat overhang
+// on top of a sloping neighbour was a step of up to 0.3 m in the road that threw cars into the air.
 export function solidStrip(S, width) {
-  const hw = width / 2, e = Math.min(3, hw * 0.6);
+  const hw = width / 2, e = Math.min(3, hw * 0.6), P = [];
   for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 0.01) continue; const r = hw + e + 3;
-    surfAdd(Math.min(a.x, b.x) - r, Math.min(a.z, b.z) - r, Math.max(a.x, b.x) + r, Math.max(a.z, b.z) + r, { x: a.x, z: a.z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, L, hw, e, ya: a.y, yb: b.y, r2: 0, y: 0 }); }
+    const o = { x: a.x, z: a.z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, L, hw, e, ya: a.y, yb: b.y, r2: 0, y: 0, pu: null, nu: null }, q = P[P.length - 1];
+    if (q && q.i === i - 1) { q.o.nu = o; o.pu = q.o; } P.push({ o, i });
+    surfAdd(Math.min(a.x, b.x) - r, Math.min(a.z, b.z) - r, Math.max(a.x, b.x) + r, Math.max(a.z, b.z) + r, o); }
 }
 export function solidDisc(x, z, r, y) { surfAdd(x - r - 3, z - r - 3, x + r + 3, z + r + 3, { x, z, r, r2: r * r, y }); }
 // a flat triangle (car parks): a, b, c = [x, y, z]
@@ -165,6 +170,8 @@ function surfY(x, z, h) {
     if (s.tri) { const l1 = s.k1x * dx + s.k1z * dz, l2 = s.k2x * dx + s.k2z * dz; if (l1 < -0.001 || l2 < -0.001 || l1 + l2 > 1.001) continue; const y = l1 * s.ya + l2 * s.yb + (1 - l1 - l2) * s.y; if (y > h) h = y; continue; }
     if (s.r2) { const d2 = dx * dx + dz * dz; if (d2 < s.r2) { if (s.y > h) h = s.y; } else { const y = s.y - (Math.sqrt(d2) - s.r) * 0.45; if (y > h) h = y; } continue; }
     const t = dx * s.ux + dz * s.uz; if (t < -s.e || t > s.L + s.e) continue;
+    if (t > s.L && s.nu && (dx - s.ux * s.L) * s.nu.ux + (dz - s.uz * s.L) * s.nu.uz >= 0) continue;   // the next piece has it
+    if (t < 0 && s.pu && dx * s.pu.ux + dz * s.pu.uz <= 0) continue;   // the previous piece has it
     let l = dx * s.uz - dz * s.ux; if (l < 0) l = -l; if (l > s.hw + 3) continue;
     let y = s.ya + (s.yb - s.ya) * (t < 0 ? 0 : t > s.L ? 1 : t / s.L); if (l > s.hw) y -= (l - s.hw) * 0.45;   // beside the strip: the slope of its shoulder
     if (y > h) h = y;
