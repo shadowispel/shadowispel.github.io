@@ -43,7 +43,7 @@ export const hud = {
     } else {
       set('speed', G.trainRide ? Math.round(G.trainRide.speed * 3.6) + ' km/h' : ''); $('vbar').style.display = 'none';   // (on board a train, js/train.js)
       const n = p.dead || p.down || G.mpRideV || G.trainRide ? null : p.nearestVehicle(), T = G.touch;
-      set('hint', G.econHint ? G.econHint : G.trainHint ? G.trainHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + n.spec.name.toLowerCase() : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
+      set('hint', G.econHint ? G.econHint : G.trainHint ? G.trainHint : G.mugHint ? G.mugHint : G.mpRideV || (!n && G.mpRideHint) ? G.mpRideHint : n ? (T ? (n.driver ? 'Sno ' : 'Kör ') : 'F – ' + (n.driver ? 'sno ' : 'kör ')) + (n.spec.klass ? n.spec.name : n.spec.name.toLowerCase()) : p.swim ? 'Du simmar' : p.freefall ? (T ? 'Tryck FALLSKÄRM' : 'Mellanslag – fallskärm') : p.chute ? (T ? 'Spaken styr · fram fortare · bak bromsa' : 'A/D sväng · W fortare fram · S bromsa') : '');
     }
     set('mtxt', kr(G.money || 0));
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));

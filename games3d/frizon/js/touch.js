@@ -45,7 +45,7 @@ function enable() {
   build(); sizeUp(); addEventListener('resize', sizeUp);
   // no page scrolling, rubber banding, pinch zoom, double-tap zoom or long-press menus
   const stop = e => e.preventDefault();
-  document.addEventListener('touchmove', stop, { passive: false });
+  document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#shoplist, #glist'))) e.preventDefault(); }, { passive: false });   // (the dealer's and the garage's lists scroll)
   document.addEventListener('gesturestart', stop); document.addEventListener('dblclick', stop);
   if (hooks.onEnable) hooks.onEnable();
 }
@@ -163,7 +163,7 @@ function layout(s) {
   }
   if (s.act) { const b = btns.find(q => q.d.id === 'act'); b.lab.textContent = s.act; b.e.classList.toggle('red', s.act === 'RÅNA'); b.e.classList.toggle('gold', s.act !== 'RÅNA'); }
   if (s.c === 'car') { const g = btns.find(q => q.d.id === 'gas'), b = btns.find(q => q.d.id === 'brake'); g.lab.textContent = s.vk === 'cycle' ? 'TRAMPA' : 'GAS'; b.lab.textContent = s.vk === 'boat' ? 'BACK' : 'BROMS'; b.sub.textContent = s.vk === 'cycle' || s.vk === 'boat' ? '' : 'back'; }
-  if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.train ? 'KLIV PÅ' : s.near.ride ? 'ÅK MED' : s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.ride ? s.near.spec.name : s.near.spec.name.toLowerCase(); }
+  if (s.near) { const b = btns.find(q => q.d.id === 'enter'); b.lab.textContent = s.near.train ? 'KLIV PÅ' : s.near.ride ? 'ÅK MED' : s.near.driver ? 'SNO' : 'KÖR'; b.sub.textContent = s.near.ride ? s.near.spec.name : (s.near.spec.klass ? s.near.spec.name : s.near.spec.name.toLowerCase()); }
   btns.find(q => q.d.id === 'exit').lab.textContent = s.c === 'train' ? 'KLIV AV' : 'KLIV UR'; btns.find(q => q.d.id === 'jump').lab.textContent = s.c === 'train' ? 'TAKET' : 'HOPPA';   // on board a train (js/train.js)
 }
 

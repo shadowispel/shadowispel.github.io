@@ -25,7 +25,7 @@ import { GN } from './gnesta_map.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 
-const NET_V = '4';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
+const NET_V = '5';                    // höj när meddelandeformatet ändras (olika versioner möts aldrig)
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname);
 const LS_ON = 'frizon:online', DELAY = 120, EXTRA = 250, SEND_MS = 66, NS = 10, HIDE = 400, TAG = 120;
 const WK = Object.keys(WEAPONS), MODES = ['idle', 'walk', 'run', 'air', 'swim', 'chute', 'skydive', 'dead', 'getup', 'reach', 'sit', 'ride', 'quad', 'stagger', 'cycle'];
@@ -718,7 +718,7 @@ function seatsOf(v) {
   let L = SEATS.get(v.type); if (L) return L;
   const s = v.spec.seat, k = v.kind, t = v.type, x = s[0], y = s[1], z = s[2];
   L = t === 'bicycle' || t === 'jet' ? NOSEATS : k === 'bike' || k === 'quad' || t === 'jetski' ? [[0, y + 0.06, z - 0.5]] : k === 'boat' ? [[x ? -x : -0.45, y, z + 0.9]]
-    : k === 'car' ? [[-x, y, z], [x, y, z - 0.95], [-x, y, z - 0.95]] : k === 'heli' ? [[-x, y, z], [x, y, z - 1.2], [-x, y, z - 1.2]]
+    : k === 'car' ? v.spec.pass || [[-x, y, z], [x, y, z - 0.95], [-x, y, z - 0.95]] : k === 'heli' ? [[-x, y, z], [x, y, z - 1.2], [-x, y, z - 1.2]]
     : t === 'plane' || t === 'stunt' ? [[-x, y, z]] : t === 'bizjet' || t === 'airliner' ? [[-x, y, z], [0.5, y, z - 3], [-0.5, y, z - 3], [0.5, y, z - 5]] : NOSEATS;
   SEATS.set(v.type, L); return L;
 }

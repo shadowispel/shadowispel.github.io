@@ -13,6 +13,7 @@ import { sfx, suspendAudio } from './audio.js';
 import { kr } from './hud.js';
 import { GN } from './gnesta_map.js';
 import { GN_PLACES } from './gnesta.js';
+import { RC_PRICE, RC_SELL } from './racecars.js';
 
 const $ = id => document.getElementById(id);
 // sign: atlas cell; css: map icon colour; rob: { seconds, min, max, stars }
@@ -52,9 +53,10 @@ export const PLACES = GN ? GN_PLACES : [
 ];
 // prices: weapons (refill ≈ 15 %), vehicles (bought ones are yours for good, see the garage below); SELL: what the dealer pays for a car you arrive in (20 % of the old prices)
 const GUNS = [['pistol', 500], ['smg', 2000], ['shotgun', 2500], ['rifle', 5000], ['sniper', 9000], ['rocket', 18000], ['grenade', 400], ['armor', 1000], ['health', 300]];
-export const CAR_PRICE = { van: 30000, quad: 35000, sedan: 45000, motorcycle: 60000, pickup: 70000, suv: 90000, muscle: 160000, sport: 300000 };
+// (+ the 22 Fjällracet cars, js/racecars.js: the dealer lists everything cheapest first)
+export const CAR_PRICE = Object.fromEntries(Object.entries({ van: 30000, quad: 35000, sedan: 45000, motorcycle: 60000, pickup: 70000, suv: 90000, muscle: 160000, sport: 300000, ...RC_PRICE }).sort((a, b) => a[1] - b[1]));
 export const AIR_PRICE = { plane: 400000, stunt: 500000, heli: 600000, bizjet: 1200000, jet: 2500000, airliner: 4000000 };
-export const SELL = { van: 800, quad: 1000, sedan: 1200, motorcycle: 1600, pickup: 1800, suv: 2400, muscle: 4400, sport: 8000 };
+export const SELL = { van: 800, quad: 1000, sedan: 1200, motorcycle: 1600, pickup: 1800, suv: 2400, muscle: 4400, sport: 8000, ...RC_SELL };
 const REPAIR = 500, RESPRAY = 1500, COOL = 240, R_IN = 1.6, R_CAR = 4.2;
 const refill = p => Math.round(p * 0.15 / 5) * 5;
 
@@ -191,7 +193,7 @@ function summon(t) {
   if (G.inRoom) return 'Gå ut ur huset först';
   if (G.wanted > 0 && police.seen) return 'Polisen ser dig – skaka av dem först';
   if (cdUntil > G.now) return 'Nästa hämtning om ' + mmss(cdUntil - G.now);
-  const o = G.myCar; if (o && G.vehicles.includes(o) && !o.destroyed && busy(o)) return 'Någon sitter i ditt förra fordon (' + o.spec.name.toLowerCase() + ') – det kan inte flyttas nu';
+  const o = G.myCar; if (o && G.vehicles.includes(o) && !o.destroyed && busy(o)) return 'Någon sitter i ditt förra fordon (' + (o.spec.klass ? o.spec.name : o.spec.name.toLowerCase()) + ') – det kan inte flyttas nu';
   const s = summonSpot(t); if (!s) return isAir(t) ? 'För trångt för ' + name.toLowerCase() + ' här – gå till en stor öppen plan yta, t.ex. flygplatsen' : 'Ingen ledig plats i närheten – gå ut på en gata eller öppen mark';
   const v = deliver(t, g.c, s[0], s[1], s[2]); v.bought = 0; cdUntil = G.now + (isAir(t) ? CD_AIR : CD_CAR); sfx.pickup(); return '';
 }
@@ -239,9 +241,9 @@ function menuRows(q) {
   }
   else if (q.type === 'car' || q.type === 'air') {
     const P = q.type === 'car' ? CAR_PRICE : AIR_PRICE;
-    for (const t in P) { const own = owns(t); R.push({ name: SPECS[t].name, price: P[t], note: own ? 'Ägs redan – hämta den i pausmenyn' : (q.type === 'air' || SPECS[t].kind === 'car' ? '' : SPECS[t].kind === 'bike' ? 'tvåhjulig · ' : 'terräng · ') + 'din för alltid', off: own, buy: () => buyVehicle(q, t, P[t]), self: true }); }
+    for (const t in P) { const own = owns(t); R.push({ name: SPECS[t].name, price: P[t], note: own ? 'Ägs redan – hämta den i pausmenyn' : (SPECS[t].klass ? SPECS[t].klass + ' · ' : q.type === 'air' || SPECS[t].kind === 'car' ? '' : SPECS[t].kind === 'bike' ? 'tvåhjulig · ' : 'terräng · ') + 'din för alltid', off: own, buy: () => buyVehicle(q, t, P[t]), self: true }); }
     const v = sellable(q);
-    if (v) { const rec = v.bought && G.now - v.bought < 60; R.unshift({ name: 'Sälj ' + v.spec.name.toLowerCase(), price: -SELL[v.type], note: rec ? 'nyss köpt – går inte att sälja än' : 'bilhallen köper den', off: rec, sell: v }); }
+    if (v) { const rec = v.bought && G.now - v.bought < 60; R.unshift({ name: 'Sälj ' + (v.spec.klass ? v.spec.name : v.spec.name.toLowerCase()), price: -SELL[v.type], note: rec ? 'nyss köpt – går inte att sälja än' : 'bilhallen köper den', off: rec, sell: v }); }
   }
   return R;
 }
@@ -258,7 +260,7 @@ function render() {
 }
 function buy(i) {
   const r = rows[i], p = G.player; if (!r || !shopAt) return; status = '';
-  if (r.sell) { const v = r.sell; if (r.off || !G.vehicles.includes(v)) return; if (p.vehicle === v) p.leave(true, true); removeVehicle(v); if (lastCar === v) lastCar = null; addMoney(-r.price); sfx.pickup(); status = 'Sålde ' + v.spec.name.toLowerCase() + ' för ' + kr(-r.price); render(); return; }
+  if (r.sell) { const v = r.sell; if (r.off || !G.vehicles.includes(v)) return; if (p.vehicle === v) p.leave(true, true); removeVehicle(v); if (lastCar === v) lastCar = null; addMoney(-r.price); sfx.pickup(); status = 'Sålde ' + (v.spec.klass ? v.spec.name : v.spec.name.toLowerCase()) + ' för ' + kr(-r.price); render(); return; }
   if (r.off || r.price > money) { sfx.click(); return; }
   if (r.self) r.buy(); else { r.buy(); addMoney(-r.price); sfx.pickup(); status = 'Köpt: ' + r.name; }
   render();

@@ -5,6 +5,7 @@ import { resolveStatic, lineOfSight } from './collide.js';
 import { makePerson, animate, setGun, freePerson, setVest, setHelmet, handsUp } from './rig.js';
 import { startRagdoll, stepRagdoll, pushRagdoll, endRagdoll, blendFromRagdoll, ragYaw } from './ragdoll.js';
 import { Vehicle } from './vehicles.js';
+import { rcMix } from './racecars.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
 import { camDir } from './player.js';
@@ -392,7 +393,7 @@ export function updateTraffic(dt) {
     let dx = b.x - n.x, dz = b.z - n.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const ln = n.lane ?? 3.3, x = n.x - dz * ln + dx * 4, z = n.z + dx * ln + dz * 4;
     if (G.vehicles.some(v => Math.abs(v.pos.x - x) < 13 && Math.abs(v.pos.z - z) < 13)) continue;
-    const cop = Math.random() < 0.07, ty = pick(TYPES), v = new Vehicle(cop ? 'police' : ty === 'bicycle' && !n.city ? 'sedan' : ty, x, z, Math.atan2(dx, dz));
+    const cop = Math.random() < 0.07, ty = rcMix(pick(TYPES), Math.random(), !n.city), v = new Vehicle(cop ? 'police' : ty === 'bicycle' && !n.city ? 'sedan' : ty, x, z, Math.atan2(dx, dz));
     v.vel.set(dx * 8, 0, dz * 8); G.vehicles.push(v); drivers.push(new Driver(v, n, b, cop ? COP : undefined)); if (cop) { v.cop = true; v.patrol = true; }
   }
 }

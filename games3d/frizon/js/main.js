@@ -26,6 +26,7 @@ import { initInteriors, updateInteriors } from './interiors.js';
 import { initOnline } from './online.js';
 import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 import { initTrains, updateTrains } from './train.js';
+import { rcMix, rcHash } from './racecars.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -95,6 +96,8 @@ async function start() {
   const props = {}; for (const n of PROPS) props[n] = T[n];
   buildVegetation(scene, props); buildMapCanvas(); initFx(scene);
   G.timing.world = performance.now() - t1; setLoad(0.8, 'Parkerar bilar…'); await nextFrame();
+  // some of the parked cars are Fjällracet cars (js/racecars.js): picked from the spot, so every player sees the same car there; more off-roaders out of town
+  for (const s of spawns) s.type = rcMix(s.type, rcHash(s.x, s.z), !(GN ? gnTown(s.x, s.z) : inRect(s.x, s.z, CITY, 40)));
   const t2 = performance.now(); for (const s of spawns) spawnParked(s); G.timing.cars = performance.now() - t2;
   G.player = new Player(); G.hud = hud;
   initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset, setPaused });

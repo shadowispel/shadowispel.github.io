@@ -16,7 +16,7 @@ export const LIM = 0.95;   // never further than this from the factory shape (me
 const TPL = new Map();
 const R = (a = 1) => (Math.random() - 0.5) * 2 * a;
 function meshOf(node, flag) { let m = null; if (node) node.traverse(o => { if (!m && o.isMesh && o.userData[flag]) m = o; }); return m; }
-const BOOT = { car_sedan: 1, car_police: 1, car_muscle: 1, car_sport: 1 };
+const BOOT = { car_sedan: 1, car_police: 1, car_muscle: 1, car_sport: 1 };   // models with a separate boot lid (built cars say so in userData.boot, js/racecars.js)
 
 // ---------- per model facts ----------
 export function tplOf(v) {
@@ -35,7 +35,7 @@ export function tplOf(v) {
     for (const k in P) if (P[k].length) t.panes[k] = { tris: P[k], c: [C[k][0] / C[k][3], C[k][1] / C[k][3], C[k][2] / C[k][3]] };
   }
   const s = v.spec.seat, hw = inf.max.x;
-  if (t.car && bgl) t.cab = { F: gz1 - 0.12, R: Math.max(gz0 + 0.1, s[2] - 1.7), side: Math.abs(s[0]) + 0.3, head: gy1 - 0.05, belt: gy0, roof: gy1, sx: Math.abs(s[0]), sz: s[2] };
+  if (t.car && bgl) t.cab = { F: gz1 - 0.12, R: Math.min(Math.max(gz0 + 0.1, s[2] - 1.7), root.userData.cabR ?? 1e9), side: Math.abs(s[0]) + 0.3, head: gy1 - 0.05, belt: gy0, roof: gy1, sx: Math.abs(s[0]), sz: s[2] };
   t.yDef = t.cab ? (t.wheels[0].y + t.cab.belt) / 2 : inf.max.y * 0.45;
   if (!t.car || !bgl) return t;
   // body triangles: bonnet / boot lid (painted, facing up, in front of / behind the glasshouse), bumpers (lowest front / rear slab)
@@ -44,7 +44,7 @@ export function tplOf(v) {
   for (let k = 0; k < nt; k++) {
     const c = triC(P, I, k), n = triN(P, I, k), i0 = I[k * 3], paint = F[i0 * 4] > 0.5, glow = F[i0 * 4 + 3] > 0;
     if (paint && n[1] > 0.45 && c[2] > gz1 - 0.02 && c[1] > gy0 - 0.4 && Math.abs(c[0]) < hw - 0.04) L.bonnet.push(k);
-    else if (BOOT[model] && paint && n[1] > 0.45 && c[2] < gz0 + 0.02 && c[1] > gy0 - 0.4 && Math.abs(c[0]) < hw - 0.04) L.boot.push(k);
+    else if ((BOOT[model] || root.userData.boot) && paint && n[1] > 0.45 && c[2] < gz0 + 0.02 && c[1] > gy0 - 0.4 && Math.abs(c[0]) < hw - 0.04) L.boot.push(k);
     else if (!glow && c[2] > inf.max.z - 0.3 && c[1] < gy0 - 0.22 && c[1] > 0.12) L.bumperF.push(k);
     else if (!glow && c[2] < inf.min.z + 0.3 && c[1] < gy0 - 0.22 && c[1] > 0.12) L.bumperR.push(k);
   }

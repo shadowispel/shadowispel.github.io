@@ -7,6 +7,7 @@ import { makeVehicleMesh, info } from './assets.js';
 import { makePerson, animate, freePerson } from './rig.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
+import { RC_SPECS } from './racecars.js';
 import { dentWorld, dentLocal, bulletHit, repairParts, stepDamage, startRoll, breakup, blowParts, hardLanding, heliStrike, splinter } from './damage.js';
 
 export const SPECS = {
@@ -37,6 +38,7 @@ export const SPECS = {
                 fl: { vs: 46, vmax: 125, thrust: 3.4, pitch: 1.25, stab: 4.2, dp: 2.2, roll: 2.2, dr: 3.4, yaw: 0.6, wv: 2.5, dy: 2, gmax: 3.6, vne: 150, sink: 4.5, vc: 85, stick: 1.5 } },
   jet:        { seat: [0, 2.45, 3.4], model: 'plane_jet',    kind: 'plane', hp: 150, r: 4, mass: 2.5, cam: 22, camY: 3, hr: 2.8, doorW: 1.7, showPilot: true, name: 'Stridsflyg', color: 0x6f7a80,
                 fl: { vs: 50, vmax: 215, thrust: 12.5, pitch: 4.2, stab: 11, dp: 3.2, roll: 14, dr: 3.6, yaw: 1.5, wv: 4, dy: 2.5, gmax: 10, vne: 250, sink: 7, vc: 120, stick: 3 } },
+  ...RC_SPECS,   // the 22 Fjällracet cars (js/racecars.js): seat, roof (outer roof height over the seat) and pass (passenger seats) come from the built model
 };
 // ---- aerodynamics shared by every aeroplane ----
 // Lift grows with the angle of attack until the wing stalls (about 15.5 degrees); after that it collapses and drag takes over.
@@ -74,8 +76,8 @@ export class Vehicle {
     this.driver = null; this.onGround = true; this.destroyed = false; this.inScene = false; this.asleep = false; this.fuse = -1; this.wreckT = 0; this.fxT = 0; this.lean = 0;
     this.wheelR = info[s.model].wheelR || 0.34; this.len = info[s.model].size.z; this.byPlayer = false; this.lastHitT = -99;
     for (const w of this.wheels) { w.rotation.order = 'YXZ'; w.userData.y0 = w.position.y; }
-    const roof = { sedan: 1.45, police: 1.45, sport: 1.15, muscle: 1.35, suv: 1.85, pickup: 1.85, van: 2.2, swat: 2.2 }[type];
-    this.recline = roof ? Math.acos(clamp((roof - 0.1 - (s.seat[1] + 0.1)) / 0.88, 0.55, 1)) : 0;
+    const roof = s.roof ?? { sedan: 1.45, police: 1.45, sport: 1.15, muscle: 1.35, suv: 1.85, pickup: 1.85, van: 2.2, swat: 2.2 }[type];   // roof height over the seat: the driver leans back under a low one
+    this.recline = roof ? Math.acos(clamp((roof - 0.1 - (s.seat[1] + 0.1)) / 0.88, s.roof ? 0.45 : 0.55, 1)) : 0;
     this.doorA = [0, 0]; this.doorT = [0, 0]; this.bodyPitch = 0; this.bodyRoll = 0; this.prevVf = 0; this.rider = null;
     this.group.rotation.order = 'YXZ';
     this.q = new THREE.Quaternion().setFromEuler(eul.set(0, yaw, 0, 'YXZ')); this.wp = this.wy = this.wr = 0; this.cE = this.cA = this.cR = 0; this.spinD = 0; this.warn = ''; this.gLoad = 1;

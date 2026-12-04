@@ -1,6 +1,7 @@
 import { THREE } from './util.js';
 import { GLTFLoader } from '../lib/jsm/loaders/GLTFLoader.js';
 import { nightMats } from './env.js';
+import { RC_IDS, buildRaceCar } from './racecars.js';
 
 export const T = {};            // templates by model name
 export const info = {};         // per model: wheel radius etc.
@@ -10,7 +11,9 @@ const GUNS = ['gun_pistol', 'gun_smg', 'gun_shotgun', 'gun_rifle', 'gun_rocket',
 export const PROPS = ['tree_oak', 'tree_pine', 'palm', 'cactus', 'rock', 'bush', 'streetlight',
   'traffic_light', 'bench', 'trash_can', 'hydrant', 'bus_stop', 'mailbox', 'planter', 'street_tree', 'billboard', 'cone', 'dumpster', 'newsstand', 'parking_meter', 'stop_sign', 'fence', 'ac_unit', 'water_tank', 'antenna'];
 const OPTIONAL = ['char_m_slim', 'char_m_avg', 'char_m_heavy', 'char_m_muscular', 'char_f_slim', 'char_f_avg', 'char_f_heavy'];   // new single-mesh characters; the game falls back to person_* without them
+const RC = RC_IDS.map(id => 'rc_' + id);   // the Fjällracet cars: built at load time (js/racecars.js), not loaded from .glb files
 const ALL = [...VEH, 'person_m', 'person_f', ...OPTIONAL, ...GUNS, ...PROPS];
+export const rcTiming = { ms: 0 };
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
 function named(mat, name) { mat.name = name; return mat; }
@@ -63,10 +66,19 @@ export async function loadAssets(onProgress) {
     const emb = window.FRIZON_ASSETS;   // single-file build (frizon.html): models are embedded as ArrayBuffers
     if (emb) { const buf = emb['models/' + name + '.glb']; if (buf) loader.parse(buf, '', ok, bad); else bad(); }
     else loader.load('models/' + name + '.glb', ok, undefined, bad);
-    function fin() { done++; onProgress && onProgress(done / ALL.length); res(); }
+    function fin() { done++; onProgress && onProgress(done / (ALL.length + RC.length)); res(); }
   })));
+  // build the Fjällracet cars one per frame so the loading screen keeps moving (rcTiming: build time in ms, total and slowest car)
+  const tw = performance.now();
+  for (const name of RC) {
+    const t0 = performance.now();
+    try { T[name] = buildRaceCar(name.slice(3)); } catch (e) { console.error('race car', name, e); T[name] = fallback(name); }
+    const dt = performance.now() - t0; rcTiming.ms += dt; rcTiming.max = Math.max(rcTiming.max || 0, dt); done++; onProgress && onProgress(done / (ALL.length + RC.length));
+    await new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 20); });
+  }
+  rcTiming.wall = performance.now() - tw;
   const box = new THREE.Box3(), seen = new Set();
-  for (const name of ALL) {
+  for (const name of [...ALL, ...RC]) {
     const t = T[name]; if (!t) continue; t.updateMatrixWorld(true);
     t.traverse(o => {
       if (!o.isMesh) return;
@@ -79,7 +91,7 @@ export async function loadAssets(onProgress) {
       if (m.name === 'lamp') { m.emissive.set(0xffd9a0); nightMats.push({ m, k: 5, min: 0 }); }
       if (m.name === 'siren_red' || m.name === 'siren_blue') { m.emissive.set(m.name === 'siren_red' ? 0xff0000 : 0x0030ff); m.emissiveIntensity = 0.2; sirenMats.push(m); }
     });
-    if (VEH.includes(name)) mergeVehicle(t);
+    if (VEH.includes(name) || RC.includes(name)) mergeVehicle(t);
     const inf = info[name] = {};
     box.setFromObject(t); inf.size = box.getSize(new THREE.Vector3()); inf.min = box.min.clone(); inf.max = box.max.clone();
     const w = t.getObjectByName('wheel_fl') || t.getObjectByName('wheel_f');
