@@ -20,6 +20,7 @@ export const SPECS = {
   van:        { seat: [0.38, 0.55, 0.55], model: 'car_van',    kind: 'car',  max: 35, acc: 7,  grip: 6.0, off: 0.50, hp: 140, r: 2.1, mass: 2.0, cam: 9.5, name: 'Skåpbil' },
   police:     { seat: [0.355, 0.46, 0.12], model: 'car_police', kind: 'car',  max: 55, acc: 14, grip: 9.0, off: 0.65, hp: 140, r: 1.9, mass: 1.5, cam: 7.5, name: 'Polisbil', color: 0x14151a },
   swat:       { seat: [0.38, 0.55, 0.55], model: 'car_van',    kind: 'car',  max: 42, acc: 10, grip: 7.0, off: 0.60, hp: 260, r: 2.1, mass: 2.6, cam: 9.5, name: 'Insatsbil', color: 0x101113 },
+  brandbil:   { seat: [0.55, 1.75, 2.55], roof: 2.9, pass: [[-0.55, 1.75, 2.55]], model: 'firetruck', kind: 'car', max: 34, acc: 6.5, grip: 6.5, off: 0.6, hp: 400, r: 1.7, mass: 6, cam: 13, camY: 2.8, name: 'Brandbil', color: 0xc41e1e },   // the fire engine: model, water cannon and call-outs in js/brandbil.js
   quad:       { seat: [0, 0.85, -0.45], model: 'quad',       kind: 'quad', max: 31, acc: 12, grip: 8.0, off: 1.0,  hp: 70,  r: 1.0, mass: 0.5, cam: 5.5, name: 'Fyrhjuling' },
   motorcycle: { seat: [0, 0.83, -0.33], model: 'motorcycle', kind: 'bike', max: 62, acc: 17, grip: 8.5, off: 0.50, hp: 60,  r: 0.9, mass: 0.35, cam: 5.5, name: 'Motorcykel' },
   // pedal power (tops out around 11 m/s on the flat, more downhill): crash = speed (m/s) that throws you off, brake = m/s² on S / Space, rev = how fast you can roll it backwards (share of max), cyc = rider IK targets (bottom bracket y/z, crank length, grip x/y/z)

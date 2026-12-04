@@ -32,6 +32,7 @@ import { GN, gnTown, WORLD, setWorld } from './gnesta_map.js';
 import { initTrains, updateTrains } from './train.js';
 import { rcMix, rcHash } from './racecars.js';
 import { buildFireStations, updateFireStations } from './brandstation.js';
+import { initBrandbil, updateBrandbil } from './brandbil.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -113,6 +114,7 @@ async function start() {
   initWeapons(); initPolice(); hud.init(); initWheel(); initEconomy({ lockPointer, touchReset, setPaused });
   try { initInteriors(); } catch (e) { console.error('initInteriors failed', e); }
   if (GN) try { initTrains(scene); } catch (e) { console.error('initTrains failed', e); }   // the commuter trains (js/train.js), Gnesta-läge only
+  try { initBrandbil(scene); } catch (e) { console.error('initBrandbil failed', e); }   // the fire engine, its water cannon and the call-outs (js/brandbil.js)
   warmDestruct();   // (js/destruct.js: idle-time prep for breakable buildings)
   give('pistol', true); loadLoadout(); equip();
   G.onLeaveVehicle = () => equip();
@@ -143,7 +145,7 @@ function step(dt) {
   updateTraffic(dt); updatePeds(dt); updatePolice(dt); updateWeapons(dt); updateEconomy(dt); updateInteriors(dt);
   if (CityMod.updateCity) CityMod.updateCity(dt);
   updateCarStyle(dt); updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
-  updateFireStations(dt);
+  updateFireStations(dt); updateBrandbil(dt);   // (js/brandbil.js)
   if (GN) updateTrains(dt);
   updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
