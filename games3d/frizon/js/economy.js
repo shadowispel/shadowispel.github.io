@@ -147,7 +147,7 @@ function buyVehicle(q, type, price) {
 }
 
 // ---------- the garage: vehicles you own, summoned from the pause menu (one at a time, then a cooldown) ----------
-const HELI_C = [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c], CD_CAR = 120, CD_AIR = 240;
+const HELI_C = [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c], CD_CAR = 60, CD_AIR = 240;
 let garage = [], cdUntil = 0, gMsg = '';
 const owns = t => garage.some(g => g.t === t);
 const saveGarage = () => { try { localStorage.setItem('frizon_garage', JSON.stringify(garage)); } catch (e) { /* private mode */ } };
@@ -209,7 +209,7 @@ function renderGarage() {
   const el = $('garage'); if (!el) return;
   const wait = cdUntil > G.now ? 'Nästa hämtning om ' + mmss(cdUntil - G.now) : '';
   el.innerHTML = '<p class="gh"><b>Garage</b> <span class="small"></span></p><div id="glist"></div><p class="small gm"></p>';
-  el.children[0].children[1].textContent = garage.length ? 'Ett fordon åt gången – det förra försvinner. Väntetid: 2 min (bil), 4 min (flyg).' : 'Du äger inga fordon än – köp ett på en bilhall (B) eller hos flyghandlaren (F), så kan du hämta det här var du än är.';
+  el.children[0].children[1].textContent = garage.length ? 'Ett fordon åt gången – det förra försvinner. Väntetid: 1 min (bil), 4 min (flyg).' : 'Du äger inga fordon än – köp ett på en bilhall (B) eller hos flyghandlaren (F), så kan du hämta det här var du än är.';
   const L = el.children[1];
   for (const e of garage) { const b = document.createElement('button'); b.dataset.t = e.t; b.className = wait ? 'off' : ''; b.innerHTML = '<i></i><span></span><b>Hämta</b>'; b.children[0].style.background = hex(e.c); b.children[1].textContent = SPECS[e.t] ? SPECS[e.t].name : e.t; L.appendChild(b); }
   const m = el.children[2]; m.textContent = gMsg || wait; m.classList.toggle('st', !!gMsg);
