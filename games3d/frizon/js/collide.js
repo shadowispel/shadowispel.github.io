@@ -34,7 +34,8 @@ export function collidersNear(x, z, r, out = []) {
 }
 const inHole = (c, x, y, z) => { for (const h of c.holes) if (!h.off && x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y >= h.y0 && y < h.y1) return true; return false; };
 const thin = [];   // groups { b: [x0,y0,z0,x1,y1,z1], boxes: [[x0,y0,z0,x1,y1,z1], ...] }
-export function addThin(b, boxes) { thin.push({ b, boxes }); }
+// m: a turned group (js/brandstation.js off the axes): b and boxes are in its own frame, origin m.x, m.z, own x axis (m.cs, m.sn)
+export function addThin(b, boxes, m) { thin.push({ b, boxes, m }); }
 // slab test: entry distance of the ray into box B within [0, maxD] (maxD if missed)
 function slab(B, ox, oy, oz, dx, dy, dz, maxD) {
   let t0 = 0, t1 = maxD;
@@ -55,7 +56,11 @@ export function rayOBox(ox, oy, oz, dx, dy, dz, cx, cz, fx, fz, x0, x1, y0, y1, 
 }
 export function rayThin(ox, oy, oz, dx, dy, dz, maxD) {
   let best = maxD;
-  for (const g of thin) { if (slab(g.b, ox, oy, oz, dx, dy, dz, best) >= best) continue; for (const B of g.boxes) { const t = slab(B, ox, oy, oz, dx, dy, dz, best); if (t < best) best = t; } }
+  for (const g of thin) {
+    let x = ox, z = oz, ux = dx, uz = dz; const m = g.m;
+    if (m) { const rx = ox - m.x, rz = oz - m.z; x = rx * m.cs + rz * m.sn; z = rz * m.cs - rx * m.sn; ux = dx * m.cs + dz * m.sn; uz = dz * m.cs - dx * m.sn; }   // the ray in the group's frame
+    if (slab(g.b, x, oy, z, ux, dy, uz, best) >= best) continue; for (const B of g.boxes) { const t = slab(B, x, oy, z, ux, dy, uz, best); if (t < best) best = t; }
+  }
   return best;
 }
 
@@ -112,7 +117,7 @@ export function pointBlocked(x, y, z) {
   for (const c of a) {
     if (c.dead || y > c.top) continue;
     if (c.box) { if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) return true; }
-    else if (c.ob) { if (inOB(c, x, z)) return true; }
+    else if (c.ob) { if (inOB(c, x, z) && !(c.holes && inHole(c, x, y, z))) return true; }   // (holes: as for boxes, js/brandstation.js turned off the axes)
     else if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return true;
   }
   return false;
@@ -140,7 +145,7 @@ export function supportY(x, z, y) {
   const a = grid.get(key(Math.floor(x / CG), Math.floor(z / CG))); if (!a) return h;
   for (const c of a) {
     if (c.box) { if (!c.dead && c.top > h && c.top <= y + 0.6 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.holes && inHole(c, x, y, z))) h = c.top; }
-    else if (c.ob && c.roof && !c.dead && c.top > h && c.top <= y + 0.6 && inOB(c, x, z)) h = c.top;
+    else if (c.ob && c.roof && !c.dead && c.top > h && c.top <= y + 0.6 && inOB(c, x, z) && !(c.holes && inHole(c, x, y, z))) h = c.top;
   }
   return h;
 }
@@ -156,6 +161,7 @@ export function staticNormal(x, y, z, dx, dy, dz, out) {
       const l = Math.abs(x - c.x0), r = Math.abs(c.x1 - x), t = Math.abs(z - c.z0), b = Math.abs(c.z1 - z), u = Math.abs(c.top - y), m = Math.min(l, r, t, b, u);
       return m === u ? out.set(0, 1, 0) : m === l ? out.set(-1, 0, 0) : m === r ? out.set(1, 0, 0) : m === t ? out.set(0, 0, -1) : out.set(0, 0, 1);
     } else if (c.ob) {
+      if (c.holes && inHole(c, x, y, z)) continue;
       const ex = x - c.x, ez = z - c.z, lx = ex * c.cs + ez * c.sn, lz = ez * c.cs - ex * c.sn; if (Math.abs(lx) > c.hx + 0.3 || Math.abs(lz) > c.hz + 0.3) continue;
       const l = Math.abs(lx + c.hx), r = Math.abs(c.hx - lx), t = Math.abs(lz + c.hz), b = Math.abs(c.hz - lz), u = Math.abs(c.top - y), m = Math.min(l, r, t, b, u);
       return m === u ? out.set(0, 1, 0) : m === l ? out.set(-c.cs, 0, -c.sn) : m === r ? out.set(c.cs, 0, c.sn) : m === t ? out.set(c.sn, 0, -c.cs) : out.set(-c.sn, 0, c.cs);

@@ -14,6 +14,9 @@ import { GF, FLOOR, STYLE, frames, P as FP } from './facade.js';
 
 // filled while the world is built; js/economy.js and js/police.js use them as their place lists in this world
 export const GN_PLACES = [], GN_STATIONS = [];
+// lots that other modules build on (js/brandstation.js fills it while it loads): { x, z, hl, hw, ang } as in markRect. The map's
+// houses whose middle stands on one are left out, and nothing else is put there
+export const GN_CLEAR = [];
 const rnd = mulberry(59048);
 const pick = a => a[(rnd() * a.length) | 0];
 const sh = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
@@ -149,6 +152,7 @@ function buildings(C) {
   for (const b of B) {
     if (b.off) continue;
     const S = styleOf(b); let info = null;
+    if (b.clear) { b.off = true; continue; }   // (on a GN_CLEAR lot: its style is still drawn, so the shared random stream stays the same)
     b.parts.forEach((p, i) => { const r = part(b, p, S, i === 0); if (i === 0) info = r; });
     b.info = info; b.S = S;
   }
@@ -452,6 +456,7 @@ export function buildGnesta(C, scene) {
   for (const b of B) for (const p of b.parts) markRect(p.x, p.z, p.hl, p.hw, p.ang, 1);
   gameplay(C);
   for (const q of GN_PLACES) markRect(q.x, q.z, 3, 3, 0);
+  for (const r of GN_CLEAR) { const cs = Math.cos(r.ang), sn = Math.sin(r.ang); for (const b of B) if (!b.off && b.parts.some(p => Math.abs((p.x - r.x) * cs + (p.z - r.z) * sn) < r.hl && Math.abs((p.z - r.z) * cs - (p.x - r.x) * sn) < r.hw)) b.clear = true; markRect(r.x, r.z, r.hl, r.hw, r.ang, 0); }
   buildings(C);
   overlays(C, scene);
   furniture(C);

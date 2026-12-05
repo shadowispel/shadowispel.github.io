@@ -9,7 +9,7 @@
 //    camera looks (55 m at most, in an arc around the truck), knocks people over, shoves cars, topples light street furniture and cools
 //    fires. It never hurts anyone by itself and never calls the police.
 //  - Call-outs: drive the engine through the glowing ring in front of the shut gate; a fire starts at one of the hand-picked sites below.
-//  - Only on the island: the Gnesta world has no fire station (the model is still registered so another player's engine can be shown).
+//  - Both worlds: the island's station in Villastaden, Gnesta's at the real fire station (js/brandstation.js); each has its own sites.
 import { THREE, clamp, angDiff } from './util.js';
 import { G } from './state.js';
 import { groundY } from './terrain.js';
@@ -26,7 +26,7 @@ import { GN } from './gnesta_map.js';
 const TYPE = 'brandbil', MODEL = 'firetruck';
 const RANGE = 55, V0 = 24.5, GRAV = 9.8, YAWMAX = 2.4, PIV = [0, 3.18, 1.5];   // cannon reach (m), muzzle speed, the arc it can turn (rad either side of ahead), pivot in the model
 // The call-out sites: checked in the running game (dry land, flat, next to a road, nothing built within 7 m). k: gras / bil / cont
-const SITES = [
+const ISLAND_SITES = [
   { n: 'Gräsbrand i Villastaden', k: 'gras', x: -1238, z: 735 },
   { n: 'Bilbrand i Villastaden', k: 'bil', x: -1064, z: 497 },
   { n: 'Containerbrand i Villastaden', k: 'cont', x: -1262, z: 247 },
@@ -39,6 +39,22 @@ const SITES = [
   { n: 'Bilbrand vid Racerbanan', k: 'bil', x: 479, z: -312 },
   { n: 'Containerbrand i Strandbyn', k: 'cont', x: -64, z: 1986 },
 ];
+// Gnesta: named after the places in the map data they lie beside, 330 m to 2.5 km from the station (checked the same way)
+const GN_SITES = [
+  { n: 'Containerbrand vid Granngården', k: 'cont', x: -3603, z: -1154 },
+  { n: 'Gräsbrand vid Frösunda strandbar', k: 'gras', x: -3334, z: -1306 },
+  { n: 'Gräsbrand vid Strandhagen', k: 'gras', x: -3453, z: -1417 },
+  { n: 'Gräsbrand vid gamla vattentornet', k: 'gras', x: -2769, z: -663 },
+  { n: 'Bilbrand vid Frejahallen', k: 'bil', x: -2829, z: -487 },
+  { n: 'Gräsbrand vid förskolan Kristallen', k: 'gras', x: -4104, z: -966 },
+  { n: 'Containerbrand vid Fjärrvärmeverket', k: 'cont', x: -4214, z: -1797 },
+  { n: 'Bilbrand vid tennishallen', k: 'bil', x: -4164, z: -1858 },
+  { n: 'Gräsbrand i Frustuna', k: 'gras', x: -3516, z: -2133 },
+  { n: 'Bilbrand vid Stopp Köpcentrum', k: 'bil', x: -2206, z: -93 },
+  { n: 'Containerbrand vid ishallen', k: 'cont', x: -2487, z: 430 },
+  { n: 'Gräsbrand vid Lötbodal', k: 'gras', x: -3078, z: 1513 },
+];
+const SITES = GN ? GN_SITES : ISLAND_SITES;
 export const BB_SITES = SITES;   // (read by the test probes)
 
 // ---------------- the model ----------------
@@ -136,7 +152,7 @@ const isTruck = v => v && v.type === TYPE;
 
 export function initBrandbil(scene) {
   try { registerModel(); } catch (e) { console.error('brandbil: model', e); return; }
-  if (GN || !G.fireStations || !G.fireStations.length) return;   // (Gnesta-läge: no station, nothing else to do)
+  if (!G.fireStations || !G.fireStations.length) return;
   S = G.fireStations[0]; on = true;
   beaconGeo = new THREE.BoxGeometry(0.34, 0.13, 0.2);
   const bm = k => new THREE.MeshStandardMaterial({ color: 0x1030a0, emissive: 0x2050ff, emissiveIntensity: k, roughness: 0.3 });
@@ -448,8 +464,8 @@ function updateLights() {
 }
 
 // ---------------- the call-out ring and the missions ----------------
-function buildRing(scene) {   // (in front of the shut gate 1: the engine drives out of bays 2 and 3 without starting a call-out)
-  const [x, z] = S.W(-13.5, -8); ringC = { x, z, y: S.y, r: 3.6 };
+function buildRing(scene) {   // (in front of the shut gate 1: the engine drives out of bays 2 and 3 without starting a call-out; S.ring moves it)
+  const [x, z] = S.W(...(S.ring || [-13.5, -8])); ringC = { x, z, y: S.y, r: 3.6 };
   const g = new THREE.Group(); g.position.set(x, S.y, z);
   const fade = document.createElement('canvas'); fade.width = 4; fade.height = 64; const c = fade.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#000'); gr.addColorStop(0.55, '#3a1004'); gr.addColorStop(1, '#ff5a1a'); c.fillStyle = gr; c.fillRect(0, 0, 4, 64);
   const ft = new THREE.CanvasTexture(fade); ft.colorSpace = THREE.SRGBColorSpace;   // (added on top of the scene: black at the top fades the wall out)
