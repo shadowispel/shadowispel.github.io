@@ -1,6 +1,6 @@
 // Touch controls for phones and tablets: a floating stick on the left half, drag-to-look on the right half and
 // context-sensitive buttons. Everything is written into G.keys / G.mouse (plus the analogue stick in G.axis), so the
-// game reads touch exactly like keyboard + mouse. Only active on touch devices, or with ?touch in the address.
+// game reads touch exactly like keyboard + mouse. Active on touch devices, or when the player picks "Mobil" as the device.
 import { G } from './state.js';
 import { WEAPONS, inv, reload } from './weapons.js';
 import { ICONS, openWheel, closeWheel, wheelAim } from './wheel.js';
@@ -34,20 +34,44 @@ const DEFS = [
 ];
 for (const d of DEFS) DEF[d.id] = d;
 
+// Which device: 'auto' (a touch screen gets the touch controls), 'pc' (always mouse + keyboard with a locked pointer, e.g. a phone
+// in Samsung DeX or with a mouse attached) or 'touch' (always the touch controls). Picked in the start and pause menus, saved in
+// localStorage['frizon_device']; ?device=pc|touch (or the older ?touch) overrides it for one visit.
+const DEVS = ['auto', 'pc', 'touch'];
+let mode = 'auto', sawTouch = false, built = false;
+export const deviceMode = () => mode;
+export function setDevice(m) { if (!DEVS.includes(m)) return; mode = m; try { localStorage.setItem('frizon_device', m); } catch (e) { /* private mode */ } apply(); if (hooks.onChange) hooks.onChange(); }
+function apply() { if (mode === 'touch' || (mode === 'auto' && (sawTouch || matchMedia('(pointer: coarse)').matches))) enable(); else disable(); }
 export function initTouch(h) {
   hooks = h || {};
-  if (new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches) enable();
-  else addEventListener('touchstart', enable, { once: true, passive: true });
+  const q = new URLSearchParams(location.search), d = q.get('device');
+  let saved = null; try { saved = localStorage.getItem('frizon_device'); } catch (e) { /* private mode */ }
+  mode = DEVS.includes(d) ? d : q.has('touch') ? 'touch' : DEVS.includes(saved) ? saved : 'auto';
+  addEventListener('touchstart', () => { if (sawTouch) return; sawTouch = true; if (mode === 'auto') { apply(); if (hooks.onChange) hooks.onChange(); } }, { passive: true });
+  apply();
 }
 function enable() {
-  if (touch.on) return; touch.on = true; G.touch = true; G.axis = { x: 0, y: 0 };
+  if (touch.on) return; touch.on = true; G.touch = true; if (!G.axis) G.axis = { x: 0, y: 0 };
   document.documentElement.classList.add('touch');
-  build(); sizeUp(); addEventListener('resize', sizeUp);
-  // no page scrolling, rubber banding, pinch zoom, double-tap zoom or long-press menus
-  const stop = e => e.preventDefault();
-  document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#shoplist, #glist, #pause .panel, #menu .panel, #adminp, #ccbody, #csbody'))) e.preventDefault(); }, { passive: false });   // (the dealer's and the garage's lists, the pause and start menus, the admin panel, the character creator and the car customizer scroll)
-  document.addEventListener('gesturestart', stop); document.addEventListener('dblclick', stop);
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  sig = '';
+  if (!built) {
+    built = true; build(); addEventListener('resize', sizeUp);
+    // no page scrolling, rubber banding, pinch zoom, double-tap zoom or long-press menus (only while the touch controls are on)
+    const stop = e => { if (touch.on) e.preventDefault(); };
+    document.addEventListener('touchmove', e => { if (touch.on && !(e.target.closest && e.target.closest('#shoplist, #glist, #pause .panel, #menu .panel, #adminp, #ccbody, #csbody'))) e.preventDefault(); }, { passive: false });   // (the dealer's and the garage's lists, the pause and start menus, the admin panel, the character creator and the car customizer scroll)
+    document.addEventListener('gesturestart', stop); document.addEventListener('dblclick', stop);
+  }
+  sizeUp();
   if (hooks.onEnable) hooks.onEnable();
+}
+// back to mouse + keyboard: let go of everything the touch buttons held and hide them (html.touch drives all the touch styling)
+function disable() {
+  if (!touch.on) return;
+  if (G.wheelOpen) closeWheel(false);
+  touchReset(); for (const d of DEFS) if (d.k) G.keys[d.k] = false; G.keys.ShiftLeft = false; aimOn = false; G.mouse.right = false;
+  touch.on = false; G.touch = false;
+  document.documentElement.classList.remove('touch'); if (root) root.classList.remove('wheel');
 }
 function sizeUp() { u = Math.max(44, Math.min(74, Math.min(innerWidth, innerHeight) * 0.125)); document.documentElement.style.setProperty('--u', u + 'px'); }
 

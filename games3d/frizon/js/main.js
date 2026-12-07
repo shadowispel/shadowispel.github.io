@@ -20,7 +20,7 @@ import { updateProps } from './props.js';
 import { updateDebris } from './debris.js';
 import { updateDestruct, warmDestruct } from './destruct.js';
 import * as CityMod from './city.js';
-import { touch, initTouch, touchUpdate, touchReset, goFullscreen } from './touch.js';
+import { touch, initTouch, touchUpdate, touchReset, goFullscreen, deviceMode, setDevice } from './touch.js';
 import { initEconomy, updateEconomy } from './economy.js';
 import { initInteriors, updateInteriors } from './interiors.js';
 import { initOnline, nameField, roomField } from './online.js';
@@ -48,8 +48,18 @@ function calcPR() {
   return Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1, Math.sqrt(1.1e6 / (innerWidth * innerHeight)));
 }
 
+const DEVHINT = { auto: 'Auto: spelet känner av pekskärm eller mus själv', pc: 'Dator: mus och tangentbord, musen låses i spelet – välj det för DeX eller mus kopplad till telefonen', touch: 'Mobil: knappar och spak på skärmen' };
+function syncDevice() {
+  const m = deviceMode(); document.querySelectorAll('[data-dev]').forEach(x => x.classList.toggle('sel', x.dataset.dev === m));
+  const h = $('devhint'); if (h) h.textContent = DEVHINT[m];
+  if (G.Q && G.renderer) { basePR = calcPR(); G.renderer.setPixelRatio(basePR * resScale); }   // touch screens render at a lower pixel ratio
+}
+
 async function boot() {
-  initTouch({ setPaused, onEnable: () => { if (!G.started && !qPicked) pickQuality('low'); } });   // phones and tablets default to the low preset
+  initTouch({ setPaused, onEnable: () => { if (!G.started && !qPicked) pickQuality('low'); }, onChange: syncDevice });   // phones and tablets default to the low preset
+  // which device (start and pause menus): Auto, Dator (mouse + keyboard, locked pointer – a phone in DeX) or Mobil (touch controls)
+  document.querySelectorAll('[data-dev]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setDevice(b.dataset.dev); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
+  syncDevice();
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { setLoad(0, 'Din webbläsare stöder inte WebGL – prova Chrome, Edge, Firefox eller Safari.'); return; }

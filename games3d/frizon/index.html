@@ -104,6 +104,7 @@
     <div class="t-only"><button id="pmute">Ljud av</button><button id="ptime">Spola tiden</button></div>
     <div id="pchar"><button id="pcharb">Karaktär</button><button id="pcarb" disabled>Bil – färg och stil</button><p class="small" id="pcarn">Bilens färg och stil: sätt dig i en bil först</p></div>
     <div id="garage"></div>
+    <div id="pdev">Enhet: <button data-dev="auto">Auto</button><button data-dev="pc">Dator</button><button data-dev="touch">Mobil</button></div>
     <div id="pworld"><button id="pworldb"></button></div>
   </div>
 </div>
@@ -120,6 +121,12 @@
         <button data-q="high">Hög</button>
         <button data-q="ultra" class="q-ultra">Ultra</button>
       </div>
+      <div class="q">Enhet:
+        <button data-dev="auto">Auto</button>
+        <button data-dev="pc">Dator</button>
+        <button data-dev="touch">Mobil</button>
+      </div>
+      <p class="small" id="devhint"></p>
       <div class="q">Karta:
         <button data-w="island">Ön</button>
         <button data-w="gnesta">Gnesta-läge</button>
