@@ -317,7 +317,7 @@ export function updateWeapons(dt) {
   inv.cool -= dt; inv.hit -= dt; inv.kill -= dt;
   inv.bloom = Math.max(0, inv.bloom - dt * 0.07);
   if (inv.recoil > 0) { const r = Math.min(inv.recoil, dt * 0.25 + inv.recoil * dt * 6); inv.recoil -= r; G.camPitch += r; }
-  inv.scoped = G.scoped = inv.cur === 'sniper' && m.right && !p.vehicle && !p.seq && !p.dead && !p.down && inv.reloadT <= 0 && !p.swim;
+  inv.scoped = G.scoped = inv.cur === 'sniper' && m.right && !G.heroHands && !p.vehicle && !p.seq && !p.dead && !p.down && inv.reloadT <= 0 && !p.swim;
   inv.spreadNow = !w || w.melee || w.thrown ? 0 : (w.scope ? 0.02 : w.spread * (p.vehicle ? 1.9 : m.right ? 0.55 : 1) * (p.moving ? 1.6 : 1)) + inv.bloom;
   if (pumpT > 0) { pumpT -= dt; if (pumpT <= 0) { sfx.rack(); muzzle(o, cur); fx.spawn(o.x, o.y, o.z, (Math.random() - 0.5) * 2, 2, (Math.random() - 0.5) * 2, 0.8, 0.07, 0, 0.75, 0.15, 0.1, 1, 12); } }
   // reloading
@@ -333,6 +333,7 @@ export function updateWeapons(dt) {
   // trigger
   const can = w && !p.dead && !p.swim && !p.seq && !p.down && !p.chute && !p.freefall && !G.wheelOpen, av = p.vehicle && p.vehicle.spec.arm && !p.seq && !p.dead ? p.vehicle : null;
   if (av) heliGuns(av, dt);   // the armed helicopter's own guns instead of the one in your hand
+  else if (G.heroHands) { /* a superhero on foot: the mouse buttons are webs / jets (js/hero.js) */ }
   else if (m.left && can && inv.cool <= 0 && (w.auto || !prevLeft)) {
     if (w.melee) { melee(w); inv.cool = w.rate; }
     else if (w.thrown) { if (inv.ammo[kind] > 0) { inv.ammo[kind]--; inv.cool = w.rate; p.throwT = 1; inv.throwAt = G.now + 0.2; p.aimT = 0.6; } else if (!prevLeft) sfx.dry(); }

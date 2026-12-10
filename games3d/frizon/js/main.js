@@ -170,7 +170,7 @@ function step(dt) {
   updateCarStyle(dt); updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   updateFireStations(dt); updateBrandbil(dt);   // (js/brandbil.js)
   if (GN) updateTrains(dt);
-  if (G.vr) vrCamera(dt); else updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
+  if (G.vr) vrCamera(dt); else updateCamera(dt); if (G.heroFrame) try { G.heroFrame(dt); } catch (e) { console.error('hero', e); } updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
   G.scene.environmentIntensity = lerp(0.5, 0.08, G.night) * (G.envK || 1); vehGlow.value = lerp(0.5, 0, G.night); vehGlowLit.value = lerp(0.5, 5, carLights.k);
   // headlights for the vehicle you drive

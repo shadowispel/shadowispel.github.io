@@ -377,7 +377,7 @@ export class Player {
     const fNow = !!k.KeyF;
     if (G.mpRideV) { if (fNow && !fPrev && G.mpUnboard) G.mpUnboard(false); fPrev = fNow; return; }   // a passenger: js/online.js seats and moves us
     if (G.trainRide) { if (fNow && !fPrev && G.trainOff) G.trainOff(false); fPrev = fNow; return; }   // on board a train: js/train.js moves us
-    if (fNow && !fPrev && !this.seq) { if (this.vehicle) this.startExit(); else if (G.trainNear && G.trainBoard && G.trainBoard()) { /* got on the train */ } else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
+    if (fNow && !fPrev && !this.seq && !G.heroAir) { if (this.vehicle) this.startExit(); else if (G.trainNear && G.trainBoard && G.trainBoard()) { /* got on the train */ } else { const v = this.nearestVehicle(); if (v) this.startEnter(v); else if (G.mpBoard) G.mpBoard(); } }   // (swimming: boats only; no vehicle of our own close by: ride along with another online player)
     else if (fNow && !fPrev && this.seq && this.seq.type === 'enter' && this.seq.phase === 'walk' && this.seq.t > 0.1) this.abortSeq();   // F again on the way round: never mind
     fPrev = fNow;
     if (this.rag) return;   // bailed out of a moving vehicle this frame
@@ -392,8 +392,8 @@ export class Player {
     const sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
     let dx = sy * mz - cy * mx, dz = cy * mz + sy * mx; const l = Math.hypot(dx, dz);
     this.moving = l > 0; this.sprint = this.moving && !!k.ShiftLeft && !this.swim;
-    const aiming = G.mouse.right || this.aimT > 0;
-    const want = this.swim ? (k.ShiftLeft ? 7 : 5) : this.sprint ? 8.2 : aiming ? 3.4 : 4.4;
+    const aiming = (G.mouse.right && !G.heroHands) || this.aimT > 0;
+    const want = this.swim ? (k.ShiftLeft ? 7 : 5) : G.heroHands ? 9.5 : this.sprint ? 8.2 : aiming ? 3.4 : 4.4;   // (superheroes always run)
     this.speedNow += ((l > 0 ? want : 0) - this.speedNow) * Math.min(1, dt * 9);   // accelerate / decelerate smoothly
     const ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
     if (this.chute) {   // under the canopy: A/D turn, W trades height for speed, S brakes
@@ -424,7 +424,7 @@ export class Player {
       if (d < 0.62 && d > 0.001 && Math.abs(n.pos.y - this.pos.y) < 1.6) { const pen = 0.62 - d; this.pos.x += ddx / d * pen * 0.6; this.pos.z += ddz / d * pen * 0.6; n.pos.x -= ddx / d * pen * 0.4; n.pos.z -= ddz / d * pen * 0.4; if (this.sprint) n.bumped(this); }
     }
     this.pos.x = clamp(this.pos.x, -HALF + 30, HALF - 30); this.pos.z = clamp(this.pos.z, -HALF + 30, HALF - 30);
-    if (k.Space && this.onGround && !this.swim) { this.vy = 7.6; this.onGround = false; }
+    if (k.Space && this.onGround && !this.swim && !G.heroHands) { this.vy = 7.6; this.onGround = false; }   // (superheroes: hold to charge, js/hero.js)
     if (this.chute) this.vy += (-(5.5 - mz * 1.5) - this.vy) * Math.min(1, dt * 2.5); else this.vy = Math.max(-58, this.vy - 25 * dt);
     this.pos.y += this.vy * dt;
     const gy = supportY(this.pos.x, this.pos.z, oy + 0.3);
@@ -490,7 +490,7 @@ export function updateCamera(dt) {
     tmp.copy(cam.position).add(camDir); cam.lookAt(tmp);
     if (v && (v.kind === 'plane' || v.kind === 'heli')) cam.rotateZ(-(v.roll || 0) * (v.onGround ? 0 : 0.8));
     const near = v ? 0.3 : 0.15; if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
-    const fov = G.scoped ? 11 : 70 + (v ? Math.min(14, v.speed * 0.2) : 0) - (G.mouse.right && !v ? 14 : 0);
+    const fov = G.scoped ? 11 : 70 + (v ? Math.min(14, v.speed * 0.2) : 0) - (G.mouse.right && !v && !G.heroHands ? 14 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (G.scoped || cam.fov < 40 ? 14 : 4)); cam.updateProjectionMatrix(); }
     return;
   }
@@ -505,7 +505,7 @@ export function updateCamera(dt) {
     }
   } else {   // on foot: the camera height follows the neck of a taller / shorter figure (js/creator.js); 0 for the default look
     const P = p.person, n = P.J[2].y * P.look.h - 1.511, dy = Math.abs(n) < 0.03 ? 0 : clamp(n, -0.4, 1.0);
-    if (G.scoped) { dist = 0.05; ty = 1.66 + dy; p.camDist = dist; } else { dist = (G.mouse.right ? 2.5 : 4.4) + Math.max(0, dy) * 1.2; ty = 1.6 + dy; }
+    if (G.scoped) { dist = 0.05; ty = 1.66 + dy; p.camDist = dist; } else { dist = (G.mouse.right && !G.heroHands ? 2.5 : 4.4) + Math.max(0, dy) * 1.2; ty = 1.6 + dy; }
   }
   p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
   const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
@@ -521,6 +521,6 @@ export function updateCamera(dt) {
   if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2.5); }
   tmp.copy(cam.position).add(camDir); cam.lookAt(tmp);
   if (v && v.kind === 'plane' && !v.onGround) cam.rotateZ(-v.roll * 0.35);   // lean with the aircraft a little so a bank reads as a bank
-  const fov = G.scoped ? 11 : 62 + (v ? Math.min(18, v.speed * 0.28) : 0) - (G.mouse.right && !v ? 12 : 0);
+  const fov = G.scoped ? 11 : 62 + (v ? Math.min(18, v.speed * 0.28) : 0) - (G.mouse.right && !v && !G.heroHands ? 12 : 0);
   if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (G.scoped || cam.fov < 40 ? 14 : 4)); cam.updateProjectionMatrix(); }
 }

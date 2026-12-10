@@ -30,6 +30,8 @@ function build() {
   if (rig) return;
   rig = new THREE.Group(); rig.name = 'vr-rig';
   cam = new THREE.PerspectiveCamera(70, 1, 0.15, 14000); rig.add(cam);
+  // the controllers ride on the rig too (js/hero.js puts the superhero's hands on them and aims where they point)
+  G.vrCtrls = [0, 1].map(i => { const c = G.renderer.xr.getController(i); rig.add(c); c.addEventListener('connected', e => { c.userData.hand = e.data.handedness; c.userData.source = e.data; }); c.addEventListener('disconnected', () => { c.userData.hand = null; }); return c; });
   // the panel: 1.1 m wide, low in front of the body (look down a little to read it)
   const c = document.createElement('canvas'); c.width = 1024; c.height = 400; pctx = c.getContext('2d');
   ptex = new THREE.CanvasTexture(c); ptex.colorSpace = THREE.SRGBColorSpace;
@@ -78,6 +80,12 @@ export function vrInput() {
   const lx = dz(a(L, 2)), ly = -dz(a(L, 3)), rx = dz(a(R, 2)), ry = -dz(a(R, 3));
   if (!G.axis) G.axis = { x: 0, y: 0 };
   G.axis.x = lx; G.axis.y = ly;
+  G.vrPads = { L, R };
+  if (G.heroHands && !v) {   // a superhero on foot: js/hero.js reads the triggers, grips, A/B and the right stick itself; Y = in / out of vehicles
+    for (const k of ['KeyW', 'KeyS', 'KeyQ', 'KeyE', 'Space', 'KeyC', 'ShiftLeft']) hold(k, false); G.mouse.left = G.mouse.right = false;
+    if (!G.heroAir) { const t = rx > 0.6 ? 1 : rx < -0.6 ? -1 : 0; if (t && t !== turnPrev) G.vrYaw -= t * Math.PI / 6; turnPrev = t; }
+    hold('KeyF', b(L, 5)); return;
+  }
   const flying = G.hero === 'jet' && !v;
   hold('ShiftLeft', !v && (b(L, 3) || Math.hypot(lx, ly) > 0.97));
   if (v) {   // driving: triggers are gas and brake
@@ -103,7 +111,12 @@ export function vrCamera(dt) {
   G.fpNow = !p.rag && !p.rise && !p.dead && !(p.seq) && !G.mpRideV && !G.trainRide; fpBody(G.fpNow && !v, G.fpNow && !!v);
   if (wasVeh && !v) G.vrYaw = wasVeh.yaw; wasVeh = v;   // out of a vehicle: keep facing the way it pointed
   eyePos(rig.position);
-  rig.rotation.set(0, (v ? v.yaw : G.vrYaw) + Math.PI, 0); rig.updateMatrixWorld(true);
+  rig.rotation.set(0, (v ? v.yaw : G.vrYaw) + Math.PI, 0);
+  if (G.heroAirQ && !v) {   // a superhero in the air: the view tumbles with the body, round the belly (as in Spindelstaden)
+    rig.quaternion.multiply(G.heroAirQ);
+    rig.position.set(p.pos.x, p.pos.y + 1.2, p.pos.z).add(t1.set(0, 0.42, 0).applyQuaternion(rig.quaternion));
+  }
+  rig.updateMatrixWorld(true);
   // the head (local to the rig, from the last frame) in the world
   q1.setFromRotationMatrix(rig.matrixWorld).multiply(cam.quaternion);
   f1.set(0, 0, -1).applyQuaternion(q1);
