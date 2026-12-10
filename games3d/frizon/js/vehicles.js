@@ -30,6 +30,7 @@ export const SPECS = {
   speedboat:  { seat: [-0.45, 0.78, -0.62], model: 'speedboat', kind: 'boat', max: 28, acc: 7.5, grip: 2.8, turn: 1.25, draft: 0.32, hp: 100, r: 2.6, mass: 1.4, cam: 10, crash: 20, name: 'Racerbåt' },
   jetski:     { seat: [0, 0.86, -0.45], model: 'jetski',     kind: 'boat', ride: true, max: 20, acc: 8, grip: 3.6, turn: 1.9, draft: 0.20, hp: 45, r: 1.2, mass: 0.35, cam: 6, crash: 9, name: 'Vattenskoter' },
   heli:       { seat: [0.33, 0.75, 1.5], model: 'helicopter', kind: 'heli', hp: 170, r: 3.0, mass: 2.0, cam: 17, name: 'Helikopter' },
+  gunship:    { seat: [0.33, 0.75, 1.5], model: 'helicopter', kind: 'heli', hp: 260, r: 3.0, mass: 2.2, cam: 17, name: 'Attackhelikopter', color: 0x4a5340, arm: true },   // stub wings with rocket pods and a chin cannon (armHeli below, js/weapons.js heliGuns); parked now and then on the police stations' roof pads (js/police.js)
   plane:      { seat: [0.3, 1.05, 0.6], model: 'plane',      kind: 'plane', hp: 120, r: 3.6, mass: 1.5, cam: 17, name: 'Propellerplan',
                 fl: { vs: 24, vmax: 62, thrust: 5.0, pitch: 2.4, stab: 7, dp: 2.6, roll: 5.5, dr: 3.6, yaw: 1.2, wv: 3, dy: 2, gmax: 5.5, vne: 82, sink: 5.5, vc: 45, stick: 2.2 } },
   stunt:      { seat: [0.3, 1.05, 0.6], model: 'plane',      kind: 'plane', hp: 110, r: 3.6, mass: 1.3, cam: 17, name: 'Konstflygplan', color: 0xe0a81c,
@@ -72,7 +73,7 @@ export class Vehicle {
   constructor(type, x, z, yaw = 0, color) {
     const s = this.spec = SPECS[type]; this.type = type; this.kind = s.kind;
     this.color = color ?? s.color ?? COLORS[Math.random() * COLORS.length | 0];
-    Object.assign(this, makeVehicleMesh(s.model, this.kind === 'heli' && color == null ? [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c][Math.random() * 4 | 0] : this.color));
+    Object.assign(this, makeVehicleMesh(s.model, this.kind === 'heli' && color == null && !s.color ? [0xe8e8e6, 0xb3202a, 0x1f4fa8, 0xe0a81c][Math.random() * 4 | 0] : this.color));
     this.pos = new THREE.Vector3(x, groundY(x, z), z); this.vel = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
     this.yaw = yaw; this.pitch = 0; this.roll = 0; this.steer = 0; this.maxHp = s.hp * (isAir(s.kind) ? 1.4 : 3); this.hp = this.maxHp; this.spin = 0; this.rotor = 0; this.throttle = 0; this.fs = 0;
     this.input = { t: 0, s: 0, hb: false, up: 0, pitch: 0, strafe: 0 };
@@ -88,6 +89,7 @@ export class Vehicle {
     this.bobP = Math.random() * 20; this.fxW = 0; this.hb = info[s.model].size.x / 2; this.crank = 0; this.crankN = this.standN = null; this.dmg = null; this.rotorLost = this.tailLost = this.gearLost = false; this.tipLost = 0;   // (same fields on every vehicle: keeps them one shape for the JIT)
     if (s.kind === 'boat') this.pos.y = -s.draft;   // afloat
     if (s.kind === 'cycle') { this.lean = -0.17; this.crankN = this.group.getObjectByName('crank'); this.standN = this.group.getObjectByName('stand'); }   // on its kick stand
+    if (s.arm) armHeli(this);
     this.place();
   }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -487,17 +489,39 @@ export function updateVehicles(dt) {
   }
   for (let i = respawnQ.length - 1; i >= 0; i--) {
     const r = respawnQ[i];
-    if (G.now > r.t && Math.hypot(r.x - pp.x, r.z - pp.z) > 320) { respawnQ.splice(i, 1); spawnParked(r); }
+    if (G.now > r.t && Math.hypot(r.x - pp.x, r.z - pp.z) > 320) { if (r.chance && Math.random() > r.chance) { r.t = G.now + 120; continue; } respawnQ.splice(i, 1); spawnParked(r); }   // (chance: not every time, e.g. the armed helicopter on a police roof)
   }
 }
 const respawnQ = [];
+export const respawnLater = (home, t = 120) => respawnQ.push({ ...home, t: G.now + t });   // try again later (with home.chance)
 // take a vehicle out of the world (sold); a parked one comes back at its spot later
 export function removeVehicle(v) {
   const i = G.vehicles.indexOf(v); if (i < 0) return; v.setScene(false); v.freeDents(); G.vehicles.splice(i, 1); v.active = false;
   if (G.onVehicleRemoved) G.onVehicleRemoved(v); if (v.home || v.npcHome) respawnQ.push({ ...(v.home || v.npcHome), t: G.now + 60 });
 }
+// the armed helicopter's extras on the body (helicopter model: body ±0.99 m wide, nose at z 4.5, skids at y 0): stub wings, two rocket
+// pods and a chin cannon under the nose, in dark gunmetal; a hazard stripe on each wing tip
+let armM = null;
+function armHeli(v) {
+  if (!armM) armM = { metal: new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.55, metalness: 0.5 }), dark: new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.8 }), olive: new THREE.MeshStandardMaterial({ color: 0x4a5340, roughness: 0.7 }), stripe: new THREE.MeshStandardMaterial({ color: 0xe0a81c, roughness: 0.6 }) };
+  const host = v.group.getObjectByName('chassis') || v.group, g = new THREE.Group(); g.name = 'arms';
+  const add = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(5.0, 0.1, 0.85), armM.olive, 0, 1.15, 0.55);   // the stub wing through the cabin
+  for (const sd of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.34, 0.11, 0.86), armM.stripe, sd * 2.34, 1.15, 0.55);
+    add(new THREE.CylinderGeometry(0.26, 0.26, 1.75, 12).rotateX(Math.PI / 2), armM.metal, sd * 1.95, 0.83, 0.65);   // rocket pod
+    add(new THREE.CircleGeometry(0.22, 12), armM.dark, sd * 1.95, 0.83, 1.53);   // its open front
+    add(new THREE.ConeGeometry(0.26, 0.35, 12).rotateX(-Math.PI / 2), armM.metal, sd * 1.95, 0.83, -0.4);   // tail cone
+    add(new THREE.BoxGeometry(0.07, 0.25, 0.5), armM.metal, sd * 1.95, 1.02, 0.65);   // pylon
+    add(new THREE.CylinderGeometry(0.075, 0.075, 1.5, 8).rotateX(Math.PI / 2), armM.metal, sd * 1.3, 0.95, 0.8);   // a missile on its rail
+    add(new THREE.ConeGeometry(0.075, 0.25, 8).rotateX(Math.PI / 2), armM.stripe, sd * 1.3, 0.95, 1.67);
+  }
+  add(new THREE.SphereGeometry(0.3, 12, 8), armM.metal, 0, 0.5, 3.7);   // chin turret
+  add(new THREE.CylinderGeometry(0.06, 0.08, 1.3, 8).rotateX(Math.PI / 2), armM.dark, 0, 0.45, 4.35);   // barrel
+  host.add(g);
+}
 export function spawnParked(s) {
   const v = new Vehicle(s.type, s.x, s.z, s.yaw, s.type === 'heli' && s.police ? 0x14151a : undefined);
   if (s.roof) { v.pos.y = supportY(s.x, s.z, 1e4); v.place(); }
-  v.home = { type: s.type, x: s.x, z: s.z, yaw: s.yaw, police: s.police, roof: s.roof }; G.vehicles.push(v); return v;
+  v.home = { type: s.type, x: s.x, z: s.z, yaw: s.yaw, police: s.police, roof: s.roof, chance: s.chance, cop: s.cop }; if (s.cop) { v.cop = true; v.station = true; } G.vehicles.push(v); return v;
 }

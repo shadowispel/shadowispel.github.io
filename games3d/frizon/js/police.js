@@ -3,7 +3,7 @@ import { G } from './state.js';
 import { getH, nodes, groundY, nearestNode } from './terrain.js';
 import { pointBlocked, supportY, lineOfSight, addBox } from './collide.js';
 import { veg } from './city.js';
-import { Vehicle } from './vehicles.js';
+import { Vehicle, spawnParked, respawnLater } from './vehicles.js';
 import { Ped, ejectDriver, scareAround, throwOut, COP, SWAT, drivers } from './npc.js';
 import { sirenMats, info } from './assets.js';
 import { setVest } from './rig.js';
@@ -217,6 +217,9 @@ export function buildStations(scene) {
 // two parked police cars in front of each station (theirs to take: stealing one is a crime)
 function parkStationCars() {
   for (const S of STATIONS) for (const u of [-4.4, 4.4]) { const [x, z] = S.W(u, SD / 2 + 2.4), v = new Vehicle('police', x, z, S.a + Math.PI / 2); v.cop = true; v.station = true; G.vehicles.push(v); }
+  // now and then an armed helicopter on the roof pad (taking it is a crime, like the cars); after it is gone it may come back, or not
+  const GUN = 0.55;
+  for (const S of STATIONS) { const s = { type: 'gunship', x: S.pad.x, z: S.pad.z, yaw: S.a, roof: true, chance: GUN, cop: true }; if (Math.random() < GUN) spawnParked(s); else respawnLater(s); }
 }
 export const stationAt = (x, z) => { let b = null, bd = Infinity; for (const S of STATIONS) { const d = Math.hypot(S.x - x, S.z - z); if (d < bd) { bd = d; b = S; } } return b; };
 

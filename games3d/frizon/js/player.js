@@ -304,14 +304,14 @@ export class Player {
           v.chassis.add(g); g.position.set(ps[0], ps[1] + 0.1 - seatH(P, 'sit'), ps[2]); g.rotation.set(0, 0, 0); v.doorT[di] = 0; sfx.door(); s.phase = 'slide'; s.t = 0;
         } else if (s.t >= T) {
           this.sit(v); v.driver = 'player'; v.wake(); this.vehicle = v; s.phase = 'close'; s.t = 0; v.doorT[di] = 0;
-          G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v);
+          G.hud.msg(v.spec.arm ? v.spec.name + (G.touch ? ' – SKJUT: kanon · RAKET: raketer' : ' – vänster mus: kanon · höger mus: raketer') : v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v);
         }
       } else if (s.phase === 'slide') {   // seated, shuffling sideways over to the driver's seat
         const T = 0.42, k = ease(Math.min(1, s.t / T)), ps = passSeat(v), S = v.spec.seat, h = 0.1 - seatH(P, 'sit'), b = Math.sin(k * Math.PI);
         if (v.driver) { this.abortSeq(); return; }
         g.position.set(lerp(ps[0], S[0], k), lerp(ps[1], S[1], k) + h + b * 0.05, lerp(ps[2], S[2], k)); g.rotation.set(0, 0, -b * 0.1);
         animate(P, dt, { mode: 'sit', recline: v.recline }, 10); this.pos.copy(v.pos); v.wake();
-        if (s.t >= T) { this.sit(v); v.driver = 'player'; this.vehicle = v; this.seq = null; G.hud.msg(v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v); }
+        if (s.t >= T) { this.sit(v); v.driver = 'player'; this.vehicle = v; this.seq = null; G.hud.msg(v.spec.arm ? v.spec.name + (G.touch ? ' – SKJUT: kanon · RAKET: raketer' : ' – vänster mus: kanon · höger mus: raketer') : v.spec.name); if (G.onEnterVehicle) G.onEnterVehicle(v); }
       } else { if (s.t > 0.25) { sfx.door(); this.seq = null; } this.drive(dt); }
     } else {   // exit
       if (s.phase === 'open') {

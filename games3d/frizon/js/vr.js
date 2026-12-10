@@ -81,7 +81,7 @@ export function vrInput() {
   const flying = G.hero === 'jet' && !v;
   hold('ShiftLeft', !v && (b(L, 3) || Math.hypot(lx, ly) > 0.97));
   if (v) {   // driving: triggers are gas and brake
-    hold('KeyW', b(R, 0)); hold('KeyS', b(L, 0)); G.mouse.left = false; G.mouse.right = false;
+    const arm = !!v.spec.arm; hold('KeyW', !arm && b(R, 0)); hold('KeyS', !arm && b(L, 0)); G.mouse.left = arm && b(R, 0); G.mouse.right = arm && b(L, 0);   // (the armed helicopter: triggers fire the cannon and the rockets)
     hold('Space', b(R, 4) || (kind === 'heli' && ry > 0.5)); hold('KeyC', kind === 'heli' && ry < -0.5);
     hold('KeyE', kind === 'heli' && rx > 0.5); hold('KeyQ', kind === 'heli' && rx < -0.5);
   } else {

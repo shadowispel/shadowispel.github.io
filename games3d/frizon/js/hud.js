@@ -50,7 +50,7 @@ export const hud = {
     }
     set('mtxt', kr(G.money || 0));
     const hh = Math.floor(G.time), mm = Math.floor((G.time % 1) * 60); set('clock', String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (G.weather ? '  ' + G.weather.icon() + (G.touch ? '' : ' ' + G.weather.name()) : ''));   // (the weather: js/weather.js)
-    const showX = !p.dead && !p.seq && !G.trainRide && !inv.scoped && !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane';
+    const showX = !p.dead && !p.seq && !G.trainRide && !inv.scoped && (v && v.spec.arm || !w.melee && (!v || inv.cur === 'pistol' || inv.cur === 'smg') && v?.kind !== 'plane');
     const cr = $('cross'); if (lastTxt.cx !== showX) { lastTxt.cx = showX; cr.style.opacity = showX ? 0.92 : 0; }
     if (showX) { const gap = Math.round(3 + inv.spreadNow * innerHeight * 0.8 / Math.tan(G.camera.fov * Math.PI / 360) * 0.5); if (lastTxt.gap !== gap) { lastTxt.gap = gap; cr.style.setProperty('--g', gap + 'px'); } }
     const hm = inv.hit > 0 ? 1 : 0; if (lastTxt.hm !== hm) { lastTxt.hm = hm; $('hitm').style.opacity = hm; } if (hm) $('hitm').classList.toggle('kill', inv.kill > 0);

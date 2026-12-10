@@ -30,6 +30,7 @@ const DEFS = [
   { id: 'thrup', label: 'GAS +', k: 'KeyW', slots: { plane: 'A' }, cls: 'green' },
   { id: 'thrdn', label: 'GAS −', sub: 'broms', k: 'KeyS', slots: { plane: 'B' } },
   { id: 'act', label: 'HANDLA', k: 'KeyE', slots: { foot: 'H', car: 'H' }, when: s => !!s.act, cls: 'pill gold' },   // shops, robberies, workshop (js/economy.js)
+  { id: 'rocket', label: 'RAKET', slots: { heli: 'H' }, when: s => !!s.arm, cls: 'pill red' },   // the armed helicopter's rockets (right mouse)
   { id: 'chute', label: 'FALL-<br>SKÄRM', k: 'Space', slots: { fall: 'A' }, cls: 'gold' },
 ];
 for (const d of DEFS) DEF[d.id] = d;
@@ -107,6 +108,7 @@ function down(e) {
   const d = DEF[id];
   if (id === 'fire') { p.role = 'fire'; G.mouse.left = true; fireRel = false; }
   else if (d && d.k) { p.role = 'key'; p.k = d.k; G.keys[d.k] = true; rel.delete(d.k); }
+  else if (id === 'rocket') { p.role = 'rkt'; G.mouse.right = true; }
   else if (id === 'weapon') { p.role = 'wheelbtn'; openWheel(); root.classList.toggle('wheel', !!G.wheelOpen); }
   else {
     p.role = 'tap';
@@ -133,7 +135,8 @@ function up(e) {
   const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId);
   if (p.el) p.el.classList.remove('on');
   if (p.role === 'stick') endStick();
-  else if (p.role === 'fire') fireRel = true;   // released after the next step, so even a very short tap fires once
+  else if (p.role === 'fire') fireRel = true;
+  else if (p.role === 'rkt') G.mouse.right = false;   // released after the next step, so even a very short tap fires once
   else if (p.role === 'key') { if (!held(q => q.k === p.k)) rel.add(p.k); }
   else if (p.role === 'wheel' && G.wheelOpen) { closeWheel(Math.hypot(p.x - innerWidth / 2, p.y - innerHeight / 2) > wheelR0()); root.classList.remove('wheel'); }   // the centre cancels
 }
@@ -170,13 +173,13 @@ export function touchUpdate() {
   if (fireRel) { fireRel = false; if (!held(q => q.role === 'fire')) G.mouse.left = false; }
   const p = G.player, v = p.vehicle;
   const c = p.dead || p.down ? 'down' : p.seq ? 'busy' : G.trainRide ? 'train' : G.mpRideV ? 'ride' : v ? (v.kind === 'heli' || v.kind === 'plane' ? v.kind : 'car') : p.chute ? 'chute' : p.freefall ? 'fall' : p.swim ? 'swim' : 'foot';
-  const near = c === 'foot' || c === 'swim' ? (c === 'foot' && G.trainNear) || p.nearestVehicle() || G.mpRideNear || null : null, vk = v ? v.kind : '', w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli' || c === 'ride') && (inv.cur === 'pistol' || inv.cur === 'smg');   // (mpRideNear: another online player's vehicle to ride along in, js/online.js)
+  const near = c === 'foot' || c === 'swim' ? (c === 'foot' && G.trainNear) || p.nearestVehicle() || G.mpRideNear || null : null, vk = v ? v.kind : '', w = WEAPONS[inv.cur], gun = (c === 'car' || c === 'heli' || c === 'ride') && (inv.cur === 'pistol' || inv.cur === 'smg') || !!(v && v.spec.arm);   // (mpRideNear: another online player's vehicle to ride along in, js/online.js)
   const ranged = !w.melee && !w.thrown, act = c === 'foot' || c === 'car' ? G.econAct || '' : '';
   if (c !== 'foot') aimOn = false;
-  G.mouse.right = aimOn;
+  if (!held(q => q.role === 'rkt')) G.mouse.right = aimOn;
   if (c !== ctx) { ctx = c; applyAxis(); }
-  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen, act, vk].join('|');
-  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act, vk }); }
+  const s = [c, near ? (near.driver ? 's' : 'k') + near.spec.name : '', gun, ranged, inv.cur, !!G.wheelOpen, act, vk, !!(v && v.spec.arm)].join('|');
+  if (s !== sig) { sig = s; layout({ c, near, gun, ranged, w, act, vk, arm: !!(v && v.spec.arm) }); }
   if (curIcon !== inv.cur) { curIcon = inv.cur; wIcon.setAttribute('d', ICONS[inv.cur] || ''); }
   root.querySelector('[data-b=aim]').classList.toggle('lit', aimOn);
   root.classList.toggle('map', hud.mapOpen()); root.classList.toggle('csok', !!G.carStyleOk);   // the + / − zoom buttons beside KARTA

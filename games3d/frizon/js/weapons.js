@@ -28,7 +28,7 @@ const HEAVY = new Set(['smg', 'shotgun', 'rifle', 'sniper', 'rocket', 'grenade']
 export const inv = { cur: 'fist', has: { fist: true }, mag: {}, ammo: {}, cool: 0, reloadT: 0, reloadDur: 1, bloom: 0, recoil: 0, hit: 0, kill: 0, spreadNow: 0.01, scoped: false, throwAt: -1 };
 const rockets = [], grenades = [], decals = [], drops = [];
 const o = new THREE.Vector3(), d = new THREE.Vector3(), e = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3(), t3 = new THREE.Vector3();
-let prevLeft = false, rocketGeo, rocketMat, decalI = 0, pumpT = -1;
+let prevLeft = false, rocketGeo, rocketMat, decalI = 0, pumpT = -1, hgCool = 0, hrCool = 0, hrSide = 1;
 
 const modelOf = w => (w.model && T[w.model]) ? w.model : w.alt;
 const gunScale = w => { const m = modelOf(w); return m && w.len && info[m] ? w.len / Math.max(0.05, info[m].size.z) : 1; };
@@ -165,6 +165,29 @@ function fireRocket(w) {
   rockets.push({ m, v: d.clone().multiplyScalar(80), life: 4, byPlayer: true });
   for (let i = 0; i < 8; i++) fx.spawn(o.x - d.x * 0.9, o.y, o.z - d.z * 0.9, -d.x * 5 + (Math.random() - 0.5) * 2, Math.random(), -d.z * 5 + (Math.random() - 0.5) * 2, 0.8, 0.5, 1.5, 0.7, 0.7, 0.7, 0.5);
   sfx.shot('rocket'); addShake(0.15); G.camPitch -= 0.03; inv.recoil += 0.02; if (G.onGunfire) G.onGunfire(o);
+}
+// the armed helicopter (js/vehicles.js gunship): left = the chin cannon, right = rockets from the pods, left and right in turn; no ammo to count
+function heliGuns(v, dt) {
+  const m = G.mouse; hgCool -= dt; hrCool -= dt;
+  if (m.left && hgCool <= 0) {
+    hgCool = 0.085; aimPoint(e, 10); v.toWorld(0, 0.45, 4.8, o);
+    d.copy(e).sub(o).normalize(); d.x += (Math.random() - 0.5) * 0.024; d.y += (Math.random() - 0.5) * 0.024; d.z += (Math.random() - 0.5) * 0.024; d.normalize();
+    const ts = rayStatic(o.x, o.y, o.z, d.x, d.y, d.z, 500, 1.0), he = rayEntities(o, d, ts, v), t = he ? he.t : ts; c.copy(o).addScaledVector(d, t);
+    fx.tracer(o, c);
+    if (he && he.ped) { he.ped.hurt(30, true, d.x, d.z); fx.spawn(c.x, c.y, c.z, -d.x, 0.5, -d.z, 0.25, 0.14, 0.5, 0.45, 0.05, 0.05, 0.7); inv.hit = 0.18; }
+    else if (he && he.veh) { he.veh.damage(26, true); if (he.veh.bulletHit) he.veh.bulletHit(c); fx.sparks(c, 5); inv.hit = 0.18; if (G.onVehicleShot) G.onVehicleShot(he.veh); }
+    else if (he && he.train) fx.sparks(c, 4);
+    else if (ts < 500) { staticNormal(c.x, c.y, c.z, d.x, d.y, d.z, nrm); decal(c, nrm); if (nrm.y > 0.9) fx.dust(c.x, c.y, c.z, 0.7, 0.5, 0.42); else fx.sparks(c, 3); }
+    fx.flash(o, 30, 0.04); sfx.shot('smg'); addShake(0.02); if (G.onGunfire) G.onGunfire(o);
+  }
+  if (m.right && hrCool <= 0) {
+    hrCool = 0.45; hrSide = -hrSide; aimPoint(e, 14); v.toWorld(hrSide * 1.95, 0.83, 1.6, o); d.copy(e).sub(o).normalize();
+    if (!rocketGeo) { rocketGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.6, 6).rotateX(Math.PI / 2); rocketMat = new THREE.MeshStandardMaterial({ color: 0x556655, emissive: 0xff7722, emissiveIntensity: 0.6 }); }
+    const r = new THREE.Mesh(rocketGeo, rocketMat); r.position.copy(o); r.lookAt(e); G.scene.add(r);
+    rockets.push({ m: r, v: d.clone().multiplyScalar(95).add(v.vel), life: 5, byPlayer: true });
+    for (let i = 0; i < 6; i++) fx.spawn(o.x - d.x * 0.9, o.y, o.z - d.z * 0.9, -d.x * 5 + (Math.random() - 0.5) * 2, Math.random(), -d.z * 5 + (Math.random() - 0.5) * 2, 0.8, 0.5, 1.5, 0.7, 0.7, 0.7, 0.5);
+    sfx.shot('rocket'); addShake(0.08); if (G.onGunfire) G.onGunfire(o);
+  }
 }
 function throwGrenade() {
   const p = G.player; aimPoint(e, 8);
@@ -308,8 +331,9 @@ export function updateWeapons(dt) {
   }
   p.reloadP = inv.reloadT > 0 && !p.vehicle ? 1 - inv.reloadT / inv.reloadDur + 0.001 : 0;
   // trigger
-  const can = w && !p.dead && !p.swim && !p.seq && !p.down && !p.chute && !p.freefall && !G.wheelOpen;
-  if (m.left && can && inv.cool <= 0 && (w.auto || !prevLeft)) {
+  const can = w && !p.dead && !p.swim && !p.seq && !p.down && !p.chute && !p.freefall && !G.wheelOpen, av = p.vehicle && p.vehicle.spec.arm && !p.seq && !p.dead ? p.vehicle : null;
+  if (av) heliGuns(av, dt);   // the armed helicopter's own guns instead of the one in your hand
+  else if (m.left && can && inv.cool <= 0 && (w.auto || !prevLeft)) {
     if (w.melee) { melee(w); inv.cool = w.rate; }
     else if (w.thrown) { if (inv.ammo[kind] > 0) { inv.ammo[kind]--; inv.cool = w.rate; p.throwT = 1; inv.throwAt = G.now + 0.2; p.aimT = 0.6; } else if (!prevLeft) sfx.dry(); }
     else if (inv.reloadT > 0 && !(w.shells && inv.mag[kind] > 0)) { /* busy reloading */ }

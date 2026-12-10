@@ -62,17 +62,22 @@ function stop(p) {
   p.onGround = false; p.airT = 0.2; p.vy = H.vel.y; p.fx = H.vel.x; p.fz = H.vel.z;   // falls on as an ordinary person
 }
 
-// the anchor for a web line: up and ahead, the first wall / roof edge the line meets; out in the open a point in the air (it is a game)
+// the anchor for a web line: ahead (where you look, nudged towards where you are going) and up, the highest / farthest wall or
+// roof edge a cone of rays meets – a long line makes a long, round swing. Out in the open: a point in the air 30 m off (it is a game).
 function findAnchor(p) {
-  const ox = p.pos.x, oy = p.pos.y + 1.6, oz = p.pos.z, yaw = G.camYaw;
-  for (const el of [0.95, 0.75, 1.15, 0.6]) for (const da of [0, 0.35, -0.35]) {
+  const ox = p.pos.x, oy = p.pos.y + 1.5, oz = p.pos.z, hs = Math.hypot(H.vel.x, H.vel.z);
+  let yaw = G.camYaw; if (hs > 4) yaw += angDiff(Math.atan2(H.vel.x, H.vel.z), yaw) * 0.4;
+  let bs = -1e9;
+  for (const el of [0.72, 0.9, 0.55, 1.1]) for (const da of [0, 0.22, -0.22, 0.45, -0.45]) {
     const a = yaw + da, c = Math.cos(el), dx = Math.sin(a) * c, dy = Math.sin(el), dz = Math.cos(a) * c;
-    const d = rayStatic(ox, oy, oz, dx, dy, dz, 75, 1.5);
-    if (d < 75 && d > 6) { H.anchor.set(ox + dx * d, oy + dy * d, oz + dz * d); return true; }
+    const d = rayStatic(ox, oy, oz, dx, dy, dz, 90, 1.5);
+    if (d >= 90 || d < 10) continue;
+    const score = dy * d + d * 0.3 - Math.abs(da) * 18;
+    if (score > bs) { bs = score; H.anchor.set(ox + dx * d, oy + dy * d, oz + dz * d); }
   }
-  H.anchor.set(ox + Math.sin(yaw) * 26, Math.max(oy + 18, groundY(ox, oz) + 30), oz + Math.cos(yaw) * 26); return false;
+  if (bs > -1e9) return true;
+  H.anchor.set(ox + Math.sin(yaw) * 18, oy + 26, oz + Math.cos(yaw) * 18); return false;
 }
-
 // move with the hero's own velocity, out of walls, onto the ground; returns 'land', 'water' or ''
 function move(p, dt, fly) {
   const V = H.vel, sp = V.length(), n = Math.min(8, Math.max(1, Math.ceil(sp * dt / 0.7))), h = dt / n;
@@ -95,6 +100,12 @@ function land(p, how) {
   p.vy = 0; p.fx = p.fz = 0; p.airT = 0; p.freefall = false;
   if (how === 'water') { p.pos.y = -1.15; p.swim = true; p.onGround = false; p.speedNow = 0; return; }
   p.onGround = true; p.speedNow = Math.min(8.2, hs); if (hs > 0.5) { p.mdx = V.x / hs; p.mdz = V.z / hs; }
+}
+
+// let go of the web line: a flick along the swing and a little up (as in Spindelstaden)
+function release(V) {
+  H.mode = 'air'; line.visible = false;
+  const sp = V.length(); if (sp > 6) { const k = 2.6 / sp; V.x += V.x * k; V.y += V.y * k + 3.6; V.z += V.z * k; } else V.y += 4;
 }
 
 function step(p, dt, mx, mz) {
@@ -128,29 +139,46 @@ function step(p, dt, mx, mz) {
     q.x = p.pos.x; q.z = p.pos.z; resolveStatic(q, 0.38, p.pos.y); p.pos.x = q.x; p.pos.z = q.z;
     p.phase += dt * 7 * (Math.abs(mz) + Math.abs(mx) > 0.2 ? 1 : 0); mode = 'climb'; tilt = -0.15; V.set(0, 0, 0);
   } else if (H.kind === 'web') {
-    if (H.mode === 'air' && sp && (spEdge || H.vel.y < 0)) {   // shoot a line
-      findAnchor(p); const room = H.anchor.y - supportY(H.anchor.x, H.anchor.z, H.anchor.y - 3) - 2.5;   // the lowest point of the swing stays off the street
-      H.rope = clamp(p.pos.distanceTo(t1.copy(H.anchor).setY(H.anchor.y - 1.5)) * 0.9, 6, Math.max(6, room)); H.mode = 'swing';
-    } else if (H.mode === 'swing' && !sp) { H.mode = 'air'; V.y += 3.5; V.x += sy * 3; V.z += cy * 3; }   // let go: a little flick forward
-    V.y -= 24 * dt;
+    // Swinging is a pendulum: gravity, a line of fixed length (only pulls, never pushes) and a little push along the swing on the
+    // way down, worked out in small sub-steps so the path is a round arc. Holding Space chains: near the top of the forward arc
+    // the line lets go with a flick, and at the top of the hop the next line goes out.
+    const GR = 16.3;   // a bit heavier than real gravity: snappier swings
+    if (H.mode === 'air' && sp && (spEdge || V.y < 0)) {   // shoot a line
+      findAnchor(p); H.rope = Math.max(6, t1.set(p.pos.x, p.pos.y + 1.5, p.pos.z).distanceTo(H.anchor) * 0.97); H.ropeMax = Math.max(6, H.anchor.y - Math.max(groundY(H.anchor.x, H.anchor.z), -1.2) - 3.5); H.mode = 'swing';
+    } else if (H.mode === 'swing' && !sp) release(V);
     if (H.mode === 'swing') {
-      V.x += sy * 15 * dt * (mz > -0.2 ? 1 : 0); V.z += cy * 15 * dt * (mz > -0.2 ? 1 : 0); V.x += -cy * mx * -6 * dt; V.z += sy * mx * -6 * dt;   // pump forward, lean sideways
-      H.rope = Math.max(6, H.rope - dt * 2.5);
-      res = move(p, dt, false);
-      t1.set(p.pos.x, p.pos.y + 1.5, p.pos.z).sub(H.anchor); const L = t1.length();
-      if (L > H.rope) { t1.multiplyScalar(1 / L); p.pos.addScaledVector(t1, H.rope - L); const vr = V.dot(t1); if (vr > 0) V.addScaledVector(t1, -vr); }
-      const s = V.length(); if (s > 62) V.multiplyScalar(62 / s);
-      const hs0 = Math.hypot(V.x, V.z) || 1, ahead = ((p.pos.x - H.anchor.x) * V.x + (p.pos.z - H.anchor.z) * V.z) / hs0;
-      if (ahead > H.rope * 0.45 && V.y > 1) { H.mode = 'air'; V.y += 4; V.x += V.x / hs0 * 4; V.z += V.z / hs0 * 4; }   // past the anchor and rising: let go by itself, the next line goes out at the top of the arc
-      line.visible = H.mode === 'swing'; const a = line.geometry.attributes.position; a.setXYZ(0, p.pos.x + Math.cos(p.yaw) * -0.25, p.pos.y + 1.55, p.pos.z - Math.sin(p.yaw) * -0.25); a.setXYZ(1, H.anchor.x, H.anchor.y, H.anchor.z); a.needsUpdate = true;
-      tilt = clamp(Math.hypot(V.x, V.z) * 0.02, 0, 0.6);
+      const n = 8, h = dt / n;
+      for (let i = 0; i < n && !res; i++) {
+        V.y -= GR * h;
+        if (H.rope > H.ropeMax) H.rope = Math.max(H.ropeMax, H.rope - 16 * h);   // a line that would drag you along the street reels in: the bottom of the arc stays in the air
+        t1.set(H.anchor.x - p.pos.x, H.anchor.y - p.pos.y - 1.5, H.anchor.z - p.pos.z); const dist = t1.length() || 1; t1.multiplyScalar(1 / dist);
+        if (dist >= H.rope * 0.98 && V.y < 0) { const vr = V.dot(t1); t2.copy(V).addScaledVector(t1, -vr); const tl = t2.length(); if (tl > 1 && V.length() < 45) V.addScaledVector(t2, 6 * h / tl); }   // pump on the downswing
+        V.x += -cy * mx * 5 * h; V.z += sy * mx * 5 * h;   // the stick sideways tips the swing
+        const oy = p.pos.y; p.pos.addScaledVector(V, h);
+        t1.set(p.pos.x - H.anchor.x, p.pos.y + 1.5 - H.anchor.y, p.pos.z - H.anchor.z); const L = t1.length();
+        if (L > H.rope) { t1.multiplyScalar(1 / L); p.pos.addScaledVector(t1, H.rope - L); const vr = V.dot(t1); if (vr > 0) V.addScaledVector(t1, -vr); }   // the line holds
+        q.x = p.pos.x; q.z = p.pos.z; const hit = resolveStatic(q, 0.38, p.pos.y);
+        if (hit) { p.pos.x = q.x; p.pos.z = q.z; const vn = V.x * hit.nx + V.z * hit.nz; if (vn < 0) { V.x -= hit.nx * vn * 1.3; V.z -= hit.nz * vn * 1.3; } }
+        const gy = supportY(p.pos.x, p.pos.z, oy + 0.3);
+        if (gy < -1.3 && p.pos.y <= -1.15) res = 'water';
+        else if (p.pos.y <= gy) { p.pos.y = gy; if (V.y < 0) V.y = 0; if (Math.hypot(V.x, V.z) < 2.5) res = 'land'; }   // feet on the street: run along it, the line lifts you off again
+      }
+      const s = V.length(); if (s > 60) V.multiplyScalar(60 / s);
+      // chaining: past the bottom, rising, far up the forward arc (or slowing down) -> let go
+      const hs = Math.hypot(V.x, V.z) || 1, ahead = ((p.pos.x - H.anchor.x) * V.x + (p.pos.z - H.anchor.z) * V.z) / hs;
+      if (!res && ahead > 0 && V.y > 0 && (ahead > H.rope * 0.78 || V.y < 2.5)) release(V);
+      if (H.mode === 'swing') {
+        const a = line.geometry.attributes.position; a.setXYZ(0, p.pos.x, p.pos.y + 1.55, p.pos.z); a.setXYZ(1, H.anchor.x, H.anchor.y, H.anchor.z); a.needsUpdate = true; line.visible = true;
+        const fwd = ((H.anchor.x - p.pos.x) * V.x + (H.anchor.z - p.pos.z) * V.z) / hs;   // lean along the line: head towards the anchor
+        tilt = clamp(Math.atan2(fwd, Math.max(0.5, H.anchor.y - p.pos.y - 1.5)), -1.1, 1.1);
+      } else line.visible = false;
     } else {
       line.visible = false;
-      const want = (mz || mx) ? 1 : 0; V.x += (sy * mz - cy * mx) * 6 * dt * want; V.z += (cy * mz + sy * mx) * 6 * dt * want;   // a little air control
+      V.y -= GR * dt; const want = (mz || mx) ? 1 : 0; V.x += (sy * mz - cy * mx) * 6 * dt * want; V.z += (cy * mz + sy * mx) * 6 * dt * want;   // a little air control
       res = move(p, dt, false); tilt = clamp(-V.y * 0.02, -0.3, 0.5);
     }
     const hs = Math.hypot(V.x, V.z); if (hs > 2) p.yaw += angDiff(Math.atan2(V.x, V.z), p.yaw) * Math.min(1, dt * 6);
-    mode = H.mode === 'swing' ? 'air' : V.y < -14 ? 'skydive' : 'air'; if (mode === 'skydive') tilt = 1.1;
+    mode = H.mode === 'swing' ? 'air' : V.y < -18 ? 'skydive' : 'air'; if (mode === 'skydive') tilt = 1.1;
   } else {   // jet
     if (H.mode === 'air') {
       if (spEdge) H.mode = 'fly';
