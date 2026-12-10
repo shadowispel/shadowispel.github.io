@@ -12,7 +12,24 @@ import { info } from './assets.js';
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = { x: 0, z: 0 }, land = new THREE.Vector3();
 export const camDir = new THREE.Vector3(0, 0, 1);
-let shake = 0, lastMouseT = 0, fPrev = false, spPrev = false;
+let shake = 0, lastMouseT = 0, fPrev = false, spPrev = false, fpYO = 0, fpPO = 0;
+// first person (V, the touch 1P button, the pause menu; saved in localStorage['frizon_view']); VR is always first person (js/vr.js)
+try { G.fp = localStorage.getItem('frizon_view') === 'fp'; } catch (e) { G.fp = false; }
+export function setFP(on) { G.fp = !!on; try { localStorage.setItem('frizon_view', G.fp ? 'fp' : 'tp'); } catch (e) { /* private mode */ } if (G.hud && !G.vr) G.hud.msg(G.fp ? 'Förstaperson' : 'Tredjeperson'); if (G.onView) G.onView(); }
+// in first person your own figure is hidden (on foot; in a vehicle the driver, so the head is not in the way); back to normal otherwise
+export function fpBody(foot, veh) {
+  const p = G.player, g = p.person.group;
+  if (veh) { if (g.visible) { g.visible = false; p.fpHid = true; } }
+  else if (p.fpHid) { p.fpHid = false; if (p.vehicle) g.visible = true; }
+  if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV && !G.trainRide) g.visible = !G.scoped && !foot;
+}
+// where the eyes are: on foot over the feet (the neck height of the figure), in a vehicle over the driver's seat
+export function eyePos(out) {
+  const p = G.player, v = p.vehicle;
+  if (v && !p.seq) { const s = v.spec.seat, k = v.kind, eh = k === 'car' ? 0.74 : k === 'heli' || k === 'plane' ? 0.72 : 0.82; return v.toWorld(s[0], s[1] + eh, s[2] + (k === 'car' ? 0.05 : 0), out); }
+  const P = p.person, n = P.J[2].y * P.look.h - 1.511, dy = Math.abs(n) < 0.03 ? 0 : clamp(n, -0.4, 1.0);
+  return out.set(p.pos.x, p.pos.y + (p.swim ? 0.95 : 1.62 + dy), p.pos.z);
+}
 // round parachute: striped canopy and suspension lines down to the shoulders
 function makeChute() {
   const g = new THREE.Group(), R = 3.4, H = 6.3, N = 12, sph = new THREE.SphereGeometry(R, N, 5, 0, Math.PI * 2, 0, Math.PI * 0.45); sph.scale(1, 0.62, 1);
@@ -371,6 +388,7 @@ export class Player {
     // ----- on foot -----
     let mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
     const ax = G.axis; if (ax && (ax.x || ax.y)) { mz = ax.y; mx = ax.x; }   // analogue touch stick
+    if (G.heroStep && G.heroStep(this, dt, mx, mz)) { spPrev = !!k.Space; return; }   // superhero moves: web swinging, wall climbing, flying (js/hero.js)
     const sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
     let dx = sy * mz - cy * mx, dz = cy * mz + sy * mx; const l = Math.hypot(dx, dz);
     this.moving = l > 0; this.sprint = this.moving && !!k.ShiftLeft && !this.swim;
@@ -384,8 +402,8 @@ export class Player {
     } else {
       if (l > 0) { dx /= l; dz /= l; this.mdx = dx; this.mdz = dz; }
       if (this.speedNow > 0.05 && this.mdx !== undefined) { this.pos.x += this.mdx * this.speedNow * dt; this.pos.z += this.mdz * this.speedNow * dt; }
-      const wantYaw = aiming ? G.camYaw : l > 0 ? Math.atan2(dx, dz) : this.yaw;
-      this.yaw += angDiff(wantYaw, this.yaw) * Math.min(1, dt * (aiming ? 20 : 10));
+      const wantYaw = aiming || G.fpNow ? G.camYaw : l > 0 ? Math.atan2(dx, dz) : this.yaw;
+      this.yaw += angDiff(wantYaw, this.yaw) * Math.min(1, dt * (aiming || G.fpNow ? 20 : 10));
     }
     if (!this.onGround && (this.fx || this.fz)) {   // speed carried over from the aircraft you left
       this.pos.x += this.fx * dt; this.pos.z += this.fz * dt; const kd = Math.min(1, dt * (this.chute ? 1.5 : 0.3)); this.fx -= this.fx * kd; this.fz -= this.fz * kd;
@@ -458,8 +476,25 @@ export class Player {
 export function updateCamera(dt) {
   const p = G.player, cam = G.camera, m = G.mouse, v = p.vehicle || (p.seq && p.seq.phase !== 'walk' ? p.seq.v : null) || G.mpRideV || G.trainRide || null;
   if (m.dx || m.dy) lastMouseT = G.now;
-  const sens = G.scoped ? 0.0005 : 0.0024;
-  G.camYaw -= m.dx * sens; G.camPitch = clamp(G.camPitch + m.dy * sens, -0.75, 1.35); m.dx = m.dy = 0;
+  const sens = G.scoped ? 0.0005 : 0.0024, fpFoot = G.fp && !v && !p.rag && !p.rise && !p.dead && !p.seq, fpVeh = G.fp && !!v && v === p.vehicle && !p.seq && !p.dead;
+  G.fpNow = fpFoot || fpVeh; fpBody(fpFoot, fpVeh);
+  if (fpVeh) {   // first person in a vehicle: the mouse looks around from the seat, and the view drifts back to straight ahead
+    fpYO -= m.dx * sens; fpPO = clamp(fpPO + m.dy * sens, -1.1, 1.2); m.dx = m.dy = 0;
+    if (G.now - lastMouseT > 1.4 && !m.left) { const k = Math.min(1, dt * 2.2); fpYO += angDiff(0, fpYO) * k; fpPO += (0 - fpPO) * k; }
+    G.camYaw = v.yaw + fpYO; G.camPitch = clamp(fpPO + (v.kind === 'plane' ? -(v.pitch || 0) : 0.06), -1.45, 1.45);
+  } else { fpYO = fpPO = 0; G.camYaw -= m.dx * sens; G.camPitch = clamp(G.camPitch + m.dy * sens, fpFoot ? -1.45 : -0.75, fpFoot ? 1.45 : 1.35); m.dx = m.dy = 0; }
+  if (G.fpNow) {
+    const cp = Math.cos(G.camPitch); camDir.set(Math.sin(G.camYaw) * cp, -Math.sin(G.camPitch), Math.cos(G.camYaw) * cp);
+    eyePos(cam.position); p.camDist = 0;
+    if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.3; cam.position.y += (Math.random() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 2.5); }
+    tmp.copy(cam.position).add(camDir); cam.lookAt(tmp);
+    if (v && (v.kind === 'plane' || v.kind === 'heli')) cam.rotateZ(-(v.roll || 0) * (v.onGround ? 0 : 0.8));
+    const near = v ? 0.3 : 0.15; if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
+    const fov = G.scoped ? 11 : 70 + (v ? Math.min(14, v.speed * 0.2) : 0) - (G.mouse.right && !v ? 14 : 0);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (G.scoped || cam.fov < 40 ? 14 : 4)); cam.updateProjectionMatrix(); }
+    return;
+  }
+  if (cam.near !== 0.4) { cam.near = 0.4; cam.updateProjectionMatrix(); }
   let dist, ty;
   if (v) {
     dist = v.spec.cam + v.speed * 0.035; ty = v.spec.camY || (v.kind === 'heli' || v.kind === 'plane' ? 2.2 : 1.5);
@@ -473,7 +508,6 @@ export function updateCamera(dt) {
     if (G.scoped) { dist = 0.05; ty = 1.66 + dy; p.camDist = dist; } else { dist = (G.mouse.right ? 2.5 : 4.4) + Math.max(0, dy) * 1.2; ty = 1.6 + dy; }
   }
   p.camDist = lerp(p.camDist ?? dist, dist, Math.min(1, dt * 5)); dist = p.camDist;
-  if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV && !G.trainRide) p.person.group.visible = !G.scoped;
   const cp = Math.cos(G.camPitch), sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw);
   camDir.set(sy * cp, -Math.sin(G.camPitch), cy * cp);
   const fp = v ? v.pos : p.pos, sh = v || G.scoped ? 0 : 0.55;

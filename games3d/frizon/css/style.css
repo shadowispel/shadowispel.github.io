@@ -172,6 +172,8 @@ html.touch #help td:nth-child(3) { font-weight: 700; white-space: nowrap; color:
 html.touch #help p { font-size: clamp(11px, 3vmin, 14px); max-width: none; margin: 6px 0 0; }
 html.touch #pause .t-only button { margin: 10px 4px 0; padding: 10px 18px; }
 /* garage in the pause menu (js/economy.js) */
+#pause .pq { margin-top: 10px; font-size: 13px; } #pause .pq button { font-size: 13px; padding: 6px 12px; margin-left: 4px; }
+.vrbtn { margin-top: 6px; padding: 10px 34px; font-weight: 800; letter-spacing: 2px; background: #2a6fdb; color: #fff; border-color: #6aa0ff; }
 #pdev { margin-top: 12px; font-size: 13px; } #pdev button { font-size: 13px; padding: 6px 12px; margin-left: 4px; } #devhint { margin: 2px 0 6px; }
 #pworld { margin-top: 12px; } #pworld button { font-size: 13px; padding: 6px 12px; opacity: .85; }
 #garage { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.15); }

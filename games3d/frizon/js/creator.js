@@ -197,7 +197,7 @@ export function openCreator(src = 'game') {
     G.paused = true; suspendAudio(true); if (hooks.touchReset) hooks.touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   } else { prevPR = G.renderer.getPixelRatio(); G.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); }   // (the start menu: the game has not picked its resolution yet)
-  cur = G.started && G.player ? cleanLook(G.player.pendingLook || G.player.person.look) : loadLook();
+  cur = G.started && G.player && !(G.hero && G.hero !== 'none') ? cleanLook(G.player.pendingLook || G.player.person.look) : loadLook();   // (as a superhero the suit is not your look: edit the saved one)
   yaw = 0; zoom = zoomT = 0; walk = false; phase = 0; $('ccwalk').textContent = 'Gå'; $('ccwalk').classList.remove('sel');
   rebuild(); sync(true);
   document.body.classList.add('ccopen'); root.classList.add('on'); body.scrollTop = 0;
@@ -209,7 +209,7 @@ function close(apply) {
   if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
   if (apply) {
     saveLook(cur);
-    if (G.started && G.player && !G.player.setLook(cur) && G.hud) G.hud.msg('Ditt nya utseende byts in när du står på benen igen');
+    if (G.heroReapply && G.heroReapply()) { /* js/hero.js keeps the suit on (built on the new look) */ } else if (G.started && G.player && !G.player.setLook(cur) && G.hud) G.hud.msg('Ditt nya utseende byts in när du står på benen igen');
   }
   root.classList.remove('on'); document.body.classList.remove('ccopen');
   if (P) { scene.remove(P.group); freePerson(P); P = null; }

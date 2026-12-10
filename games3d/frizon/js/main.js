@@ -8,7 +8,9 @@ import { initFx, updateFx } from './fx.js';
 import { initAudio, updateAudio, updateAmbience, setMuted, isMuted, suspendAudio } from './audio.js';
 import { inRect, CITY } from './terrain.js';
 import { updateVehicles, spawnParked } from './vehicles.js';
-import { Player, updateCamera } from './player.js';
+import { Player, updateCamera, setFP } from './player.js';
+import { initHero, setHero, heroKind } from './hero.js';
+import { initVR, vrInput, vrCamera } from './vr.js';
 import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS, loadLoadout } from './weapons.js';
 import { updatePeds, updateTraffic } from './npc.js';
 import { initPolice, updatePolice, sirenNear, buildStations } from './police.js';
@@ -49,6 +51,11 @@ function calcPR() {
 }
 
 const DEVHINT = { auto: 'Auto: spelet känner av pekskärm eller mus själv', pc: 'Dator: mus och tangentbord, musen låses i spelet – välj det för DeX eller mus kopplad till telefonen', touch: 'Mobil: knappar och spak på skärmen' };
+function syncChoices() {
+  let h = G.hero; if (!h) { try { h = localStorage.getItem('frizon_hero') || 'none'; } catch (e) { h = 'none'; } }
+  document.querySelectorAll('[data-hero]').forEach(x => x.classList.toggle('sel', x.dataset.hero === h));
+  document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('sel', (x.dataset.view === 'fp') === !!G.fp));
+}
 function syncDevice() {
   const m = deviceMode(); document.querySelectorAll('[data-dev]').forEach(x => x.classList.toggle('sel', x.dataset.dev === m));
   const h = $('devhint'); if (h) h.textContent = DEVHINT[m];
@@ -56,7 +63,13 @@ function syncDevice() {
 }
 
 async function boot() {
-  initTouch({ setPaused, onEnable: () => { if (!G.started && !qPicked) pickQuality('low'); }, onChange: syncDevice });   // phones and tablets default to the low preset
+  initTouch({ setPaused, onEnable: () => { if (!G.started && !qPicked) pickQuality('low'); }, onChange: syncDevice, toggleView: () => setFP(!G.fp) });
+  // superhero, view and VR (start and pause menus)
+  document.querySelectorAll('[data-hero]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setHero(b.dataset.hero); syncChoices(); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
+  document.querySelectorAll('[data-view]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setFP(b.dataset.view === 'fp'); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
+  for (const b of document.querySelectorAll('[data-vr]')) for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation());
+  G.onView = syncChoices; syncChoices();
+  initVR({ start, setPaused, cycle, reload, resize: onResize });   // phones and tablets default to the low preset
   // which device (start and pause menus): Auto, Dator (mouse + keyboard, locked pointer – a phone in DeX) or Mobil (touch controls)
   document.querySelectorAll('[data-dev]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setDevice(b.dataset.dev); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
   syncDevice();
@@ -127,6 +140,7 @@ async function start() {
   try { initBrandbil(scene); } catch (e) { console.error('initBrandbil failed', e); }   // the fire engine, its water cannon and the call-outs (js/brandbil.js)
   warmDestruct();   // (js/destruct.js: idle-time prep for breakable buildings)
   give('pistol', true); loadLoadout(); equip();
+  try { initHero(scene); } catch (e) { console.error('hero', e); }   // superheroes (js/hero.js)
   G.onLeaveVehicle = () => equip();
   headlight = new THREE.SpotLight(0xfff0d0, 0, 90, 0.5, 0.6, 1.2); scene.add(headlight); scene.add(headlight.target);
   G.camYaw = Math.PI; scene.background = null;
@@ -135,18 +149,17 @@ async function start() {
   try { initOnline(); } catch (e) { console.warn('online', e); }   // automatic drop-in multiplayer, only on the Spelhallen site (js/online.js)
   try { initAdmin({ lockPointer, touchReset }); } catch (e) { console.error('admin', e); }   // (js/admin.js: only for one name, behind a password)
   try { initCarStyle({ lockPointer, touchReset }); } catch (e) { console.error('carstyle', e); }   // the car customizer (js/carstyle.js): L, LACK, the pause menu
-  last = performance.now(); requestAnimationFrame(frame);
+  last = performance.now(); G.renderer.setAnimationLoop(frame);   // (setAnimationLoop: the same loop drives a VR headset)
 }
 let basePR = 1, placesBroken = false;
 
 function frame(t) {
-  requestAnimationFrame(frame);
   let dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (G.paused || dt <= 0) return;
   step(dt * (G.timeScale || 1));
 }
 function step(dt) {
-  G.now += dt; G.dt = dt;
+  G.now += dt; G.dt = dt; vrInput();   // (VR controllers -> keys, js/vr.js)
   const p = G.player;
   p.update(dt);
   updateVehicles(dt);
@@ -157,7 +170,7 @@ function step(dt) {
   updateCarStyle(dt); updateProps(dt); updateDebris(dt); updateDestruct(dt); if (!placesBroken) try { updatePlaces(dt); } catch (e) { placesBroken = true; console.error('updatePlaces failed', e); }
   updateFireStations(dt); updateBrandbil(dt);   // (js/brandbil.js)
   if (GN) updateTrains(dt);
-  updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
+  if (G.vr) vrCamera(dt); else updateCamera(dt); updateEnv(dt, p.pos); updateFx(dt); updateLightPools(G.scene, G.camera.position, p.vehicle);   // (after everything that switches lamps: js/vehicles.js, js/online.js)
   vegT -= dt; if (vegT <= 0) { vegT = 0.4; updateVegetation(G.camera.position, G.Q.veg + Math.max(0, p.pos.y - 40) * 3); }
   G.scene.environmentIntensity = lerp(0.5, 0.08, G.night) * (G.envK || 1); vehGlow.value = lerp(0.5, 0, G.night); vehGlowLit.value = lerp(0.5, 5, carLights.k);
   // headlights for the vehicle you drive
@@ -167,17 +180,18 @@ function step(dt) {
     headlight.position.set(v.pos.x + sy * 1.5, v.pos.y + 1.1, v.pos.z + cy * 1.5); headlight.target.position.set(v.pos.x + sy * 30, v.pos.y - 1, v.pos.z + cy * 30);
   } else headlight.intensity = 0;
   hud.update(dt);
-  if (touch.on) touchUpdate();
+  if (touch.on && !G.vr) touchUpdate();
   const air = v && (v.kind === 'heli' || v.kind === 'plane');
   updateAudio({ engine: v && !air && v.kind !== 'cycle' ? clamp(Math.abs(v.fwdSpeed) / v.spec.max * 0.85 + Math.abs(v.input.t) * 0.15, 0, 1) : -1, bike: v && v.kind !== 'car', boat: v && v.kind === 'boat', siren: sirenNear,
     rotor: air ? (v.kind === 'heli' ? v.rotor : 0.3 + v.throttle * 0.7) : 0, prop: v && v.kind === 'plane', wind: v ? clamp(v.speed / 70, 0, 1) * 0.5 : 0 });
   updateAmbience(dt, { city: (GN ? gnTown(p.pos.x, p.pos.z) : inRect(p.pos.x, p.pos.z, CITY, 40)) && p.pos.y < 60 ? 1 : 0, night: G.night, rain: G.weather ? G.weather.rain : 0 });
-  G.renderer.render(G.scene, G.camera);
+  G.renderer.render(G.scene, G.vr && G.vrCam ? G.vrCam : G.camera);   // (VR: the headset camera on its rig, js/vr.js)
   // adaptive resolution keeps the frame rate healthy on weaker machines
   fpsT += dt; fpsN++;
   if (fpsT >= 2) {
     const fps = fpsN / fpsT; fpsT = 0; fpsN = 0; G.fps = fps;
-    if (quality === 'ultra') { /* full resolution was asked for: never scale it down */ }
+    if (G.vr) { /* the headset sets the resolution */ }
+    else if (quality === 'ultra') { /* full resolution was asked for: never scale it down */ }
     else if (fps < 40 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.1); upT = 0; G.renderer.setPixelRatio(basePR * resScale); }
     else if (fps > 57 && resScale < 1) { upT++; if (upT >= 4) { upT = 0; resScale = Math.min(1, resScale + 0.05); G.renderer.setPixelRatio(basePR * resScale); } }
   }
@@ -186,7 +200,7 @@ function step(dt) {
 // ---------- input ----------
 function lockPointer() { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* runs without lock: hold a mouse button to look */ } }
 const TEST = new URLSearchParams(location.search).has('test');
-function setPaused(on) { if ((TEST && on) || G.shopOpen || G.adminOpen || G.ccOpen || G.csOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
+function setPaused(on) { if ((on && G.vr) || (TEST && on) || G.shopOpen || G.adminOpen || G.ccOpen || G.csOpen) return; if (!G.started || $('menu').style.display !== 'none') return; G.paused = on; $('pause').style.display = on ? 'flex' : 'none'; suspendAudio(on); if (on) { pausedAt = performance.now(); if (G.onPause) G.onPause(); touchReset(); G.keys = {}; G.mouse.left = G.mouse.right = false; } else last = performance.now(); }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (locked) { everLocked = true; setPaused(false); } else if (everLocked && !touch.on && !G.shopOpen && !G.adminOpen && !G.ccOpen && !G.csOpen) setPaused(true);
@@ -212,6 +226,7 @@ addEventListener('keydown', e => {
   else if (hud.mapOpen() && (e.key === '+' || e.key === '-' || e.code === 'NumpadAdd' || e.code === 'NumpadSubtract')) hud.zoomMap(e.key === '+' || e.code === 'NumpadAdd' ? 1 : -1);
   else if (e.code === 'KeyH') hud.toggleHelp();
   else if (e.code === 'KeyN') { setMuted(!isMuted()); hud.msg(isMuted() ? 'Ljud av' : 'Ljud på'); }
+  else if (e.code === 'KeyV') setFP(!G.fp);
   else if (e.code === 'KeyT') { G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); }
 });
 addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'Tab') closeWheel(true); });
@@ -222,14 +237,15 @@ addEventListener('mouseup', e => { if (e.button === 0) G.mouse.left = false; if 
 addEventListener('contextmenu', e => e.preventDefault());
 let mapWheel = 0, mapWheelT = 0;   // with the big map open the scroll wheel zooms it (a trackpad sends a stream of small steps: one zoom step per 80 units, at most every 0.12 s)
 addEventListener('wheel', e => { if (G.paused || !G.started) return; if (!hud.mapOpen()) { cycle(e.deltaY > 0 ? 1 : -1); return; } mapWheel += e.deltaY; const t = performance.now(); if (Math.abs(mapWheel) >= 80 && t - mapWheelT > 120) { hud.zoomMap(mapWheel < 0 ? 1 : -1); mapWheel = 0; mapWheelT = t; } }, { passive: true });
-addEventListener('resize', () => {
-  if (!G.renderer) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
+addEventListener('resize', onResize);
+function onResize() {
+  if (!G.renderer || G.vr) return; G.renderer.setSize(innerWidth, innerHeight, false); G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
   if (touch.on && G.Q) { basePR = calcPR(); G.renderer.setPixelRatio(basePR * resScale); if (innerHeight > innerWidth) setPaused(true); }   // turned to portrait: the "Vrid telefonen" overlay covers the game
-});
+}
 // pause menu extras for touch (no N / T keys there)
 $('pmute').addEventListener('click', e => { e.stopPropagation(); setMuted(!isMuted()); $('pmute').textContent = isMuted() ? 'Ljud på' : 'Ljud av'; });
 $('ptime').addEventListener('click', e => { e.stopPropagation(); G.time = (G.time + 3) % 24; hud.msg('Tiden går…'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) setPaused(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused && !G.vr) setPaused(true); });
 
 G.step = step; window.G = G;   // handy for debugging in the console
 boot();
