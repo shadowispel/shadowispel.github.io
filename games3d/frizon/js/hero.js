@@ -470,7 +470,7 @@ function step(p, dt, mx, mz) {
   for (const h of handList) {
     if (!web) { if (h.web) dropWeb(h, false); h.reeling = false; continue; }
     const fire = xr ? h.in.grip : h.in.trig, fireP = xr ? h.prev.grip : h.prev.trig, reel = xr ? h.in.trig : h.in.grip;   // VR: the grip shoots, the trigger reels in
-    if (fire > 0.7 && fireP <= 0.7 && !(xr && grabTry(h))) fireWeb(h);
+    if (fire > 0.7 && fireP <= 0.7 && !(xr && G.vrNearHead && G.vrNearHead[h.side]) && !(xr && grabTry(h))) fireWeb(h);   // (a hand at the forehead: the grip is for the goggles)
     if (fire < 0.35 && fireP >= 0.35) { if (h.grab) throwGrab(h); else if (h.web) dropWeb(h, true); }
     h.reeling = !!(h.web && h.web.state === 'attached' && h.web.kind === 'static' && reel > 0.5);
     if (h.reeling) h.web.len = Math.max(1.5, h.web.len - 24 * dt);

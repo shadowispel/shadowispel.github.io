@@ -12,6 +12,8 @@
 import { THREE, clamp } from './util.js';
 import { G } from './state.js';
 import { camDir, fpBody, eyePos, eyeLocal } from './player.js';
+import { initGoggles, setGoggles, gogglesOn, goggleFrame } from './goggles.js';
+export { setGoggles, gogglesOn };
 
 const $ = id => document.getElementById(id);
 let rig, cam, panel, pctx, ptex, dot, session = null, hooks = {}, panelT = 0, panelKey = '', turnPrev = 0, wasVeh = null;
@@ -38,7 +40,7 @@ export function initVR(h) {
 function build() {
   if (rig) return;
   rig = new THREE.Group(); rig.name = 'vr-rig';
-  cam = new THREE.PerspectiveCamera(70, 1, 0.15, 14000); rig.add(cam);
+  cam = new THREE.PerspectiveCamera(70, 1, 0.15, 14000); rig.add(cam); initGoggles(cam);
   // the controllers ride on the rig too (js/hero.js puts the superhero's hands on them and aims where they point)
   G.vrCtrls = [0, 1].map(i => { const c = G.renderer.xr.getController(i); rig.add(c); c.addEventListener('connected', e => { c.userData.hand = e.data.handedness; c.userData.source = e.data; }); c.addEventListener('disconnected', () => { c.userData.hand = null; }); return c; });
   // the panel: 1.1 m wide, low in front of the body (look down a little to read it)
@@ -91,6 +93,10 @@ export function vrInput() {
   if (!G.axis) G.axis = { x: 0, y: 0 };
   G.axis.x = lx; G.axis.y = ly;
   G.vrPads = { L, R };
+  // runner goggles: a hand at your forehead + its grip puts them on / takes them off (the grip does nothing else there)
+  G.vrNearHead = { left: nearHead('left'), right: nearHead('right') };
+  const gL = edge('ggL', b(L, 1)), gR = edge('ggR', b(R, 1));
+  if ((gL && G.vrNearHead.left) || (gR && G.vrNearHead.right)) setGoggles(!gogglesOn());
   if (edge('x', b(L, 4))) setVRCam(!G.vrBodyCam);
   if (G.heroHands && !v) {   // a superhero on foot: js/hero.js reads the triggers, grips, A/B and the right stick itself; Y = in / out of vehicles
     for (const k of ['KeyW', 'KeyS', 'KeyQ', 'KeyE', 'Space', 'KeyC', 'ShiftLeft']) hold(k, false); G.mouse.left = G.mouse.right = false;
@@ -113,13 +119,17 @@ export function vrInput() {
   hold('KeyF', b(R, 5));
   if (edge('x', b(L, 4))) setVRCam(!G.vrBodyCam);
   if (v) handSteer(v, b(L, 1), b(R, 1));
-  else if (edge('rg', b(R, 1)) && hooks.cycle) hooks.cycle(1);
+  else if (edge('rg', b(R, 1)) && !G.vrNearHead.right && hooks.cycle) hooks.cycle(1);
   if (edge('lg', b(L, 1)) && hooks.reload) hooks.reload();
 }
 
 // steering with your hands. Cars, motorbikes, bicycles, boats: hold both grips and turn them like a wheel (the line between
 // your hands), or hold one grip and roll that hand. Helicopters and planes: hold the right grip and tilt the hand like a
 // control stick (from where you grabbed it). The sticks keep working when you let go.
+function nearHead(side) {   // the controller within ~22 cm of the head, at eye height or above (rig space)
+  const c = ctrlOf(side); if (!c || !cam) return false;
+  return c.position.distanceTo(cam.position) < 0.24 && c.position.y > cam.position.y - 0.04;
+}
 function ctrlOf(side) { return (G.vrCtrls || []).find(c => c.userData.hand === side); }
 function handSteer(v, gl, gr) {
   const L = ctrlOf('left'), R = ctrlOf('right'), air = v.kind === 'heli' || v.kind === 'plane';
@@ -166,6 +176,7 @@ export function vrCamera(dt) {
   // aim dot 12 m out along the view
   dot.position.copy(G.camera.position).addScaledVector(f1, 12); dot.quaternion.copy(q1); dot.scale.setScalar(12 * 0.12); dot.visible = !v;
   // the panel: on the left wrist like a watch when the left controller is there (out of the way of your hands), else under the view
+  goggleFrame(dt); panel.visible = !gogglesOn();   // (the goggles show it all: the wrist panel goes away)
   const Lc = ctrlOf('left'), wrist = !!(Lc && Lc.visible);
   if (wrist && panel.parent !== Lc) { Lc.add(panel); panel.position.set(0, 0.05, 0.11); panel.rotation.set(-Math.PI / 2 + 0.75, 0, 0); panel.scale.setScalar(0.3); }
   else if (!wrist && panel.parent !== rig) { rig.add(panel); panel.position.set(0, -0.55, -1.15); panel.rotation.set(-0.45, 0, 0); panel.scale.setScalar(1); }
