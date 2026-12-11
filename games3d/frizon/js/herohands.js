@@ -276,6 +276,7 @@ function poseHand(H, dt, xr) {
   if (xr) {
     const trig = h.in.trig || 0, grip = h.in.grip || 0;
     mix(t, FIST, 0.22);                       // fingers rest around the controller
+    if (h.holding) { mix(t, FIST, 0.9, 3, 16); mix(t, FIST, 0.35 + 0.65 * trig, 0, 3); }   // a gun in the hand: a firm grip, the index finger on the trigger
     mix(t, FIST, trig, 0, 3);
     mix(t, FIST, grip, 3, 12);
     mix(t, FIST, Math.max(trig, grip) * 0.6, 12, 16);
@@ -299,7 +300,7 @@ function poseHand(H, dt, xr) {
   H.hand.rotation.set(c[16], c[17], 0);
   // nozzle glow: flash on fire, steady while a web is out
   H.flash = Math.max(0, H.flash - dt * 4);
-  if (H.look) {
+  if (H.look === 1) {
     // palm emitter: idle shimmer, grows with the jet's throttle, flashes on a repulsor blast
     const th = (G.armor && G.armor.thr[H.s > 0 ? 1 : 0]) || 0;
     H.pHalo.scale.setScalar(0.022 + 0.05 * th + 0.07 * H.flash + 0.003 * Math.sin(sh.T * 9 + H.ph));
@@ -308,12 +309,25 @@ function poseHand(H, dt, xr) {
   } else H.halo.scale.setScalar(0.016 + 0.05 * H.flash + (webOn ? 0.01 : 0) + 0.002 * Math.sin(sh.T * 6 + H.ph));
   return webOn;
 }
+// plain hands for an ordinary person in VR (look 2): skin, a sleeve in the shirt colour (js/hero.js passes the colours)
+let plainKey = '', plainMat = null;
+function plainMaterial() {
+  const c = G.plainColors ? G.plainColors() : { skin: 0xe0ac80, sleeve: 0xf2f2f2, long: false }, key = [c.skin, c.sleeve, c.long].join();
+  if (key === plainKey && plainMat) return plainMat;
+  plainKey = key;
+  const cv = document.createElement('canvas'); cv.width = cv.height = TW; const g = cv.getContext('2d'), hex = v => '#' + (v >>> 0).toString(16).padStart(6, '0');
+  g.fillStyle = hex(c.skin); g.fillRect(0, 0, TW, TW);
+  g.fillStyle = hex(c.sleeve); if (c.long) g.fillRect(0, 26, TW, FORE_H - 26); else g.fillRect(0, FORE_H * 0.62, TW, FORE_H * 0.38);   // a long sleeve to the wrist, or a T-shirt sleeve up the arm
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  if (plainMat) { plainMat.map.dispose(); plainMat.map = tex; plainMat.needsUpdate = true; } else plainMat = new THREE.MeshLambertMaterial({ map: tex });
+  return plainMat;
+}
 function setLook(H, look) {
   H.look = look;
-  H.mesh.material = look ? SH.armorSuit : SH.suit;
+  H.mesh.material = look === 1 ? SH.armorSuit : look === 2 ? plainMaterial() : SH.suit;
   H.shooter.visible = H.noz.visible = H.halo.visible = !look;
-  H.aParts.visible = H.aHand.visible = !!look;
-  if (!look) H.jet.visible = false;
+  H.aParts.visible = H.aHand.visible = look === 1;
+  if (look !== 1) H.jet.visible = false;
 }
 
 function bump(T, dur) { return T < dur ? Math.sin(Math.PI * T / dur) : 0; }
@@ -383,8 +397,8 @@ function frame(dt) {
   sh.T += dt;
   const xr = !!G.inXR;
   if (xr !== sh.xr) setMode(xr);
-  const look = G.character === 'armor' ? 1 : 0;
-  if (look !== HS[0].look) for (const H of HS) setLook(H, look);
+  const look = G.character === 'armor' ? 1 : G.character === 'plain' ? 2 : 0;
+  if (look !== HS[0].look || (look === 2 && HS[0].mesh.material !== plainMaterial())) for (const H of HS) setLook(H, look);
   const desk = !xr && G.playing && !G.thirdPerson;
   if (desk) {
     const S = G.S, v = G.pBody.velocity, hs = Math.hypot(v.x, v.z), anyWeb = HS[0].h.web || HS[1].h.web;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spelhallen</title>
-<meta name="description" content="Spelhallen – åtta stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld och mer.">
+<meta name="description" content="Spelhallen – nio stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld och mer.">
 <link rel="stylesheet" href="shared.css">
 <style>
   .hero {
@@ -111,7 +111,7 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Åtta stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Nio stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
     <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 13</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
@@ -171,7 +171,10 @@
       feat: ['Öppen ö', 'Gnesta-läge', 'Online', 'Polisjakt', 'Butiker & rån', 'Bilar, båtar, tåg & flyg', 'Förstörelse', 'Mobil & dator'] },
     { id: 'puder', name: 'Puder', genre: 'Freeski', emoji: '🎿', c: '#5ee7ff', bg: '#0b1a33',
       desc: 'Åk skidor eller snowboard på Puderfjället. Corks, flippar, grabs och rails i parken, halfpipen, offpist och byn – eller oändligt från sidan i 2D-läget.',
-      feat: ['9 backar', 'Skidor & snowboard', 'Egna grabs', '2D-läge', 'Natt & norrsken', 'Achievements'] }
+      feat: ['9 backar', 'Skidor & snowboard', 'Egna grabs', '2D-läge', 'Natt & norrsken', 'Achievements'] },
+    { id: 'spindelstaden', name: 'Spindelstaden', genre: 'VR-hjälte', emoji: '🕸️', c: '#8dff6a', bg: '#121a33',
+      desc: 'Skjut nät från båda handlederna, sväng mellan skyskraporna, gör volter från bergstoppen och dyk mot hängbron i solnedgången – eller flyg som Stålfalken. Gjort för VR (Meta Quest), funkar även på datorn.',
+      feat: ['VR', 'Två hjältar', 'Nätsvingning', 'Volter & dyk', 'Upplevelser', 'Online'] }
   ];
 
   const grid3d = document.getElementById('grid3d');
@@ -518,6 +521,23 @@
       c.strokeStyle = '#ff5a36'; c.lineWidth = 3; c.beginPath(); c.moveTo(-6, -12); c.lineTo(-4, 8); c.stroke();
       c.restore();
       if (ph > .9) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 8; i++) { c.beginPath(); c.arc(x - 10 + Math.random() * 20, slope(x) - 2 - Math.random() * 10, 2 + Math.random() * 3, 0, 7); c.fill(); } }
+    },
+    spindelstaden(c, w, h, t) {
+      const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#1a2350'); sky.addColorStop(0.65, '#c8706a'); sky.addColorStop(1, '#e98f69');
+      c.fillStyle = sky; c.fillRect(0, 0, w, h);
+      // skyline, drifting past
+      for (let i = 0; i < 12; i++) { const bw = 34 + (i * 37) % 30, bh = h * (0.3 + ((i * 53) % 40) / 70), x = ((i * 64 - t * 18) % (w + 80) + w + 80) % (w + 80) - 40;
+        c.fillStyle = i % 2 ? '#141a33' : '#1d2546'; c.fillRect(x, h - bh, bw, bh);
+        c.fillStyle = 'rgba(255,210,140,.5)'; for (let y = h - bh + 8; y < h - 6; y += 12) for (let k = 6; k < bw - 6; k += 10) if ((k * 7 + y * 3 + i) % 5 === 0) c.fillRect(x + k, y, 4, 5); }
+      // the hero on a web line, swinging in a round arc
+      const ax = w * 0.52, ay = -6, L = h * 0.62, a = Math.sin(t * 1.5) * 0.85, hx = ax + Math.sin(a) * L, hy = ay + Math.cos(a) * L;
+      c.strokeStyle = '#f3f6fb'; c.lineWidth = 2; c.beginPath(); c.moveTo(ax, ay); c.lineTo(hx, hy); c.stroke();
+      c.save(); c.translate(hx, hy); c.rotate(-a * 0.8);
+      c.fillStyle = '#14181a'; c.fillRect(-6, 2, 12, 16); c.fillRect(-5, 18, 4, 12); c.fillRect(1, 18, 4, 14);
+      c.fillStyle = '#2fa866'; c.fillRect(-2, 3, 4, 14); c.fillRect(-5, 27, 4, 4); c.fillRect(1, 29, 4, 4);
+      c.strokeStyle = '#14181a'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(-4, 4); c.lineTo(-1, -8); c.stroke(); c.beginPath(); c.moveTo(5, 5); c.lineTo(12, 12); c.stroke();
+      c.fillStyle = '#14181a'; c.beginPath(); c.arc(0, -4, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = '#9dff6a'; c.fillRect(-4, -6, 3, 2); c.fillRect(1, -6, 3, 2);
+      c.restore();
     },
     frizon(c, w, h, t) {
       const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0d2238'); sky.addColorStop(.55, '#1b4a66'); sky.addColorStop(1, '#e58a4a'); c.fillStyle = sky; c.fillRect(0, 0, w, h);

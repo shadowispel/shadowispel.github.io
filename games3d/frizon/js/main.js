@@ -10,7 +10,7 @@ import { inRect, CITY } from './terrain.js';
 import { updateVehicles, spawnParked } from './vehicles.js';
 import { Player, updateCamera, setFP } from './player.js';
 import { initHero, setHero, heroKind } from './hero.js';
-import { initVR, vrInput, vrCamera } from './vr.js';
+import { initVR, vrInput, vrCamera, setVRCam } from './vr.js';
 import { initWeapons, updateWeapons, give, select, cycle, reload, equip, ORDER, inv, WEAPONS, loadLoadout } from './weapons.js';
 import { updatePeds, updateTraffic } from './npc.js';
 import { initPolice, updatePolice, sirenNear, buildStations } from './police.js';
@@ -55,6 +55,7 @@ function syncChoices() {
   let h = G.hero; if (!h) { try { h = localStorage.getItem('frizon_hero') || 'none'; } catch (e) { h = 'none'; } }
   document.querySelectorAll('[data-hero]').forEach(x => x.classList.toggle('sel', x.dataset.hero === h));
   document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('sel', (x.dataset.view === 'fp') === !!G.fp));
+  document.querySelectorAll('[data-vrcam]').forEach(x => x.classList.toggle('sel', (x.dataset.vrcam === 'body') === !!G.vrBodyCam));
 }
 function syncDevice() {
   const m = deviceMode(); document.querySelectorAll('[data-dev]').forEach(x => x.classList.toggle('sel', x.dataset.dev === m));
@@ -67,6 +68,7 @@ async function boot() {
   // superhero, view and VR (start and pause menus)
   document.querySelectorAll('[data-hero]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setHero(b.dataset.hero); syncChoices(); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
   document.querySelectorAll('[data-view]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setFP(b.dataset.view === 'fp'); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
+  document.querySelectorAll('[data-vrcam]').forEach(b => { b.addEventListener('click', e => { e.stopPropagation(); setVRCam(b.dataset.vrcam === 'body'); syncChoices(); }); for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation()); });
   for (const b of document.querySelectorAll('[data-vr]')) for (const t of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(t, e => e.stopPropagation());
   G.onView = syncChoices; syncChoices();
   initVR({ start, setPaused, cycle, reload, resize: onResize });   // phones and tablets default to the low preset

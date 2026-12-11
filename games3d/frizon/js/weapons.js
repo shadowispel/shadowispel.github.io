@@ -127,7 +127,7 @@ function decal(pt, n) {
 
 function fireBullet(w, kind) {
   const p = G.player, aimed = G.mouse.right && !p.vehicle;
-  aimPoint(e, 2); muzzle(o, w);
+  if (G.vrAim) { o.copy(G.vrAim.o); e.copy(o).addScaledVector(G.vrAim.d, 300); } else { aimPoint(e, 2); muzzle(o, w); }   // VR: along the barrel of the gun in your hand (js/hero.js)
   const scopedOK = !w.scope || inv.scoped;
   const base = (w.scope ? (scopedOK ? 0.0006 : w.spread) : w.spread) * (p.vehicle ? 1.9 : aimed ? 0.55 : 1) * (p.moving ? 1.6 : 1) * (p.onGround || p.vehicle ? 1 : 2.5);
   const n = w.pellets || 1; let hitAny = false, killed = false;
@@ -158,7 +158,7 @@ function fireBullet(w, kind) {
 }
 
 function fireRocket(w) {
-  const p = G.player; aimPoint(e, 6); muzzle(o, w);
+  const p = G.player; if (G.vrAim) { o.copy(G.vrAim.o); e.copy(o).addScaledVector(G.vrAim.d, 300); } else { aimPoint(e, 6); muzzle(o, w); }
   d.copy(e).sub(o).normalize();
   if (!rocketGeo) { rocketGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.6, 6).rotateX(Math.PI / 2); rocketMat = new THREE.MeshStandardMaterial({ color: 0x556655, emissive: 0xff7722, emissiveIntensity: 0.6 }); }
   const m = new THREE.Mesh(rocketGeo, rocketMat); m.position.copy(o); m.lookAt(e); G.scene.add(m);

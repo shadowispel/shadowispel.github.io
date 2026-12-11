@@ -110,6 +110,7 @@
     <div id="garage"></div>
     <div class="pq">Hjälte: <button data-hero="none">Vanlig</button><button data-hero="web">Nätsvingaren</button><button data-hero="jet">Stålfalken</button></div>
     <div class="pq">Vy: <button data-view="tp">Tredjeperson</button><button data-view="fp">Förstaperson</button><span class="vr-only" style="display:none"> <button data-vr="pause">VR</button></span></div>
+    <div class="pq vr-only" style="display:none">VR-kamera: <button data-vrcam="stable">Stabil</button><button data-vrcam="body">Följ kroppen</button></div>
     <div id="pdev">Enhet: <button data-dev="auto">Auto</button><button data-dev="pc">Dator</button><button data-dev="touch">Mobil</button></div>
     <div id="pworld"><button id="pworldb"></button></div>
   </div>
@@ -151,6 +152,10 @@
       <p class="ccbtn"><button id="ccmenu">Karaktär – ändra utseende</button></p>
       <button id="start">SPELA</button>
       <p class="vr-only" style="display:none"><button data-vr="start" class="vrbtn">SPELA I VR</button></p>
+      <div class="q vr-only" style="display:none">VR-kamera:
+        <button data-vrcam="stable">Stabil</button>
+        <button data-vrcam="body">Följ kroppen</button>
+      </div>
       <p class="small k-only">WASD + mus · F fordon · H visar alla kontroller i spelet</p>
       <p class="small t-only">Vänster tumme går och styr · höger tumme tittar · ? visar alla kontroller</p>
       <p class="small"><span id="hubbest"></span> <a id="hubback" href="../../index.html" style="display:none;color:#ffd23a">← Tillbaka till Spelhallen</a></p>

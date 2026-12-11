@@ -2,7 +2,7 @@
 // and an old cached copy simply ends up alone), so the published site asks the server instead: version.json next to
 // index.html holds the newest build; tools/bump_version.py raises it together with BUILD below before every publish.
 // Only on the Spelhallen site (games3d/<id>/) - never in the single-file build or locally; offline / no version.json = silent.
-export const BUILD = 29;
+export const BUILD = 30;
 
 const SITE = /\/games3d\/[^/]+\/(index\.html)?$/.test(location.pathname) && location.protocol.startsWith('http') && !window.FRIZON_ASSETS;
 const SS = 'frizon:reloadFor', EVERY = 180000;   // (sessionStorage: the build we reloaded to get - still old after the reload = the update is on its way)

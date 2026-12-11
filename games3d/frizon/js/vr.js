@@ -4,6 +4,8 @@
 // camera. G.camera keeps being the game's camera (world position + where the head looks) for everything else: aiming is where
 // you look, walking goes where you look. The page HUD cannot be seen in the headset, so a small panel under the view shows the
 // important bits (stars, money, health, weapon, messages) and a dot marks the aim.
+// Your hands (js/hero.js + js/herohands.js) ride on the controllers: you see them, the weapon you carry is in the right hand
+// and shoots along its own barrel (laser sight); in vehicles you steer with them (handSteer below).
 // Controllers (xr-standard mapping): left stick walk / steer; right stick snap-turn (heli: sideways and up / down; jets: up / down);
 // right trigger shoot (in a vehicle: gas), left trigger aim (in a vehicle: brake / reverse), A jump / handbrake / up / swing,
 // B in / out of vehicles, right grip next weapon, left grip reload, left stick click run.
@@ -15,6 +17,13 @@ const $ = id => document.getElementById(id);
 let rig, cam, panel, pctx, ptex, dot, session = null, hooks = {}, panelT = 0, panelKey = '', turnPrev = 0, wasVeh = null;
 const held = {}, prevBtn = {}, t1 = new THREE.Vector3(), q1 = new THREE.Quaternion(), f1 = new THREE.Vector3();
 export const vr = { supported: false };
+// VR camera: 'stable' (upright, turned with the vehicle) or 'body' (you see exactly what your figure does: the head of the
+// ragdoll when you are knocked over, the full roll and pitch of a vehicle that flips). X toggles it in the headset; the start /
+// pause menus too (localStorage['frizon_vrcam']).
+try { G.vrBodyCam = localStorage.getItem('frizon_vrcam') === 'body'; } catch (e) { G.vrBodyCam = false; }
+export function setVRCam(body) { G.vrBodyCam = !!body; try { localStorage.setItem('frizon_vrcam', body ? 'body' : 'stable'); } catch (e) { /* private mode */ } if (G.hud && G.vr) G.hud.msg(body ? 'VR-kamera: följer kroppen' : 'VR-kamera: stabil'); if (G.onView) G.onView(); }
+const hq = new THREE.Quaternion(), flipY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), e1 = new THREE.Euler();
+let headHid = null, headScale = new THREE.Vector3(1, 1, 1), grabRef = null;
 
 export function initVR(h) {
   hooks = h || {};
@@ -51,6 +60,7 @@ async function enter(fromStart) {
   try { await r.xr.setSession(s); } catch (e) { console.error('xr', e); session = null; r.xr.enabled = false; return; }
   try { r.xr.setFoveation(1); } catch (e) { /* not supported */ }
   G.vr = true; G.vrCam = cam; G.vrYaw = G.camYaw || 0;
+  setTimeout(() => G.hud && G.hud.msg('VR: dina händer följer handkontrollerna · höger avtryckare skjuter längs pistolen · i bil: håll greppen och vrid som en ratt · X byter VR-kamera'), 1500);
   if (G.scene) { G.scene.add(rig); G.scene.add(dot); }
   s.addEventListener('end', leave);
   if (fromStart && hooks.start) hooks.start();
@@ -81,6 +91,7 @@ export function vrInput() {
   if (!G.axis) G.axis = { x: 0, y: 0 };
   G.axis.x = lx; G.axis.y = ly;
   G.vrPads = { L, R };
+  if (edge('x', b(L, 4))) setVRCam(!G.vrBodyCam);
   if (G.heroHands && !v) {   // a superhero on foot: js/hero.js reads the triggers, grips, A/B and the right stick itself; Y = in / out of vehicles
     for (const k of ['KeyW', 'KeyS', 'KeyQ', 'KeyE', 'Space', 'KeyC', 'ShiftLeft']) hold(k, false); G.mouse.left = G.mouse.right = false;
     if (!G.heroAir) { const t = rx > 0.6 ? 1 : rx < -0.6 ? -1 : 0; if (t && t !== turnPrev) G.vrYaw -= t * Math.PI / 6; turnPrev = t; }
@@ -100,8 +111,29 @@ export function vrInput() {
     const t = rx > 0.6 ? 1 : rx < -0.6 ? -1 : 0; if (t && t !== turnPrev) G.vrYaw -= t * Math.PI / 6; turnPrev = t;
   }
   hold('KeyF', b(R, 5));
-  if (edge('rg', b(R, 1)) && hooks.cycle) hooks.cycle(1);
+  if (edge('x', b(L, 4))) setVRCam(!G.vrBodyCam);
+  if (v) handSteer(v, b(L, 1), b(R, 1));
+  else if (edge('rg', b(R, 1)) && hooks.cycle) hooks.cycle(1);
   if (edge('lg', b(L, 1)) && hooks.reload) hooks.reload();
+}
+
+// steering with your hands. Cars, motorbikes, bicycles, boats: hold both grips and turn them like a wheel (the line between
+// your hands), or hold one grip and roll that hand. Helicopters and planes: hold the right grip and tilt the hand like a
+// control stick (from where you grabbed it). The sticks keep working when you let go.
+function ctrlOf(side) { return (G.vrCtrls || []).find(c => c.userData.hand === side); }
+function handSteer(v, gl, gr) {
+  const L = ctrlOf('left'), R = ctrlOf('right'), air = v.kind === 'heli' || v.kind === 'plane';
+  if (air) {
+    if (gr && R) {
+      e1.setFromQuaternion(R.quaternion, 'YXZ');
+      if (!grabRef) grabRef = { x: e1.x, z: e1.z };
+      G.axis.x = clamp(-(e1.z - grabRef.z) / 0.6, -1, 1); G.axis.y = clamp(-(e1.x - grabRef.x) / 0.5, -1, 1);   // tip the hand right = roll right, forward = nose down / fly forward
+    } else grabRef = null;
+    return;
+  }
+  grabRef = null;
+  if (gl && gr && L && R) { const a = Math.atan2(R.position.y - L.position.y, R.position.x - L.position.x); G.axis.x = clamp(-a / 1.1, -1, 1); }   // right hand up = turning left
+  else if ((gl && L) || (gr && R)) { e1.setFromQuaternion((gl ? L : R).quaternion, 'YXZ'); G.axis.x = clamp(-e1.z / 0.9, -1, 1); }
 }
 
 // place the rig at the eyes and hand the head's view to G.camera; instead of updateCamera
@@ -116,6 +148,16 @@ export function vrCamera(dt) {
     rig.quaternion.multiply(G.heroAirQ);
     rig.position.set(p.pos.x, p.pos.y + 1.2, p.pos.z).add(t1.set(0, 0.42, 0).applyQuaternion(rig.quaternion));
   }
+  const P = p.person, head = P && P.bones ? P.bones[2] : null, limp = p.rag || p.rise || p.dead || (p.seq && !v);
+  if (G.vrBodyCam && v && v.chassis) {   // follow the vehicle's every roll and pitch, from the driver's seat
+    v.chassis.updateWorldMatrix(true, false); const s = v.spec.seat, k = v.kind, eh = k === 'car' ? 0.74 : k === 'heli' || k === 'plane' ? 0.72 : 0.82;
+    v.chassis.localToWorld(rig.position.set(s[0], s[1] + eh, s[2] + (k === 'car' ? 0.05 : 0))); v.chassis.getWorldQuaternion(hq); rig.quaternion.copy(hq).multiply(flipY);
+  } else if (G.vrBodyCam && limp && head) {   // inside the head of your figure: knocked over, getting up, dying, getting in
+    head.updateWorldMatrix(true, false); head.getWorldQuaternion(hq); head.getWorldPosition(rig.position);
+    rig.position.add(t1.set(0, 0.09, 0.1).applyQuaternion(hq)); rig.quaternion.copy(hq).multiply(flipY);
+    if (headHid !== head) { if (headHid) headHid.scale.copy(headScale); headScale.copy(head.scale); head.scale.setScalar(0.001); headHid = head; }   // no inside of your own head in the way
+  }
+  if (headHid && !(G.vrBodyCam && limp && headHid === head)) { headHid.scale.copy(headScale); headHid = null; }
   rig.updateMatrixWorld(true);
   // the head (local to the rig, from the last frame) in the world
   q1.setFromRotationMatrix(rig.matrixWorld).multiply(cam.quaternion);
@@ -124,6 +166,10 @@ export function vrCamera(dt) {
   G.camera.position.copy(cam.position).applyMatrix4(rig.matrixWorld); G.camera.quaternion.copy(q1); G.camera.updateMatrixWorld();
   // aim dot 12 m out along the view
   dot.position.copy(G.camera.position).addScaledVector(f1, 12); dot.quaternion.copy(q1); dot.scale.setScalar(12 * 0.12); dot.visible = !v;
+  // the panel: on the left wrist like a watch when the left controller is there (out of the way of your hands), else under the view
+  const Lc = ctrlOf('left'), wrist = !!(Lc && Lc.visible);
+  if (wrist && panel.parent !== Lc) { Lc.add(panel); panel.position.set(0, 0.05, 0.11); panel.rotation.set(-Math.PI / 2 + 0.75, 0, 0); panel.scale.setScalar(0.3); }
+  else if (!wrist && panel.parent !== rig) { rig.add(panel); panel.position.set(0, -0.55, -1.15); panel.rotation.set(-0.45, 0, 0); panel.scale.setScalar(1); }
   panelT -= dt; if (panelT <= 0) { panelT = 0.25; drawPanel(); }
 }
 

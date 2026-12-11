@@ -27,6 +27,8 @@ import { createAvatar, newState } from './heroavatar.js';
 import { initHands, handsFrame, handsEvent } from './herohands.js';
 import * as fx from './fx.js';
 import { sfx } from './audio.js';
+import { T, info } from './assets.js';
+import { WEAPONS, inv } from './weapons.js';
 
 export const HEROES = { none: 'Vanlig', web: 'Nätsvingaren', jet: 'Stålfalken' };
 const SUIT = {
@@ -86,7 +88,8 @@ function build() {
   const HG = {
     hands, S: { get grounded() { return H.mode === 'off' && G.player.onGround; }, get clinging() { return H.mode === 'cling'; }, get inWater() { return !!G.player.swim; } },
     get armor() { return H.kind === 'jet' ? A : null; }, pBody: { get velocity() { return H.mode === 'off' ? G.player.vel : H.vel; } },
-    camDir: () => camDir, get inXR() { return !!G.vr; }, get character() { return H.kind === 'jet' ? 'armor' : 'spider'; }, get playing() { return true; }, get thirdPerson() { return !G.fpNow && !G.vr; }, get keys() { return G.keys; },
+    camDir: () => camDir, get inXR() { return !!G.vr; }, get character() { return H.kind === 'jet' ? 'armor' : H.kind === 'web' ? 'spider' : 'plain'; },
+    plainColors: () => { const L = G.player.person.look; return { skin: L.skin, sleeve: L.shirt, long: L.sleeve === 'long' }; }, get playing() { return true; }, get thirdPerson() { return !G.fpNow && !G.vr; }, get keys() { return G.keys; },
   };
   try { initHands(HG); } catch (e) { console.error('hero hands', e); }
   for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0x8ff6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; m.frustumCulled = false; scene.add(m); beams.push({ m, t: 0 }); }
@@ -511,27 +514,69 @@ function land(p, how) {
   p.onGround = true; p.speedNow = Math.min(9.5, hs); if (hs > 0.5) { p.mdx = v.x / hs; p.mdz = v.z / hs; }
 }
 
+// VR: each hand model rides on its controller (out of VR back in its first-person holder on the camera)
+function vrAttach() {
+  for (const h of handList) {
+    if (G.vr) { const c = (G.vrCtrls || []).find(c => c.userData.hand === h.side); if (c && h.ctrl !== c) { h.ctrl = c; c.add(h.glove); h.glove.position.set(0, 0, 0.03); } if (!c && h.ctrl) { h.ctrl = null; h.holder.add(h.glove); h.glove.position.set(0, 0, 0); } h.glove.visible = !!h.ctrl; }
+    else { if (h.ctrl) { h.ctrl = null; h.holder.add(h.glove); h.glove.position.set(0, 0, 0); } h.glove.visible = true; }
+  }
+}
+// VR: the weapon you carry sits in your right hand and fires along its own barrel (js/weapons.js reads G.vrAim), with a laser sight
+let gunObj = null, gunModel = '', gunMesh = null, laser = null, laserDot = null;
+const aimO = V3(), aimD = V3();
+function vrGun(model) {
+  const R = hands && hands.right; model = model || '';
+  if (model !== gunModel) {
+    gunModel = model; if (gunObj && gunObj.parent) gunObj.parent.remove(gunObj); gunObj = gunMesh = null; if (R) R.holding = false;
+    if (model && T[model] && R) {
+      gunObj = new THREE.Group(); gunMesh = T[model].clone(true); gunObj.add(gunMesh);
+      if (model === 'bat') { gunMesh.rotation.set(-1.25, 0, 0); gunObj.position.set(0, -0.02, 0.02); }   // the bat points up and forward out of the fist
+      else { gunMesh.rotation.set(0, Math.PI, 0); gunObj.position.set(0, -0.035, 0.035); }   // the barrel along the controller (-z)
+      gunObj.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); R.glove.add(gunObj); R.holding = true;
+    }
+    if (!laser) {
+      laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.45, depthWrite: false }));
+      laser.frustumCulled = false; laserDot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 })); scene.add(laser); scene.add(laserDot);
+    }
+  }
+  const aim = !!(gunMesh && gunModel !== 'bat' && hands.right.ctrl && G.vr);
+  if (laser) laser.visible = laserDot.visible = aim;
+  if (!aim) { G.vrAim = null; return; }
+  gunMesh.updateWorldMatrix(true, false);
+  const mz = info[gunModel] ? info[gunModel].max.z : 0.3;
+  gunMesh.localToWorld(aimO.set(0, 0.03, mz)); gunMesh.getWorldQuaternion(_q); aimD.set(0, 0, 1).applyQuaternion(_q).normalize();
+  G.vrAim = { o: aimO, d: aimD };
+  const t = rayStatic(aimO.x, aimO.y, aimO.z, aimD.x, aimD.y, aimD.z, 80, 0.5), a = laser.geometry.attributes.position;
+  a.setXYZ(0, aimO.x, aimO.y, aimO.z); a.setXYZ(1, aimO.x + aimD.x * t, aimO.y + aimD.y * t, aimO.z + aimD.z * t); a.needsUpdate = true;
+  laserDot.position.set(aimO.x + aimD.x * t, aimO.y + aimD.y * t, aimO.z + aimD.z * t); laserDot.visible = t < 80; laserDot.scale.setScalar(0.5 + t * 0.03);
+}
+
 // ---------- every frame (js/main.js, after the camera): body, hands, webs, reticles, beams ----------
 const face = { y: 0, U: null, aw: 0 };
 function frame(dt) {
   const p = G.player; if (!p) return;
+  if (G.vr && !built) build();   // VR: everybody gets hands
   const active = H.kind !== 'none' && !!hands && !p.vehicle && !p.seq && !p.rag && !p.rise && !p.dead && !G.mpRideV && !G.trainRide;
   G.heroHands = active;
   if (!active) {
     if (wasActive) { reset(p); if (av) av.group.visible = false; for (const h of handList) { h.holder.visible = false; h.ret.visible = false; dropWeb(h, false); } if (!p.vehicle) p.person.group.visible = !G.fpNow; }
-    wasActive = false; G.heroAirQ = null; return;
+    wasActive = false; G.heroAirQ = null;
+    if (G.vr && hands) {   // VR, an ordinary person (or anyone in a vehicle): your own hands on the controllers, a gun in the right one
+      readInput(); vrAttach(); for (const h of handList) h.holder.visible = false;
+      const w = WEAPONS[inv.cur], m = !p.vehicle && !p.dead && !p.rag && w && !w.thrown ? (w.model && T[w.model] ? w.model : w.alt) : null;
+      vrGun(H.kind === 'none' || p.vehicle ? m : null); handsFrame(dt);
+    } else vrGun(null);
+    return;
   }
+  vrGun(null);
   wasActive = true;
   if (H.mode === 'off') handKinematics(dt);
   updateWebs(dt); updateReticles();
   for (const b of beams) if (b.t > 0) { b.t -= dt; b.m.material.opacity = Math.max(0, b.t / 0.16); if (b.t <= 0) b.m.visible = false; }
   // first person (and VR): the hands; third person: the body
   const fp = !!(G.fpNow || G.vr);
-  for (const h of handList) {
-    h.holder.visible = fp && !G.vr;
-    if (G.vr) { const c = (G.vrCtrls || []).find(c => c.userData.hand === h.side); if (c && h.ctrl !== c) { h.ctrl = c; c.add(h.glove); h.glove.position.set(0, 0, 0.03); } if (!c && h.ctrl) { h.ctrl = null; h.holder.add(h.glove); h.glove.position.set(0, 0, 0); } h.glove.visible = !!h.ctrl; }
-    else { if (h.ctrl) { h.ctrl = null; h.holder.add(h.glove); h.glove.position.set(0, 0, 0); } h.glove.visible = true; }
-  }
+  for (const h of handList) h.holder.visible = fp && !G.vr;
+  vrAttach();
   handsFrame(dt);
   p.person.group.visible = false;
   G.heroAirQ = H.mode !== 'off' ? H.air.q : null;   // VR: the view tumbles with the body (js/vr.js)
