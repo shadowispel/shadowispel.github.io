@@ -109,7 +109,7 @@ function wear() {
 // back to plain FRIZON walking: webs dropped, the jets off (a fall carries on as an ordinary fall)
 function reset(p) {
   if (!hands) return;
-  for (const h of handList) dropWeb(h, false);
+  for (const h of handList) { dropWeb(h, false); if (h.grab) throwGrab(h); }
   if (H.mode !== 'off' && p) { p.onGround = false; p.airT = 0.2; p.vy = H.vel.y; p.fx = H.vel.x; p.fz = H.vel.z; }
   H.mode = 'off'; H.dive = false; A.hover = false; A.flying = false; A.thr[0] = A.thr[1] = 0; H.air.q.identity(); H.air.w.set(0, 0, 0);
   G.heroAir = false; G.heroAirQ = null;
@@ -206,12 +206,92 @@ function attachWeb(h) {
   const w = h.web, tgt = w.target, p = G.player;
   if (tgt.kind === 'static') { w.kind = 'static'; w.anchor = tgt.point; w.len = Math.max(1.5, w.anchor.distanceTo(_t1.set(p.pos.x, p.pos.y + ROPE_Y, p.pos.z)) * 0.97); }
   else {   // a person or a car: yank it towards you, then the line lets go
-    w.kind = tgt.kind; w.anchor = tgt.point; h.yankT = 0.3;
-    _t1.set(p.pos.x - tgt.point.x, p.pos.y + 1 - tgt.point.y, p.pos.z - tgt.point.z).normalize();
-    if (tgt.ped && !tgt.ped.dead) tgt.ped.hurt(8, true, _t1.x, _t1.z, false, 11, 4);
-    if (tgt.veh) { const m = Math.max(0.3, tgt.veh.spec.mass); tgt.veh.vel.x += _t1.x * 14 / m; tgt.veh.vel.y += 3 / m; tgt.veh.vel.z += _t1.z * 14 / m; if (tgt.veh.wake) tgt.veh.wake(); tgt.veh.byPlayer = true; }
+    w.kind = tgt.kind; w.anchor = tgt.point; h.yankT = G.vr ? 1e9 : 0.3; h.yankCD = 0;
+    if (!G.vr) yank(tgt, 1);   // desktop: the line yanks at once and lets go; VR: it holds until you let go, and you yank it (yankWebs)
   }
   w.state = 'attached'; sfx.click(); handsEvent('webAttach', { hand: h.side });
+}
+// pull a webbed person / car towards you (k = 0..1 strength)
+function yank(tgt, k) {
+  const p = G.player; _t1.set(p.pos.x - tgt.point.x, p.pos.y + 1 - tgt.point.y, p.pos.z - tgt.point.z).normalize();
+  if (tgt.ped && !tgt.ped.dead) tgt.ped.hurt(6 * k, true, _t1.x, _t1.z, false, 11 * k + 2, 4 * k + 1);
+  if (tgt.veh) { const m = Math.max(0.3, tgt.veh.spec.mass); tgt.veh.vel.x += _t1.x * 14 * k / m; tgt.veh.vel.y += 3 * k / m; tgt.veh.vel.z += _t1.z * 14 * k / m; if (tgt.veh.wake) tgt.veh.wake(); tgt.veh.byPlayer = true; }
+  sfx.swish();
+}
+// VR: jerk your hand back towards you (or squeeze the trigger) while a line holds something: people and cars fly towards you,
+// and on a wall / roof line it hauls you towards the anchor
+function yankWebs(dt) {
+  const p = G.player;
+  for (const h of handList) {
+    const w = h.web; h.yankCD = (h.yankCD || 0) - dt; if (!w || w.state !== 'attached' || h.yankCD > 0) continue;
+    _t2.set(w.anchor.x - h.pos.x, w.anchor.y - h.pos.y, w.anchor.z - h.pos.z).normalize();   // from the hand towards what the line holds
+    const pull = -h.vel.dot(_t2), trig = h.in.trig > 0.7 && h.prev.trig <= 0.7;
+    if (pull < 2.6 && !(trig && w.kind !== 'static')) continue;
+    h.yankCD = 0.45; const k = trig ? 0.8 : Math.min(1.3, pull / 5);
+    if (w.kind === 'static') { H.vel.addScaledVector(_t2, Math.min(pull, 9) * 1.1); if (H.mode === 'off') { H.mode = 'air'; p.onGround = false; } sfx.swish(); }
+    else yank(w.target, k);
+  }
+}
+// ---------- VR hands on people: grab (the web hero), punch, swing the bat ----------
+// grab: the grip with an empty hand right next to someone takes hold of the nearest part of the body; they go limp (ragdoll)
+// and hang from your hand; let go of the grip and they fly off with your hand's speed
+function grabTry(h) {
+  let best = null, bd = 0.75;
+  for (const n of G.peds) {
+    if (n.dead && !n.rag) continue; if (Math.abs(n.pos.x - h.pos.x) > 2 || Math.abs(n.pos.z - h.pos.z) > 2) continue;
+    const y = clamp(h.pos.y, n.pos.y + 0.2, n.pos.y + 1.8), d = Math.hypot(n.pos.x - h.pos.x, y - h.pos.y, n.pos.z - h.pos.z); if (d < bd) { bd = d; best = n; }
+  }
+  if (!best) return false;
+  if (!best.rag) best.knock(0, 0.5, 0, 0);
+  const g = best.rag; if (!g) return false;
+  let bi = 0, bdd = 1e9; for (let i = 0; i < g.p.length / 3; i++) { const x = g.O.x + g.p[i * 3] * g.sx - h.pos.x, y = g.O.y + g.p[i * 3 + 1] * g.sy - h.pos.y, z = g.O.z + g.p[i * 3 + 2] * g.sx - h.pos.z, d = x * x + y * y + z * z; if (d < bdd) { bdd = d; bi = i; } }
+  h.grab = { n: best, i: bi }; if (G.police && G.police.crime && !best.cop) G.police.crime(1);
+  sfx.punch(); handsEvent('punch', { hand: h.side, strength: 0 }); return true;
+}
+function holdGrabs(dt) {
+  for (const h of handList) {
+    const gr = h.grab; if (!gr) continue; const n = gr.n, g = n.rag;
+    if (!g || n.removed) { h.grab = null; continue; }
+    const k = gr.i * 3, tx = (h.pos.x - g.O.x) / g.sx, ty = (h.pos.y - g.O.y) / g.sy, tz = (h.pos.z - g.O.z) / g.sx;
+    if (dt > 0) { g.v[k] = (tx - g.p[k]) / dt; g.v[k + 1] = (ty - g.p[k + 1]) / dt; g.v[k + 2] = (tz - g.p[k + 2]) / dt; }
+    g.p[k] = tx; g.p[k + 1] = ty; g.p[k + 2] = tz; g.asleep = false; g.restT = 0; n.downT = 0;
+  }
+}
+function throwGrab(h) {
+  const gr = h.grab; h.grab = null; if (!gr || !gr.n.rag) return;
+  const p = G.player, vx = (h.vel.x + p.vel.x) * 2.2, vy = (h.vel.y + p.vel.y) * 2.2 + 2, vz = (h.vel.z + p.vel.z) * 2.2, s = Math.hypot(vx, vy, vz), c = s > 32 ? 32 / s : 1;
+  const g = gr.n.rag; for (let i = 0; i < g.p.length / 3; i++) { g.v[i * 3] = vx * c / g.sx; g.v[i * 3 + 1] = vy * c / g.sy; g.v[i * 3 + 2] = vz * c / g.sx; }
+  if (s > 8) { gr.n.hurt(10 + s, true, vx, vz, false, 0, 0); sfx.swish(); }
+}
+// punches and the bat: a fast hand (or the bat along it) that meets a body hits it, harder the faster you swing
+function vrHits(dt) {
+  const p = G.player, bat = gunModel === 'bat';
+  for (const h of handList) {
+    h.hitCD = (h.hitCD || 0) - dt; if (h.grab || h.hitCD > 0 || !h.ctrl) continue;
+    const sp = h.vel.length(), isBat = bat && h === hands.right; if (sp < (isBat ? 2.6 : 3.2)) continue;
+    let reach = 0, r = 0.42;
+    if (isBat) { h.glove.getWorldQuaternion(_q); _d.set(0, 0.55, -0.83).applyQuaternion(_q); reach = 0.85; r = 0.38; }
+    for (const n of G.peds) {
+      if (n.dead || n.clerk && false) continue; if (Math.abs(n.pos.x - h.pos.x) > 2.5 || Math.abs(n.pos.z - h.pos.z) > 2.5) continue;
+      let hit = false;
+      for (let s = 0; s <= (isBat ? 4 : 0) && !hit; s++) { const t = isBat ? reach * (0.3 + 0.7 * s / 4) : 0, x = h.pos.x + _d.x * t, y = h.pos.y + _d.y * t, z = h.pos.z + _d.z * t, yy = clamp(y, n.pos.y + 0.2, n.pos.y + 1.8); if (Math.hypot(n.pos.x - x, yy - y, n.pos.z - z) < r) hit = true; }
+      if (!hit) continue;
+      const dmg = clamp((sp - 2.6) * (isBat ? 22 : 13), 8, isBat ? 95 : 55), l = Math.hypot(h.vel.x, h.vel.z) || 1;
+      n.hurt(dmg, true, h.vel.x / l, h.vel.z / l, true, sp * (isBat ? 1.4 : 0.9), 1.5 + sp * 0.15);
+      isBat ? sfx.hit() : sfx.punch(); addShake(0.05); h.hitCD = 0.35; inv.hit = 0.15; handsEvent('punch', { hand: h.side, strength: 0 }); break;
+    }
+  }
+}
+// the hero in the air: fling both hands up and you flip backwards, down and forwards, to the side and you twist
+let flingCD = 0;
+function handFlips(dt) {
+  flingCD -= dt; if (flingCD > 0 || !hands.left.ctrl || !hands.right.ctrl) return null;
+  const vy = (hands.left.vel.y + hands.right.vel.y) / 2, f = _t3.set(Math.sin(G.camYaw), 0, Math.cos(G.camYaw)), side = _w.set(-f.z, 0, f.x);
+  const vs = ((hands.left.vel.x + hands.right.vel.x) * side.x + (hands.left.vel.z + hands.right.vel.z) * side.z) / 2;
+  if (vy > 3) { flingCD = 0.35; return { p: clamp(vy * 0.45, 1.2, 3.5), t: 0 }; }   // arms up: back flip
+  if (vy < -3) { flingCD = 0.35; return { p: -clamp(-vy * 0.45, 1.2, 3.5), t: 0 }; }   // arms down: front flip
+  if (Math.abs(vs) > 3.2) { flingCD = 0.35; return { p: 0, t: -Math.sign(vs) * clamp(Math.abs(vs) * 0.6, 1.5, 4) }; }   // sideways: a twist
+  return null;
 }
 function dropWeb(h, boost) {
   const w = h.web; if (!w) return;
@@ -389,11 +469,13 @@ function step(p, dt, mx, mz) {
   // webs (the armour's triggers are thrusters)
   for (const h of handList) {
     if (!web) { if (h.web) dropWeb(h, false); h.reeling = false; continue; }
-    if (h.in.trig > 0.7 && h.prev.trig <= 0.7) fireWeb(h);
-    if (h.in.trig < 0.35 && h.prev.trig >= 0.35 && h.web) dropWeb(h, true);
-    h.reeling = !!(h.web && h.web.state === 'attached' && h.web.kind === 'static' && h.in.grip > 0.5);
+    const fire = xr ? h.in.grip : h.in.trig, fireP = xr ? h.prev.grip : h.prev.trig, reel = xr ? h.in.trig : h.in.grip;   // VR: the grip shoots, the trigger reels in
+    if (fire > 0.7 && fireP <= 0.7 && !(xr && grabTry(h))) fireWeb(h);
+    if (fire < 0.35 && fireP >= 0.35) { if (h.grab) throwGrab(h); else if (h.web) dropWeb(h, true); }
+    h.reeling = !!(h.web && h.web.state === 'attached' && h.web.kind === 'static' && reel > 0.5);
     if (h.reeling) h.web.len = Math.max(1.5, h.web.len - 24 * dt);
   }
+  if (xr && web) yankWebs(dt);
   const ropes = anyStaticRope();
   const sy = Math.sin(G.camYaw), cy = Math.cos(G.camYaw), mvx = sy * mz - cy * mx, mvz = cy * mz + sy * mx, mag = Math.min(1, Math.hypot(mx, mz));
   // ----- on the ground (FRIZON walks): the hero jump, a taut web or the jets take off, a wall starts a climb -----
@@ -421,7 +503,7 @@ function step(p, dt, mx, mz) {
   // ----- in the air / on a wall: Spindelstaden's controller -----
   const inAir = H.mode === 'air', v = H.vel;
   G.heroAir = true;
-  H.dive = inAir && !ropes && (xr ? (L.in.grip > 0.6 && R.in.grip > 0.6) : jet ? (!!(k.ShiftLeft || k.ShiftRight) && !G.mouse.left && !G.mouse.right && !k.Space) : !!k.KeyC);
+  H.dive = inAir && !ropes && (xr ? (L.in.trig > 0.6 && R.in.trig > 0.6 && !L.grab && !R.grab) : jet ? (!!(k.ShiftLeft || k.ShiftRight) && !G.mouse.left && !G.mouse.right && !k.Space) : !!k.KeyC);
   if (H.mode === 'cling') {
     const n = H.wallN, side = _t1.set(0, 1, 0).cross(n).normalize(), camR = _t2.set(-cy, 0, sy), sx = (xr ? L.in.sx : mx) * Math.sign(side.dot(camR) || 1), sp = mag > 0.95 ? 8.5 : 5;
     const up = xr ? -L.in.sy : mz;
@@ -441,7 +523,7 @@ function step(p, dt, mx, mz) {
     const deskAr = jet && !xr, tipA = deskAr ? !!k.KeyC : R.in.a, tipKick = deskAr ? (!!k.KeyC && !H.cPrev) : pressed(R, 'a');
     if (airA && tipA) pitchIn -= 0.45;
     if (airA && tipKick) kickP -= 1.4;
-    if (xr) { H.air.upright = R.in.b || (jet && H.air.upright); pitchIn += R.in.sy; twistIn -= R.in.sx; const hp = Math.asin(clamp(camDir.y, -1, 1)); lookRate = H.air.upright ? 0 : Math.sign(hp) * clamp((Math.abs(hp) - 0.85) / 0.55, 0, 1) * 2.4; }
+    if (xr) { const fl = handFlips(dt); if (fl) { kickP += fl.p; kickT += fl.t; } H.air.upright = R.in.b || (jet && H.air.upright); pitchIn += R.in.sy; twistIn -= R.in.sx; const hp = Math.asin(clamp(camDir.y, -1, 1)); lookRate = H.air.upright ? 0 : Math.sign(hp) * clamp((Math.abs(hp) - 0.85) / 0.55, 0, 1) * 2.4; }
     else { if (R.in.b) pitchIn += 0.45; if (pressed(R, 'b')) kickP += 1.4; if (k.KeyQ) twistIn -= 1; if (pressed(R, 'stick')) kickT -= 3.5; if (web) H.air.upright = false; }
   }
   H.cPrev = !!k.KeyC;
@@ -531,7 +613,11 @@ function vrGun(model) {
     if (model && T[model] && R) {
       gunObj = new THREE.Group(); gunMesh = T[model].clone(true); gunObj.add(gunMesh);
       if (model === 'bat') { gunMesh.rotation.set(-1.25, 0, 0); gunObj.position.set(0, -0.02, 0.02); }   // the bat points up and forward out of the fist
-      else { gunMesh.rotation.set(0, Math.PI, 0); gunObj.position.set(0, -0.035, 0.035); }   // the barrel along the controller (-z)
+      else {   // the barrel along the controller (-z), and the grip (low at the back of the gun) in the middle of the hand
+        gunMesh.rotation.set(0, Math.PI, 0); const bb = new THREE.Box3().setFromObject(T[model]), L = bb.max.z - bb.min.z, hgt = bb.max.y - bb.min.y;
+        const gz = bb.min.z + L * (model === 'gun_pistol' ? 0.22 : 0.3), gy = bb.min.y + hgt * 0.3, gx = (bb.min.x + bb.max.x) / 2;
+        gunObj.position.set(gx, -0.028 - gy, -0.005 + gz);   // Ry(π) turns the grip point (gx, gy, gz) to (-gx, gy, -gz): this puts it at the palm
+      }
       gunObj.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); R.glove.add(gunObj); R.holding = true;
     }
     if (!laser) {
@@ -562,15 +648,16 @@ function frame(dt) {
     if (wasActive) { reset(p); if (av) av.group.visible = false; for (const h of handList) { h.holder.visible = false; h.ret.visible = false; dropWeb(h, false); } if (!p.vehicle) p.person.group.visible = !G.fpNow; }
     wasActive = false; G.heroAirQ = null;
     if (G.vr && hands) {   // VR, an ordinary person (or anyone in a vehicle): your own hands on the controllers, a gun in the right one
-      readInput(); vrAttach(); for (const h of handList) h.holder.visible = false;
+      readInput(); vrAttach(); handKinematics(dt); for (const h of handList) h.holder.visible = false;
       const w = WEAPONS[inv.cur], m = !p.vehicle && !p.dead && !p.rag && w && !w.thrown ? (w.model && T[w.model] ? w.model : w.alt) : null;
-      vrGun(H.kind === 'none' || p.vehicle ? m : null); handsFrame(dt);
+      vrGun(H.kind === 'none' || p.vehicle ? m : null); if (!p.vehicle && !p.dead && !p.rag) vrHits(dt); handsFrame(dt);
     } else vrGun(null);
     return;
   }
   vrGun(null);
   wasActive = true;
   if (H.mode === 'off') handKinematics(dt);
+  if (G.vr) { holdGrabs(dt); vrHits(dt); }
   updateWebs(dt); updateReticles();
   for (const b of beams) if (b.t > 0) { b.t -= dt; b.m.material.opacity = Math.max(0, b.t / 0.16); if (b.t <= 0) b.m.visible = false; }
   // first person (and VR): the hands; third person: the body
