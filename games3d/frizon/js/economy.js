@@ -4,7 +4,7 @@ import { THREE, clamp } from './util.js';
 import { G } from './state.js';
 import { groundY, surfaceAt, inRiver } from './terrain.js';
 import { pointBlocked, rayStatic, addCircle, supportY } from './collide.js';
-import { WEAPONS, inv, give } from './weapons.js';
+import { WEAPONS, inv, give, vrAimPed } from './weapons.js';
 import { Vehicle, SPECS, COLORS, removeVehicle } from './vehicles.js';
 import { info, vehMat } from './assets.js';
 import { scareAround } from './npc.js';
@@ -286,6 +286,7 @@ export function closeShop() {
 }
 
 // ---------- interaction ----------
+let vrRobT = 0;
 function firearm() { const w = WEAPONS[inv.cur]; return !w.melee && !w.thrown && inv.has[inv.cur]; }
 function interact() {
   const q = near, p = G.player; if (!q) return;
@@ -359,6 +360,10 @@ export function updateEconomy(dt) {
   else if (mode === 'info') hint = near.hFoot;
   else if (mode === 'repair') { const full = v.hp >= v.maxHp && !v.dentGeos; if (G.wanted > 0) { hint = near.hSpray[ti]; act = 'LACKA OM'; } else { hint = full ? near.hFull : near.hRep[ti]; act = full ? '' : 'REPARERA'; } }
   else if (mode === 'rob') { if (near.cool > G.now) hint = near.hCool; else if (!firearm()) hint = near.hGun; else { hint = near.hRob[ti]; act = 'RÅNA'; } }
+  if (G.vr && act === 'RÅNA') {   // VR: no E key – point the gun at the clerk for half a second
+    hint = near.name + ' · rikta pistolen mot kassören för att råna';
+    const n = vrAimPed(); if (n && n.clerk) { vrRobT += dt; if (vrRobT > 0.5) { vrRobT = 0; G.econHint = hint; G.econAct = act; interact(); return; } } else vrRobT = 0;
+  } else vrRobT = 0;
   G.econHint = hint; G.econAct = act;
   const e = !!G.keys.KeyE, air = v && (v.kind === 'heli' || v.kind === 'plane');
   if (e && !ePrev && !air && act) interact();

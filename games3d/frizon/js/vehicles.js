@@ -29,8 +29,8 @@ export const SPECS = {
   motorboat:  { seat: [0, 0.80, -0.75], model: 'motorboat',  kind: 'boat', max: 14, acc: 4.2, grip: 2.4, turn: 1.3, draft: 0.30, hp: 80, r: 2.1, mass: 1.0, cam: 8.5, crash: 20, name: 'Motorbåt' },
   speedboat:  { seat: [-0.45, 0.78, -0.62], model: 'speedboat', kind: 'boat', max: 28, acc: 7.5, grip: 2.8, turn: 1.25, draft: 0.32, hp: 100, r: 2.6, mass: 1.4, cam: 10, crash: 20, name: 'Racerbåt' },
   jetski:     { seat: [0, 0.86, -0.45], model: 'jetski',     kind: 'boat', ride: true, max: 20, acc: 8, grip: 3.6, turn: 1.9, draft: 0.20, hp: 45, r: 1.2, mass: 0.35, cam: 6, crash: 9, name: 'Vattenskoter' },
-  heli:       { seat: [0.33, 0.75, 1.5], model: 'helicopter', kind: 'heli', hp: 170, r: 3.0, mass: 2.0, cam: 17, name: 'Helikopter' },
-  gunship:    { seat: [0.33, 0.75, 1.5], model: 'helicopter', kind: 'heli', hp: 260, r: 3.0, mass: 2.2, cam: 17, name: 'Attackhelikopter', color: 0x4a5340, arm: true },   // stub wings with rocket pods and a chin cannon (armHeli below, js/weapons.js heliGuns); parked now and then on the police stations' roof pads (js/police.js)
+  heli:       { seat: [0.33, 0.75, 1.5], eye: [0.33, 1.62, 2.45], model: 'helicopter', kind: 'heli', hp: 170, r: 3.0, mass: 2.0, cam: 17, name: 'Helikopter' },
+  gunship:    { seat: [0.33, 0.75, 1.5], eye: [0.33, 1.62, 2.45], model: 'helicopter', kind: 'heli', hp: 260, r: 3.0, mass: 2.2, cam: 17, name: 'Attackhelikopter', color: 0x4a5340, arm: true },   // stub wings with rocket pods and a chin cannon (armHeli below, js/weapons.js heliGuns); parked now and then on the police stations' roof pads (js/police.js)
   plane:      { seat: [0.3, 1.05, 0.6], model: 'plane',      kind: 'plane', hp: 120, r: 3.6, mass: 1.5, cam: 17, name: 'Propellerplan',
                 fl: { vs: 24, vmax: 62, thrust: 5.0, pitch: 2.4, stab: 7, dp: 2.6, roll: 5.5, dr: 3.6, yaw: 1.2, wv: 3, dy: 2, gmax: 5.5, vne: 82, sink: 5.5, vc: 45, stick: 2.2 } },
   stunt:      { seat: [0.3, 1.05, 0.6], model: 'plane',      kind: 'plane', hp: 110, r: 3.6, mass: 1.3, cam: 17, name: 'Konstflygplan', color: 0xe0a81c,

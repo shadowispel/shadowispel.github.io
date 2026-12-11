@@ -17,8 +17,43 @@ let shake = 0, lastMouseT = 0, fPrev = false, spPrev = false, fpYO = 0, fpPO = 0
 try { G.fp = localStorage.getItem('frizon_view') === 'fp'; } catch (e) { G.fp = false; }
 export function setFP(on) { G.fp = !!on; try { localStorage.setItem('frizon_view', G.fp ? 'fp' : 'tp'); } catch (e) { /* private mode */ } if (G.hud && !G.vr) G.hud.msg(G.fp ? 'Förstaperson' : 'Tredjeperson'); if (G.onView) G.onView(); }
 // in first person your own figure is hidden (on foot; in a vehicle the driver, so the head is not in the way); back to normal otherwise
+// First person in a vehicle (and VR): the tinted windows turn almost clear, and the body is cut away in a box in front of
+// your eyes (clipping planes on this vehicle's own copy of its material: seat backs, cabin blocks, pillars and the roof
+// lining no longer block the view; the dashboard and the steering wheel below the eye line stay). Outside views are untouched.
+let insideV = null, clearGlass = null;
+const clipL = Array.from({ length: 6 }, () => new THREE.Plane()), clipW = Array.from({ length: 6 }, () => new THREE.Plane()), cbox = new THREE.Vector3(), cm = new THREE.Matrix4();
+const CUT = { car: 1.9, heli: 3.3, plane: 3.2, boat: 1.6 }, CUTW = { car: 0.62, heli: 0.8, plane: 1.2, boat: 0.8 };   // how far ahead the cut reaches, and half its width (m)
+export function eyeLocal(v, out) {
+  const e = (G.eyeTune && G.eyeTune[v.type]) || v.spec.eye; if (e) return out.set(e[0], e[1], e[2]);
+  const s = v.spec.seat, k = v.kind, eh = k === 'car' ? 0.74 : k === 'heli' || k === 'plane' ? 0.72 : 0.82;
+  return out.set(s[0], s[1] + eh, s[2] + (k === 'car' ? 0.05 : 0));
+}
+function fpInside(v) {
+  if (insideV !== v) {
+    if (insideV) insideV.group.traverse(o => { if (o.isMesh && o.userData.fpMat) { o.material = o.userData.fpMat; o.userData.fpMat = null; } });
+    insideV = v;
+    if (v) {
+      if (!clearGlass) clearGlass = new THREE.MeshBasicMaterial({ color: 0xb8d4e8, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide });
+      const cut = CUT[v.kind];
+      if (cut) {
+        G.renderer.localClippingEnabled = true;
+        const e = eyeLocal(v, cbox), x0 = e.x - CUTW[v.kind], x1 = e.x + CUTW[v.kind], y0 = e.y - (G.cutY ?? 0.06), y1 = e.y + 0.7, z0 = e.z + 0.12, z1 = e.z + cut;
+        // outward normals: a point inside the box is on the negative side of all six (clipIntersection cuts only that)
+        clipL[0].set(new THREE.Vector3(1, 0, 0), -x1); clipL[1].set(new THREE.Vector3(-1, 0, 0), x0); clipL[2].set(new THREE.Vector3(0, 1, 0), -y1);
+        clipL[3].set(new THREE.Vector3(0, -1, 0), y0); clipL[4].set(new THREE.Vector3(0, 0, 1), -z1); clipL[5].set(new THREE.Vector3(0, 0, -1), z0);
+      }
+      v.group.traverse(o => {
+        const m = o.isMesh && !Array.isArray(o.material) ? o.material : null; if (!m || o.userData.fpMat || o.isSkinnedMesh) return;
+        if (m.transparent && !m.depthWrite && m.opacity <= 0.65) { o.userData.fpMat = m; o.material = clearGlass; }
+        else if (cut && m.name === 'veh' && !(o.parent && /^wheel|^rotor|^propeller/.test(o.parent.name))) { o.userData.fpMat = m; const c = m.clone(); c.clippingPlanes = clipW; c.clipIntersection = true; c.clipShadows = false; o.material = c; }
+      });
+    }
+  }
+  if (v && CUT[v.kind]) { const ch = v.chassis || v.group; ch.updateWorldMatrix(true, false); cm.copy(ch.matrixWorld); for (let i = 0; i < 6; i++) clipW[i].copy(clipL[i]).applyMatrix4(cm); }
+}
 export function fpBody(foot, veh) {
   const p = G.player, g = p.person.group;
+  fpInside(veh && p.vehicle ? p.vehicle : null);
   if (veh) { if (g.visible) { g.visible = false; p.fpHid = true; } }
   else if (p.fpHid) { p.fpHid = false; if (p.vehicle) g.visible = true; }
   if (!p.vehicle && !p.seq && !p.dead && !G.mpRideV && !G.trainRide) g.visible = !G.scoped && !foot;
@@ -26,7 +61,7 @@ export function fpBody(foot, veh) {
 // where the eyes are: on foot over the feet (the neck height of the figure), in a vehicle over the driver's seat
 export function eyePos(out) {
   const p = G.player, v = p.vehicle;
-  if (v && !p.seq) { const s = v.spec.seat, k = v.kind, eh = k === 'car' ? 0.74 : k === 'heli' || k === 'plane' ? 0.72 : 0.82; return v.toWorld(s[0], s[1] + eh, s[2] + (k === 'car' ? 0.05 : 0), out); }
+  if (v && !p.seq) { eyeLocal(v, out); return v.toWorld(out.x, out.y, out.z, out); }
   const P = p.person, n = P.J[2].y * P.look.h - 1.511, dy = Math.abs(n) < 0.03 ? 0 : clamp(n, -0.4, 1.0);
   return out.set(p.pos.x, p.pos.y + (p.swim ? 0.95 : 1.62 + dy), p.pos.z);
 }

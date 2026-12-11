@@ -294,10 +294,16 @@ export function initWeapons() {
 // ---------------- mugging: aim a firearm at a passer-by close by for a second and they hand over their money ----------------
 const MUG_R = 9, MUG_T = 1, MUG_HINT = Array.from({ length: 11 }, (_, i) => 'Håll siktet kvar… ' + '▮'.repeat(i) + '▯'.repeat(10 - i));
 let mugN = null, mugT = 0;
+// VR: the person the gun in your hand points at (js/economy.js: pointing it at a shop clerk starts the robbery)
+export function vrAimPed(maxD = 30) {
+  if (!G.vr || !G.vrAim) return null; const { o: O, d: D } = G.vrAim;
+  const far = rayStatic(O.x, O.y, O.z, D.x, D.y, D.z, maxD, 1.0), he = rayEntities(O, D, far, null); return he && he.ped ? he.ped : null;
+}
 function mugging(dt) {
   const p = G.player, w = WEAPONS[inv.cur]; G.mugHint = '';
-  if (!G.mouse.right || !inv.has[inv.cur] || w.melee || w.thrown || p.vehicle || G.mpRideV || p.seq || p.dead || p.down || p.swim || p.chute || p.freefall || G.wheelOpen) { mugN = null; return; }
-  const cam = G.camera.position, far = rayStatic(cam.x, cam.y, cam.z, camDir.x, camDir.y, camDir.z, 40, 1.5), he = rayEntities(cam, camDir, far, null), n = he && he.ped;
+  const vrA = G.vr && G.vrAim;   // VR: pointing the gun in your hand at someone is aiming (no button)
+  if ((!G.mouse.right && !vrA) || !inv.has[inv.cur] || w.melee || w.thrown || p.vehicle || G.mpRideV || p.seq || p.dead || p.down || p.swim || p.chute || p.freefall || G.wheelOpen) { mugN = null; return; }
+  const cam = vrA ? G.vrAim.o : G.camera.position, dir = vrA ? G.vrAim.d : camDir, far = rayStatic(cam.x, cam.y, cam.z, dir.x, dir.y, dir.z, 40, 1.5), he = rayEntities(cam, dir, far, null), n = he && he.ped;
   // a living passer-by on foot: not the police, not a shop clerk (they have the till), not other online players (no scare()), not someone already robbed
   if (!n || !n.scare || n.cop || n.clerk || n.dead || n.rag || n.rise || n.mugged || n.state === 'fight' || Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > MUG_R || Math.abs(n.pos.y - p.pos.y) > 2) { mugN = null; return; }
   if (n !== mugN) { mugN = n; mugT = 0; }

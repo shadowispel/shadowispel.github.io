@@ -11,7 +11,7 @@
 // B in / out of vehicles, right grip next weapon, left grip reload, left stick click run.
 import { THREE, clamp } from './util.js';
 import { G } from './state.js';
-import { camDir, fpBody, eyePos } from './player.js';
+import { camDir, fpBody, eyePos, eyeLocal } from './player.js';
 
 const $ = id => document.getElementById(id);
 let rig, cam, panel, pctx, ptex, dot, session = null, hooks = {}, panelT = 0, panelKey = '', turnPrev = 0, wasVeh = null;
@@ -150,8 +150,7 @@ export function vrCamera(dt) {
   }
   const P = p.person, head = P && P.bones ? P.bones[2] : null, limp = p.rag || p.rise || p.dead || (p.seq && !v);
   if (G.vrBodyCam && v && v.chassis) {   // follow the vehicle's every roll and pitch, from the driver's seat
-    v.chassis.updateWorldMatrix(true, false); const s = v.spec.seat, k = v.kind, eh = k === 'car' ? 0.74 : k === 'heli' || k === 'plane' ? 0.72 : 0.82;
-    v.chassis.localToWorld(rig.position.set(s[0], s[1] + eh, s[2] + (k === 'car' ? 0.05 : 0))); v.chassis.getWorldQuaternion(hq); rig.quaternion.copy(hq).multiply(flipY);
+    v.chassis.updateWorldMatrix(true, false); v.chassis.localToWorld(eyeLocal(v, rig.position)); v.chassis.getWorldQuaternion(hq); rig.quaternion.copy(hq).multiply(flipY);
   } else if (G.vrBodyCam && limp && head) {   // inside the head of your figure: knocked over, getting up, dying, getting in
     head.updateWorldMatrix(true, false); head.getWorldQuaternion(hq); head.getWorldPosition(rig.position);
     rig.position.add(t1.set(0, 0.09, 0.1).applyQuaternion(hq)); rig.quaternion.copy(hq).multiply(flipY);
