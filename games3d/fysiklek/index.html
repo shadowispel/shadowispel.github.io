@@ -12,6 +12,7 @@
   #intro p{margin:6px 0;opacity:.85;line-height:1.5;font-size:15px}
   #vrbtn{margin-top:14px;padding:14px 26px;font-size:20px;font-weight:800;border:0;border-radius:16px;background:#ff5d8f;color:#fff;cursor:pointer}
   #vrbtn:disabled{background:#8a8fae;cursor:default}
+  #arbtn{margin:14px 0 0 8px;padding:14px 22px;font-size:20px;font-weight:800;border:0;border-radius:16px;background:#3fd9c4;color:#10132a;cursor:pointer}
   body.in-vr #intro{display:none}
   #watchbtn{padding:10px 20px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#4cc9f0;color:#10132a;cursor:pointer}
   #spec{display:none}
@@ -48,6 +49,8 @@
   <div id="modes"></div>
   <p id="modedesc" style="min-height:2.6em;font-size:14px"></p>
   <button id="vrbtn" disabled>Kollar VR…</button>
+  <button id="arbtn" style="display:none">🪟 Starta XR</button>
+  <p id="ardesc" style="display:none;font-size:13px;opacity:.7;margin-top:8px">XR = se ditt riktiga rum genom headsetet och lek med sakerna där.</p>
   <p style="margin-top:16px;font-size:13px;opacity:.75">Vill någon titta på från dator eller mobil? Öppna samma adress och tryck:</p>
   <button id="watchbtn">👀 Titta på</button>
 </div>
@@ -250,6 +253,8 @@ function canvasTex(w, h, draw) {
 // =====================================================================
 const world = new CANNON.World();
 world.gravity.set(0, 0, 0); // gravitationen läggs på manuellt (per objekt-skala)
+// cannon räknar friktionen från world.gravity, som är noll här – utan detta glider allt som på is
+world.frictionGravity = new CANNON.Vec3(0, -9.82, 0);
 world.broadphase = new CANNON.SAPBroadphase(world);
 world.allowSleep = true;
 world.solver.iterations = 12;
@@ -481,6 +486,21 @@ const MODES = {
 };
 let ENV = null;
 const envMesh = m => { ENV.group.add(m); return m; };
+// "skal" = golv, väggar, tak och himmel. Döljs i XR-läget så att man ser sitt riktiga rum.
+const shell = m => { m.userData.shell = true; return m; };
+let xrAR = false;
+// genomskinligt golv som bara tar emot skuggor, så att sakerna ser ut att stå på ditt riktiga golv
+const arShadow = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.3 }));
+arShadow.rotation.x = -Math.PI / 2; arShadow.position.y = 0.001; arShadow.receiveShadow = true; arShadow.visible = false;
+scene.add(arShadow);
+let envFog = null;
+function applyXRLook() {
+  if (!ENV) return;
+  ENV.group.traverse(o => { if (o.userData.shell) o.visible = !xrAR; });
+  if (xrAR) { if (scene.fog) envFog = scene.fog; scene.fog = null; }
+  else if (envFog) { scene.fog = envFog; envFog = null; }
+  arShadow.visible = xrAR && ENV.floor;
+}
 const envBody = b => { world.addBody(b); b.aabbNeedsUpdate = true; ENV.bodies.push(b); return b; };
 
 function staticBox(x, y, z, hx, hy, hz, mat, rotZ = 0, rotY = 0) {
@@ -535,6 +555,8 @@ function buildEnv(mode) {
   netEvent(['env', mode]);
   scene.fog = null;
   ({ room: buildRoom, void: buildVoid, space: buildSpace })[mode]();
+  envFog = null;
+  applyXRLook();
 }
 
 // ---------- 🏠 Lekrummet ----------
@@ -544,23 +566,23 @@ function buildRoom() {
   hemi.color.set(0xffffff); hemi.groundColor.set(0x9a9da3); hemi.intensity = 1.3;
   sun.position.set(2.5, 5.9, 2.5); sun.intensity = 1.9; sun.color.set(0xffffff);
   const W = ROOM * 2;
-  const floor = envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshStandardMaterial({ map: gridTex('#7c7f86', '#6c6f76', [W, W]), roughness: 0.85 })));
+  const floor = shell(envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshStandardMaterial({ map: gridTex('#7c7f86', '#6c6f76', [W, W]), roughness: 0.85 }))));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  const ceil = envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshStandardMaterial({ map: gridTex('#a3a6ad', '#93969d', [W / 2, W / 2]), roughness: 0.9 })));
+  const ceil = shell(envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshStandardMaterial({ map: gridTex('#a3a6ad', '#93969d', [W / 2, W / 2]), roughness: 0.9 }))));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = CEIL_Y;
   const lampM = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const lx of [-4, 0, 4]) for (const lz of [-4, 0, 4]) {
-    const l = envMesh(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.25), lampM));
+    const l = shell(envMesh(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.25), lampM)));
     l.rotation.x = Math.PI / 2; l.position.set(lx, CEIL_Y - 0.01, lz);
   }
   const wallMat = new THREE.MeshStandardMaterial({ map: gridTex('#969aa1', '#878b92', [W / 2, CEIL_Y / 2]), roughness: 0.9 });
   const skirtMat = stdMat(0x5d6067);
   for (let k = 0; k < 4; k++) {
     const ang = k * Math.PI / 2;
-    const wall = envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, CEIL_Y), wallMat));
+    const wall = shell(envMesh(new THREE.Mesh(new THREE.PlaneGeometry(W, CEIL_Y), wallMat)));
     wall.position.set(-Math.sin(ang) * ROOM, CEIL_Y / 2, -Math.cos(ang) * ROOM);
     wall.rotation.y = ang; wall.receiveShadow = true;
-    const skirt = envMesh(new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, 0.03), skirtMat));
+    const skirt = shell(envMesh(new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, 0.03), skirtMat)));
     skirt.position.set(-Math.sin(ang) * (ROOM - 0.015), 0.06, -Math.cos(ang) * (ROOM - 0.015));
     skirt.rotation.y = ang;
   }
@@ -634,9 +656,9 @@ function buildVoid() {
     x.beginPath(); x.moveTo(128, 0); x.lineTo(128, 256); x.moveTo(0, 128); x.lineTo(256, 128); x.stroke();
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(100, 100); t.anisotropy = 8;
-  const floor = envMesh(new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({
+  const floor = shell(envMesh(new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({
     color: 0x0c0e16, roughness: 0.6, metalness: 0.2, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.55,
-  })));
+  }))));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   const ring = envMesh(new THREE.Mesh(new THREE.RingGeometry(0.55, 0.6, 64), new THREE.MeshBasicMaterial({ color: 0xff5d8f, toneMapped: false })));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.003;
@@ -654,7 +676,7 @@ function buildSpace() {
   const N = 2500, pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { _v.randomDirection().multiplyScalar(rand(70, 95)); pos[i * 3] = _v.x; pos[i * 3 + 1] = _v.y; pos[i * 3 + 2] = _v.z; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  envMesh(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, sizeAttenuation: true, fog: false })));
+  shell(envMesh(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, sizeAttenuation: true, fog: false }))));
   // planeten
   const P = ENV.planet, R = ENV.planetR;
   const ptex = canvasTex(512, 256, (x, w, h) => {
@@ -675,9 +697,9 @@ function buildSpace() {
   const pb = new CANNON.Body({ mass: 0, type: STAT, material: PMAT.ground, shape: new CANNON.Sphere(R) });
   pb.position.set(P.x, P.y, P.z); envBody(pb);
   // en avlägsen sol och en jätteplanet
-  const sunS = envMesh(new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffe2a0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  const sunS = shell(envMesh(new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffe2a0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))));
   sunS.position.copy(sun.position).normalize().multiplyScalar(80); sunS.scale.setScalar(22);
-  const giant = envMesh(new THREE.Mesh(new THREE.SphereGeometry(14, 48, 32), new THREE.MeshStandardMaterial({ color: 0xff8a5c, roughness: 1 })));
+  const giant = shell(envMesh(new THREE.Mesh(new THREE.SphereGeometry(14, 48, 32), new THREE.MeshStandardMaterial({ color: 0xff8a5c, roughness: 1 }))));
   giant.position.set(-45, 18, -60);
   // plattformen du står på
   const plat = envMesh(new THREE.Mesh(new THREE.CircleGeometry(0.7, 48), new THREE.MeshStandardMaterial({ color: 0x1a1f3a, emissive: 0x2a3cff, emissiveIntensity: 0.25, transparent: true, opacity: 0.85 })));
@@ -2197,6 +2219,7 @@ function syncObjects() {
 
 renderer.xr.addEventListener('sessionstart', () => {
   document.body.classList.add('in-vr');
+  applyXRLook();
   startHosting();
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
   camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
@@ -2205,6 +2228,7 @@ renderer.xr.addEventListener('sessionstart', () => {
 });
 renderer.xr.addEventListener('sessionend', () => {
   document.body.classList.remove('in-vr');
+  xrAR = false; applyXRLook();
   for (const h of hands) { releaseHand(h, true); if (h.drawing) endDraw(h); h.active = false; h.vis.visible = false; }
   menuMesh.visible = false;
   setPreviewCamera();
@@ -2631,13 +2655,16 @@ function specFrame(dt) {
 if (window.Spelhallen) window.Spelhallen.init('fysiklek');
 if (SPECTATOR) { startSpectator(); } else { setMode(state.mode, true); }
 buildModePicker();
-const vrBtn = document.getElementById('vrbtn');
+const vrBtn = document.getElementById('vrbtn'), arBtn = document.getElementById('arbtn');
 async function checkXR() {
   if (!('xr' in navigator)) { vrBtn.textContent = 'VR stöds inte här'; return; }
   try {
     const ok = await navigator.xr.isSessionSupported('immersive-vr');
     if (ok) { vrBtn.textContent = '🥽 Starta VR'; vrBtn.disabled = false; }
     else vrBtn.textContent = window.isSecureContext ? 'Inget VR-headset hittat' : 'VR kräver https';
+    try {
+      if (await navigator.xr.isSessionSupported('immersive-ar')) { arBtn.style.display = 'inline-block'; document.getElementById('ardesc').style.display = 'block'; }
+    } catch {}
   } catch { vrBtn.textContent = 'VR stöds inte här'; }
 }
 checkXR();
@@ -2645,9 +2672,18 @@ document.getElementById('watchbtn').onclick = () => { location.href = location.p
 vrBtn.addEventListener('click', async () => {
   initAudio();
   try {
+    xrAR = false;
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     await renderer.xr.setSession(session);
   } catch (e) { vrBtn.textContent = 'Kunde inte starta VR'; console.error(e); }
+});
+arBtn.addEventListener('click', async () => {
+  initAudio();
+  try {
+    xrAR = true;
+    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    await renderer.xr.setSession(session);
+  } catch (e) { xrAR = false; arBtn.textContent = 'Kunde inte starta XR'; console.error(e); }
 });
 function buildModePicker() {
   const box = document.getElementById('modes'), desc = document.getElementById('modedesc');
@@ -2660,7 +2696,7 @@ function buildModePicker() {
   }
   refresh();
 }
-window.__fys = { state, objects, softs, hands, world, tryGrab, releaseHand, updateHeld, syncObjects, menuAction, spawnBlubbo, menuCanvas, setMode, buildHandModel, poseFingers, scene, camera, rig, startHosting, netConns, sendFrame, get ENV() { return ENV; } };
+window.__fys = { state, objects, softs, hands, world, tryGrab, releaseHand, updateHeld, syncObjects, setAR(v) { xrAR = v; applyXRLook(); }, menuAction, spawnBlubbo, menuCanvas, setMode, buildHandModel, poseFingers, scene, camera, rig, startHosting, netConns, sendFrame, get ENV() { return ENV; } };
 </script>
 </body>
 </html>
