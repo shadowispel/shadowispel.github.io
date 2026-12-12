@@ -1635,8 +1635,9 @@ function updateHeld(h, pdt) {
   _bq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
   _q.copy(_tq).multiply(_bq.invert());
   if (_q.w < 0) { _q.x = -_q.x; _q.y = -_q.y; _q.z = -_q.z; _q.w = -_q.w; }
-  const ang = 2 * Math.acos(clamp(_q.w, -1, 1)), s = Math.sqrt(1 - _q.w * _q.w);
-  if (s < 1e-5) b.angularVelocity.setZero();
+  // w kan bli en hårsmån över 1 av avrundning; då blev sqrt(1 - w²) NaN och saken försvann direkt när man tog tag i den
+  const w = clamp(_q.w, -1, 1), ang = 2 * Math.acos(w), s = Math.sqrt(Math.max(0, 1 - w * w));
+  if (!(s > 1e-5)) b.angularVelocity.setZero();
   else b.angularVelocity.set(_q.x / s * ang / pdt, _q.y / s * ang / pdt, _q.z / s * ang / pdt);
 }
 function releaseHand(h, silent = false) {
@@ -2166,7 +2167,15 @@ function afterPhysics() {
 }
 function syncObjects() {
   for (let i = objects.length - 1; i >= 0; i--) {
-    const o = objects[i], b = o.body, p = b.position;
+    const o = objects[i], b = o.body, p = b.position, bq = b.quaternion;
+    // skydd: om fysiken någon gång ger ogiltiga tal, lägg tillbaka saken där den senast var hel i stället för att den försvinner
+    if (!Number.isFinite(p.x + p.y + p.z + bq.x + bq.y + bq.z + bq.w)) {
+      if (o.goodP) { p.set(o.goodP[0], o.goodP[1], o.goodP[2]); bq.set(o.goodP[3], o.goodP[4], o.goodP[5], o.goodP[6]); }
+      else { p.set(0, 1.2, -0.6); bq.set(0, 0, 0, 1); }
+      b.velocity.setZero(); b.angularVelocity.setZero(); b.force.setZero(); b.torque.setZero();
+      b.previousPosition.copy(p); b.interpolatedPosition.copy(p); b.aabbNeedsUpdate = true;
+    } else if (o.goodP) { const g = o.goodP; g[0] = p.x; g[1] = p.y; g[2] = p.z; g[3] = bq.x; g[4] = bq.y; g[5] = bq.z; g[6] = bq.w; }
+    else o.goodP = [p.x, p.y, p.z, bq.x, bq.y, bq.z, bq.w];
     o.mesh.position.set(p.x, p.y, p.z);
     o.mesh.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
     if (outOfBounds(p.x, p.y, p.z)) { removeObject(o, false); continue; }
@@ -2651,7 +2660,7 @@ function buildModePicker() {
   }
   refresh();
 }
-window.__fys = { state, objects, softs, hands, world, menuAction, spawnBlubbo, menuCanvas, setMode, buildHandModel, poseFingers, scene, camera, rig, startHosting, netConns, sendFrame, get ENV() { return ENV; } };
+window.__fys = { state, objects, softs, hands, world, tryGrab, releaseHand, updateHeld, syncObjects, menuAction, spawnBlubbo, menuCanvas, setMode, buildHandModel, poseFingers, scene, camera, rig, startHosting, netConns, sendFrame, get ENV() { return ENV; } };
 </script>
 </body>
 </html>
