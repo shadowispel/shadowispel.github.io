@@ -54,6 +54,9 @@ function nearNode(x, z, maxR = 120, ok = n => roads[n.road].kind <= 2) {
 // built-up ground: at least three houses within about a block (land-use polygons miss many streets)
 const DN = SIZE / 64, dens = new Uint8Array(DN * DN); for (const b of B) { const i = ((b.x + HALF) / 64) | 0, j = ((b.z + HALF) / 64) | 0; if (i >= 0 && j >= 0 && i < DN && j < DN && dens[j * DN + i] < 250) dens[j * DN + i]++; }
 const townAt = (x, z) => { const i = ((x + HALF) / 64) | 0, j = ((z + HALF) / 64) | 0; let n = 0; for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (a >= 0 && b >= 0 && a < DN && b < DN) n += dens[b * DN + a]; return n >= 4; };
+// OpenStreetMap calls most houses in Gnesta just "house" or "yes": a footprint over 230 m² in town is no villa but a block of
+// flats (the 1940s-60s lamellhus round the centre), so it gets storeys and balconies instead of a pitched-roof villa
+for (const b of B) { const p = b.parts[0]; if (b.ty === 0 && p.hl * p.hw * 4 > 230 && townAt(b.x, b.z)) b.ty = 1; }
 // is (x, z) clear of every road other than road ri, by at least m metres from its edge?
 const offRoads = (x, z, ri, m = 1) => { const n = nearNode(x, z, 14, n => n.road !== ri && roads[n.road].kind <= 3); return !n || Math.hypot(n.x - x, n.z - z) > roads[n.road].width / 2 + m; };
 // ---------------------------------------------------------------- meshes in 512 m tiles (hidden beyond the draw distance)
@@ -105,7 +108,7 @@ function styleOf(b) {
   if (ty === 4) return { wall: pick(SHEET), roof: [0.4, 0.41, 0.43], floors: 1, fh: 3, wallH: area > 900 ? 8 : 6, roofH: 0, band: pick([[0.3, 0.32, 0.36], [0.2, 0.3, 0.5], [0.6, 0.15, 0.12]]), strip: true, gap: 4.5 };
   if (ty === 5) return { wall: pick([[0.86, 0.86, 0.84], [0.8, 0.76, 0.68], [0.7, 0.71, 0.72]]), roof: [0.36, 0.37, 0.4], floors: 1, fh: 3, wallH: 5, roofH: 0, band: pick(BAND), shop: true, gap: 4 };
   if (ty === 6) { const fl = b.lev || 2; return { wall: pick(BRICK), roof: pick([BLACK, TILE_R]), floors: fl, fh: 3.3, wallH: fl * 3.3 + 0.4, roofH: clamp(sx * 0.2, 1.2, 3), win: 0.35, door: true, gap: 3.4, trim: WHITE }; }
-  return { church: true, wall: [0.93, 0.92, 0.88], roof: BLACK, floors: 0, wallH: 8, roofH: clamp(sx * 0.6, 4, 8) };
+  return { church: true, wall: [0.94, 0.93, 0.9], roof: [0.44, 0.5, 0.47], floors: 0, wallH: 8, roofH: clamp(sx * 0.6, 4, 8) };   // white render, grey-green sheet roof (as Frustuna kyrka)
 }
 function part(b, p, S, main) {
   const yaw = Math.PI / 2 - p.ang, sx = p.hw * 2, sz = p.hl * 2, k = kitAt(p.x, p.z), F0 = k.frame(p.x, 0, p.z, yaw);
@@ -141,18 +144,100 @@ function part(b, p, S, main) {
   if (S.church && main) {   // nave with tall windows, west tower with a spire
     for (const dir of [2, 3]) for (let u = -p.hl + 3; u < p.hl - 2; u += 3.6) k.pane(F, dir, p.hw, u, 2, 1.0, 4, 'dark');
     const t = F(0, 0, -p.hl + 2.5), tw = Math.min(sx * 0.7, 7), th = wallH + roofH + 6;
-    k.box(t[0], by, t[2], tw, th, tw, S.wall, yaw); k.cyl(t[0], by + th, t[2], tw * 0.72, 0, 9, BLACK, 4, false); k.box(t[0], by + th, t[2], tw + 0.3, 0.4, tw + 0.3, BLACK, yaw);
-    addOBox(t[0], t[2], tw / 2, tw / 2, p.ang, by + th + 7);
+    k.box(t[0], by, t[2], tw, th, tw, S.wall, yaw); k.box(t[0], by + th, t[2], tw + 0.3, 0.4, tw + 0.3, sh(S.wall, 0.8), yaw);
+    // a copper spire gone green, a lantern stage under it and a small pinnacle on each corner of the tower
+    k.cyl(t[0], by + th + 0.4, t[2], tw * 0.42, tw * 0.36, 2.2, COPPER, 8, false); k.cyl(t[0], by + th + 2.6, t[2], tw * 0.4, 0, Math.max(9, tw * 1.9), COPPER, 8, false);
+    { const TF = k.frame(t[0], by + th + 0.4, t[2], yaw); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = TF(a * (tw / 2 - 0.3), 0, c * (tw / 2 - 0.3)); k.cyl(q[0], q[1], q[2], 0.35, 0, 2.6, COPPER, 6, false); } }
+    k.cyl(t[0], by + th + 2.6 + Math.max(9, tw * 1.9), t[2], 0.05, 0.05, 1.4, [0.75, 0.62, 0.3], 4);
+    for (let dir = 0; dir < 4; dir++) k.pane(k.frame(t[0], by, t[2], yaw), dir, tw / 2, 0, th - 3.2, 0.9, 1.8, 'dark');
+    addOBox(t[0], t[2], tw / 2, tw / 2, p.ang, by + th + 2.6 + Math.max(9, tw * 1.9));
   }
   addOBox(p.x, p.z, p.hl, p.hw, p.ang, ty + roofH * 0.7, !roofH);
   markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
   return { yaw, side, y };
 }
+// ---------------------------------------------------------------- landmarks
+// A few real buildings that people know, modelled after how they look from the street instead of the generic house: they
+// stand on their own OpenStreetMap footprint (found by position) and no shop of the game may take their place.
+const BRK = [0.6, 0.27, 0.19], BRK_D = [0.47, 0.2, 0.15], SKIFFER = [0.3, 0.31, 0.34], DOORG = [0.13, 0.33, 0.24], COPPER = [0.38, 0.6, 0.5];
+// hip roof: ridge along local Z, eaves at ly = 0
+function hip(k, x, y, z, sx, sz, h, col, yaw, oh = 0.45) {
+  const F = k.frame(x, y, z, yaw), hx = sx / 2 + oh, hz = sz / 2 + oh, r = Math.max(0, hz - hx), e = -oh * h / (sx / 2);
+  k.g.quad(F(hx, e, hz), F(hx, e, -hz), F(0, h, -r), F(0, h, r), null, col);
+  k.g.quad(F(-hx, e, -hz), F(-hx, e, hz), F(0, h, r), F(0, h, -r), null, sh(col, 0.82));
+  k.g.tri(F(-hx, e, hz), F(hx, e, hz), F(0, h, r), sh(col, 0.9)); k.g.tri(F(hx, e, -hz), F(-hx, e, -hz), F(0, h, -r), sh(col, 0.9));
+}
+// ground under a footprint (as part() does): the highest corner, with a plinth down to the lowest
+function lmBase(k, p, yaw) {
+  const F0 = k.frame(p.x, 0, p.z, yaw); let y = getH(p.x, p.z), lo = y;
+  for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = F0(a * p.hw, 0, c * p.hl), h = getH(q[0], q[2]); if (h > y) y = h; if (h < lo) lo = h; }
+  k.box(p.x, lo - 0.8, p.z, p.hw * 2 + 0.16, y + 0.4 - lo + 0.8, p.hl * 2 + 0.16, PLINTH, yaw);
+  return y + 0.4;
+}
+const streetSide = (p, yaw) => { const n = nearNode(p.x, p.z, 90), ax = Math.cos(yaw), az = -Math.sin(yaw); return n && (n.x - p.x) * ax + (n.z - p.z) * az < 0 ? 3 : 2; };
+// Gnesta station (1880s): red brick, a two-storey middle with a shaped gable and a clock towards the square, lower wings with
+// hipped slate roofs on both sides, tall round-headed windows, green double doors up a few steps
+function lmStation(b, C) {
+  const p = b.parts[0], yaw = Math.PI / 2 - p.ang, k = kitAt(p.x, p.z), sx = p.hw * 2, L = p.hl * 2, by = lmBase(k, p, yaw), side = streetSide(p, yaw), sg = side === 2 ? 1 : -1;
+  const F = k.frame(p.x, by, p.z, yaw), mid = Math.min(14, L * 0.36), wing = (L - mid) / 2, wH = 4.7, mH = 7.6;
+  // middle block, roof ridge across the building so the gable ends face the square and the tracks
+  k.box(p.x, by, p.z, sx, mH, mid, BRK, yaw, SKIFFER);
+  k.gable(p.x, by + mH, p.z, mid, sx, 3.6, SKIFFER, yaw + Math.PI / 2, BRK, 0.4);
+  // the shaped gable: brick steps up the front, a white clock in the middle
+  for (let s = 0; s < 4; s++) { const w = mid * (0.92 - s * 0.2), q = F(sg * (p.hw + 0.25), mH + s * 0.95, 0); k.box(q[0], q[1], q[2], 0.5, 1.0, w, BRK_D, yaw); }
+  { const q = F(sg * (p.hw + 0.55), mH + 1.6, 0); k.box(q[0], q[1], q[2], 0.12, 1.15, 1.15, WHITE, yaw); const c = F(sg * (p.hw + 0.63), mH + 2.1, 0); k.box(c[0], c[1], c[2], 0.04, 0.5, 0.08, BLACK, yaw); k.box(c[0], c[1] - 0.05, c[2], 0.04, 0.08, 0.42, BLACK, yaw); }
+  // wings
+  for (const s of [-1, 1]) { const q = F(0, 0, s * (mid / 2 + wing / 2)); k.box(q[0], by, q[2], sx * 0.94, wH, wing, BRK, yaw, SKIFFER); hip(k, q[0], by + wH, q[2], sx * 0.94, wing, 3.0, SKIFFER, yaw); }
+  // windows: tall and round-headed (a light arch stone over a dark pane) on both long walls, three big ones in the middle
+  for (const dir of [2, 3]) {
+    for (let i = -1; i <= 1; i++) { const u = i * 3.6; k.pane(F, dir, p.hw, u, 1.4, 2.2, 3.4, 'dark'); k.pane(F, dir, p.hw - 0.02, u, 4.7, 2.5, 0.45, [0.82, 0.74, 0.62]); k.pane(F, dir, p.hw, u, 5.4, 1.1, 1.3, rnd() < 0.5 ? 'lit' : 'dark'); }
+    for (const s of [-1, 1]) for (let u = mid / 2 + 2.2; u < mid / 2 + wing - 1.2; u += 3.1) { k.pane(F, dir, p.hw * 0.94, s * u, 1.2, 1.3, 2.2, rnd() < 0.35 ? 'lit' : 'dark'); k.pane(F, dir, p.hw * 0.94 - 0.02, s * u, 3.4, 1.5, 0.35, [0.82, 0.74, 0.62]); }
+  }
+  // the door to the square: green double doors under the middle window, steps in front
+  k.pane(F, side, p.hw + 0.02, 0, 0.1, 1.9, 2.7, DOORG); const st = F(sg * (p.hw + 1.1), -0.9, 0); k.box(st[0], st[1], st[2], 2.2, 1.0, 5.5, [0.58, 0.58, 0.56], yaw);
+  addOBox(p.x, p.z, mid / 2, p.hw, p.ang, by + mH + 2.5);
+  for (const s of [-1, 1]) { const q = F(0, 0, s * (mid / 2 + wing / 2)); addOBox(q[0], q[2], wing / 2, p.hw * 0.94, p.ang, by + wH + 2); }
+  markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
+  // the station square in front is paved (asphalt and slabs), not a lawn: out to the street, at most 24 m
+  let D = 6; while (D < 24 && !onRoad(...(q => [q[0], q[2]])(F(sg * (p.hw + D + 2), 0, 0)), 2)) D += 2;
+  const c = F(sg * (p.hw + D / 2), 0, 0); drape(C.gPave, c[0], c[2], p.hl + 4, D / 2, p.ang, null, 0.06, 4);
+  b.info = { yaw, side, y: by };
+}
+// Gnesta kommunhus: a six-storey brick block with a flat roof and even rows of windows ...
+function lmTownHall(b) {
+  const p = b.parts[0], yaw = Math.PI / 2 - p.ang, k = kitAt(p.x, p.z), sx = p.hw * 2, sz = p.hl * 2, by = lmBase(k, p, yaw), H = 6 * 3.1 + 0.6;
+  k.box(p.x, by, p.z, sx, H, sz, BRK, yaw, [0.36, 0.36, 0.37]); k.box(p.x, by + H, p.z, sx + 0.3, 0.6, sz + 0.3, BRK_D, yaw);
+  k.windows(p.x, by, p.z, sx, sz, yaw, 6, { fh: 3.1, gap: 2.6, lit: 0.45, w: 1.5, h: 1.45, y0: 1.2 });
+  const F = k.frame(p.x, by, p.z, yaw), side = streetSide(p, yaw); k.pane(F, side, p.hw + 0.02, 0, 0, 4.5, 2.8, 'dark');
+  addOBox(p.x, p.z, p.hl, p.hw, p.ang, by + H + 0.6, true); markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
+  b.info = { yaw, side, y: by };
+}
+// ... and the long two-storey wing beside it with a square brick tower at the end towards the block
+function lmTownWing(b, toward) {
+  const p = b.parts[0], yaw = Math.PI / 2 - p.ang, k = kitAt(p.x, p.z), sx = p.hw * 2, sz = p.hl * 2, by = lmBase(k, p, yaw), H = 2 * 3.3 + 0.5;
+  k.box(p.x, by, p.z, sx, H, sz, BRK, yaw, [0.36, 0.36, 0.37]); k.box(p.x, by + H, p.z, sx + 0.3, 0.5, sz + 0.3, BRK_D, yaw);
+  k.windows(p.x, by, p.z, sx, sz, yaw, 2, { fh: 3.3, gap: 2.4, lit: 0.45, w: 1.6, h: 1.6, y0: 1.1 });
+  const F = k.frame(p.x, by, p.z, yaw), ez = (toward[0] - p.x) * Math.sin(yaw) + (toward[1] - p.z) * Math.cos(yaw) > 0 ? 1 : -1, tw = Math.min(7, sx * 0.6), TH = 17;
+  const t = F(0, 0, ez * (p.hl - tw / 2 - 0.5)); k.box(t[0], by, t[2], tw, TH, tw, BRK, yaw, [0.36, 0.36, 0.37]); k.box(t[0], by + TH, t[2], tw + 0.4, 0.6, tw + 0.4, BRK_D, yaw);
+  const TF = k.frame(t[0], by, t[2], yaw); for (let dir = 0; dir < 4; dir++) for (let f = 0; f < 3; f++) k.pane(TF, dir, tw / 2, 0, 8 + f * 2.8, 0.7, 1.8, 'dark');
+  const side = streetSide(p, yaw); k.pane(F, side, p.hw + 0.02, ez * (p.hl - tw - 3), 0, 4, 2.7, 'dark');
+  addOBox(p.x, p.z, p.hl, p.hw, p.ang, by + H + 0.5, true); addOBox(t[0], t[2], tw / 2, tw / 2, p.ang, by + TH + 0.6, true); markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
+  b.info = { yaw, side, y: by };
+}
+// The real buildings that get a landmark model: [x, z] of the footprint's middle (as in the map data), builder
+const LANDMARKS = [
+  [[-3101.8, -989.7], lmStation],
+  [[-3441.1, -1008.0], lmTownHall],
+  [[-3416.8, -986.3], b => lmTownWing(b, [-3441.1, -1008.0])],
+];
+for (const [[x, z], fn] of LANDMARKS) { let best = null, bd = 6 * 6; for (const b of B) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < bd) { bd = d; best = b; } } if (best) { best.lm = fn; for (const q of best.parts) markRect(q.x, q.z, q.hl, q.hw, q.ang, 2); } }   // (their lots are taken before the game's shops look for one)
+
 function buildings(C) {
   for (const b of B) {
     if (b.off) continue;
     const S = styleOf(b); let info = null;
     if (b.clear) { b.off = true; continue; }   // (on a GN_CLEAR lot: its style is still drawn, so the shared random stream stays the same)
+    if (b.lm) { b.lm(b, C); b.S = S; continue; }
     b.parts.forEach((p, i) => { const r = part(b, p, S, i === 0); if (i === 0) info = r; });
     b.info = info; b.S = S;
   }
@@ -170,7 +255,7 @@ function buildings(C) {
 // ---------------------------------------------------------------- the game's places at Gnesta addresses
 const DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0]];   // facade normals in the order of facade.js frames()
 function clearBuildings(x0, z0, x1, z1) {
-  for (const b of B) if (!b.off) for (const p of b.parts) { const r = Math.min(p.hl, p.hw); if (p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) { b.off = true; for (const q of b.parts) markRect(q.x, q.z, q.hl, q.hw, q.ang, 1, occ, 0); break; } }
+  for (const b of B) if (!b.off && !b.lm) for (const p of b.parts) { const r = Math.min(p.hl, p.hw); if (p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) { b.off = true; for (const q of b.parts) markRect(q.x, q.z, q.hl, q.hw, q.ang, 1, occ, 0); break; } }
 }
 // a free, level lot beside a street near (tx, tz): hw = half width along the street, hd = half depth, ap = forecourt depth towards the street
 function findLot(tx, tz, hw, hd, ap, maxR = 420) {
@@ -192,7 +277,7 @@ function findLot(tx, tz, hw, hd, ap, maxR = 420) {
 // It replaces the real building at that address when there is one of about the right size, else it takes the nearest free lot.
 function host(C, o) {
   const [tx, tz] = o.at, hw = o.w / 2, hd = o.d / 2, ap = o.ap ?? 4; let cx, cz, d = -1;
-  let rb = null, bd = 40 * 40; for (const b of B) { if (b.off) continue; const dd = (b.x - tx) ** 2 + (b.z - tz) ** 2, p = b.parts[0]; if (dd < bd && p.hl * 2 > o.w * 0.55 && p.hw * 2 > o.d * 0.45) { bd = dd; rb = b; } }
+  let rb = null, bd = 40 * 40; for (const b of B) { if (b.off || b.lm) continue; const dd = (b.x - tx) ** 2 + (b.z - tz) ** 2, p = b.parts[0]; if (dd < bd && p.hl * 2 > o.w * 0.55 && p.hw * 2 > o.d * 0.45) { bd = dd; rb = b; } }
   if (rb && !o.lotOnly) {
     const n = nearNode(rb.x, rb.z, 80); if (n) {
       let best = -1e9; DIRS.forEach(([fx, fz], k) => { const s = (n.x - rb.x) * fx + (n.z - rb.z) * fz; if (s > best) { best = s; d = k; } });

@@ -27,7 +27,10 @@ const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i
 // ---- heights (the terrain grid of the engine, 16 m) and land cover (cells of 8 m) ----
 // The stored heights exaggerate the real relief 2.4 times, which makes hillsides steeper than a 16 m ground grid can carry a street on.
 // Above the shoreline the relief is halved here (shores and lake beds keep their shape).
-export const relief = h => h > 2 ? 2 + (h - 2) * 0.5 : h;
+// (Since the heights come from Lantmäteriet's laser terrain model, tools/gnesta_dtm.py, they are stored at real scale, ex 1:
+// then nothing is scaled. The rule keeps older data, ex 2.4, at about 1.2 times the real relief.)
+const RK = Math.min(1, 1.2 / (GD.ex || 2.4));
+export const relief = h => h > 2 ? 2 + (h - 2) * RK : h;
 export const GH = new Float32Array(NV * NV), LC = new Uint8Array(LCN * LCN);
 // Two airfields, both the island's airport moved onto open farmland: the one in the map data lies towards Mölnbo, the other was added east of Gnesta.
 export const AIRS = [{ ...GD.air, y: relief(GD.air.y), name: 'Mölnbo flygplats' }, { x0: -1584, x1: -724, z0: -2416, z1: -2036, y: 0, name: 'Gnesta flygplats', added: true }], AIR = AIRS[0];
