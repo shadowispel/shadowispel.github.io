@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spelhallen</title>
-<meta name="description" content="Spelhallen – nio stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld och mer.">
+<meta name="description" content="Spelhallen – tio stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld, VR-fysiklek och mer.">
 <link rel="stylesheet" href="shared.css">
 <style>
   .hero {
@@ -111,7 +111,7 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Nio stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Tio stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
     <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 13</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
@@ -174,7 +174,10 @@
       feat: ['9 backar', 'Skidor & snowboard', 'Egna grabs', '2D-läge', 'Natt & norrsken', 'Achievements'] },
     { id: 'spindelstaden', name: 'Spindelstaden', genre: 'VR-hjälte', emoji: '🕸️', c: '#8dff6a', bg: '#121a33',
       desc: 'Skjut nät från båda handlederna, sväng mellan skyskraporna, gör volter från bergstoppen och dyk mot hängbron i solnedgången – eller flyg som Stålfalken. Gjort för VR (Meta Quest), funkar även på datorn.',
-      feat: ['VR', 'Två hjältar', 'Nätsvingning', 'Volter & dyk', 'Upplevelser', 'Online'] }
+      feat: ['VR', 'Två hjältar', 'Nätsvingning', 'Volter & dyk', 'Upplevelser', 'Online'] },
+    { id: 'fysiklek', name: 'Blubbos Fysiklek', genre: 'VR-lekplats', emoji: '🎨', c: '#3fd9c4', bg: '#0b0f24', vr: true,
+      desc: 'Lek med fysik i VR: rita saker i luften, töj och kasta maskoten Blubbo, ställ upp dominobrickor, skapa svarta hål och vänd på gravitationen. Kräver VR-headset (t.ex. Meta Quest) – andra kan titta på live från dator eller mobil.',
+      feat: ['VR', '3 världar', 'Rita i luften', 'Svarta hål', 'Titta på live'] }
   ];
 
   const grid3d = document.getElementById('grid3d');
@@ -190,13 +193,13 @@
     a.style.setProperty('--c', g.c);
     a.style.setProperty('--artbg', g.bg);
     a.innerHTML = `
-      <div class="art"><canvas data-game="${g.id}"></canvas><span class="genre">${g.genre}</span><span class="badge3d">3D</span><span class="emoji" aria-hidden="true">${g.emoji}</span></div>
+      <div class="art"><canvas data-game="${g.id}"></canvas><span class="genre">${g.genre}</span><span class="badge3d">${g.vr ? 'VR' : '3D'}</span><span class="emoji" aria-hidden="true">${g.emoji}</span></div>
       <div class="body">
         <h2>${g.name}</h2>
         <p>${g.desc}</p>
         <ul class="feat">${g.feat.map(f => '<li>' + f + '</li>').join('')}</ul>
         <div class="meta">
-          <span class="rec">${best > 0 ? 'Ditt rekord: <b>' + Spelhallen.fmt(best) + '</b>' : 'Inte spelat än'}</span>
+          <span class="rec">${g.vr ? '🥽 VR-headset eller titta på' : best > 0 ? 'Ditt rekord: <b>' + Spelhallen.fmt(best) + '</b>' : 'Inte spelat än'}</span>
           <span class="play">Spela ▶</span>
         </div>
       </div>`;
@@ -561,6 +564,34 @@
       c.fillStyle = '#f2f2f0'; c.beginPath(); c.ellipse(ax, ay, 22, 4, -.06, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(ax - 4, ay); c.lineTo(ax - 14, ay + 12); c.lineTo(ax - 6, ay + 12); c.lineTo(ax + 6, ay); c.fill(); c.beginPath(); c.moveTo(ax - 20, ay); c.lineTo(ax - 26, ay - 9); c.lineTo(ax - 21, ay - 9); c.lineTo(ax - 14, ay); c.fill();
       // efterlyst-stjärnor
       c.font = 'bold ' + Math.round(h * .11) + 'px sans-serif'; c.textAlign = 'right'; c.fillStyle = '#ffd23a'; c.fillText('★★★', w - 62, h * .17); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillText('★★', w - 62 - c.measureText('★★★').width, h * .17); c.textAlign = 'left';
+    },
+    fysiklek(c, w, h, t) {
+      c.fillStyle = '#0b0f24'; c.fillRect(0, 0, w, h);
+      // lysande rutnätsgolv i perspektiv
+      const hz = h * .5;
+      c.strokeStyle = 'rgba(80,200,255,.35)'; c.lineWidth = 1; c.beginPath();
+      for (let i = -12; i <= 12; i++) { c.moveTo(w / 2 + i * 8, hz); c.lineTo(w / 2 + i * w * .14, h); }
+      for (let k = 0; k < 9; k++) { const y = hz + (h - hz) * Math.pow(((k + (t * .6) % 1) / 9), 1.8); c.moveTo(0, y); c.lineTo(w, y); }
+      c.stroke();
+      // svart hål som snurrar med partiklar
+      const hx = w * .8, hy = h * .3;
+      for (let i = 0; i < 26; i++) { const a = i * 2.4 + t * (1.5 + (i % 3) * .4), r = 8 + ((i * 7 + t * 14) % 26); c.fillStyle = `hsla(${(i * 40) % 360},90%,70%,${r / 34})`; c.fillRect(hx + Math.cos(a) * r, hy + Math.sin(a) * r * .55, 2.5, 2.5); }
+      c.fillStyle = '#000'; c.shadowColor = '#a07bff'; c.shadowBlur = 14; c.beginPath(); c.arc(hx, hy, 7, 0, 7); c.fill(); c.shadowBlur = 0;
+      // dominobrickor som faller i tur och ordning
+      const ph = (t * .9) % 4;
+      for (let i = 0; i < 7; i++) { const x = w * .12 + i * 15, y = h * .86, fall = Math.min(1, Math.max(0, (ph - i * .35) * 2.5)); c.save(); c.translate(x, y); c.rotate(fall * 1.25); c.fillStyle = i % 2 ? '#ffd166' : '#ff5d8f'; c.fillRect(-3, -22, 6, 22); c.restore(); }
+      // ritat streck i luften
+      c.strokeStyle = '#ff5d8f'; c.lineWidth = 4; c.lineCap = 'round'; c.shadowColor = '#ff5d8f'; c.shadowBlur = 10; c.beginPath();
+      for (let i = 0; i <= 30; i++) { const u = i / 30; c.lineTo(w * (.12 + u * .3), h * (.28 + Math.sin(u * 9 + t) * .07)); }
+      c.stroke(); c.shadowBlur = 0;
+      // Blubbo som studsar och töjs
+      const bt = (t * 1.6) % 1, by = h * .78 - Math.sin(bt * Math.PI) * h * .3, sq = bt < .12 || bt > .88 ? 1.3 : .92;
+      const bx = w * .55;
+      c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(bx, h * .84, 26, 6, 0, 0, 7); c.fill();
+      c.fillStyle = '#3fd9c4'; c.shadowColor = '#3fd9c4'; c.shadowBlur = 12; c.beginPath(); c.ellipse(bx, by - 2, 24 * sq, 24 / sq, 0, 0, 7); c.fill(); c.shadowBlur = 0;
+      c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(bx - 8 * sq, by - 12 / sq, 7, 4, -.5, 0, 7); c.fill();
+      c.fillStyle = '#10132a'; c.beginPath(); c.arc(bx - 7, by - 4, 3, 0, 7); c.arc(bx + 7, by - 4, 3, 0, 7); c.fill();
+      c.strokeStyle = '#10132a'; c.lineWidth = 2; c.beginPath(); c.arc(bx, by + 3, 6, .2, Math.PI - .2); c.stroke();
     },
     grottkrypet(c, w, h, t) {
       const s = 24, cols = Math.ceil(w / s) + 1, rows = Math.ceil(h / s) + 1;
