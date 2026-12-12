@@ -117,7 +117,9 @@ function part(b, p, S, main) {
   k.box(p.x, lo - 0.8, p.z, sx + 0.16, y - lo + 1.1, sz + 0.16, PLINTH, yaw);
   k.box(p.x, by, p.z, sx, wallH, sz, S.wall, yaw, S.roof);
   const F = k.frame(p.x, by, p.z, yaw), ty = by + wallH;
-  if (roofH) k.gable(p.x, ty, p.z, sx, sz, roofH, S.roof, yaw, S.wall, S.barn || S.church ? 0.35 : 0.55);
+  if (roofH && S.hip) hip(k, p.x, ty, p.z, sx, sz, roofH, S.roof, yaw, 0.6);
+  else if (roofH && S.gambrel) gambrel(k, p.x, ty, p.z, sx, sz, roofH, S.roof, yaw, S.wall);
+  else if (roofH) k.gable(p.x, ty, p.z, sx, sz, roofH, S.roof, yaw, S.wall, S.barn || S.church ? 0.35 : 0.55);
   else { k.box(p.x, ty - 0.55, p.z, sx + 0.3, 0.75, sz + 0.3, S.band || sh(S.wall, 0.7), yaw, S.roof); }
   if (S.trim && sx > 3 && !S.barn) for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = F(a * (p.hw - 0.02), 0, c * (p.hl - 0.02)); k.box(q[0], by, q[2], 0.2, wallH, 0.2, S.trim, yaw); }
   // which long wall faces the street?
@@ -132,6 +134,11 @@ function part(b, p, S, main) {
       const q = side === 2 ? F(p.hw + 0.7, -0.3, -u) : F(-p.hw - 0.7, -0.3, u); k.box(q[0], q[1] - 0.6, q[2], 1.4, 0.85, 1.8, [0.6, 0.6, 0.58], yaw);
     }
     if (S.balcony && sz > 9) for (let f = 1; f < S.floors; f++) for (let i = 0; i < nz; i += 2) { const u = (i - (nz - 1) / 2) * gap, q = side === 2 ? F(-p.hw - 0.6, f * S.fh + 0.75, u) : F(p.hw + 0.6, f * S.fh + 0.75, u); k.box(q[0], q[1], q[2], 1.2, 1.0, 2.6, sh(S.wall, 0.78), yaw); }
+    if (S.veranda && main) {   // a glazed veranda on the long wall towards the street: white frame, glass, a low roof
+      const vs = side === 2 ? 1 : -1, u = sz * 0.22, q = F(vs * (p.hw + 1.1), 0, u), VL = Math.min(4.4, sz * 0.45);
+      k.box(q[0], by, q[2], 2.2, 0.5, VL, WHITE, yaw); const g = F(vs * (p.hw + 1.1), 0.5, u); k.box(g[0], g[1], g[2], 2.0, 1.9, VL - 0.2, [0.2, 0.27, 0.33], yaw, null, k.dark);
+      const r = F(vs * (p.hw + 1.1), 2.4, u); k.box(r[0], r[1], r[2], 2.5, 0.18, VL + 0.3, WHITE, yaw, S.roof); addOBox(q[0], q[2], VL / 2, 1.1, p.ang, by + 2.6);
+    }
     if (S.chimney && main && roofH) { const q = F(sx * 0.14, wallH + roofH * 0.45, sz * 0.18); k.box(q[0], q[1], q[2], 0.65, roofH * 0.75 + 0.5, 0.65, [0.5, 0.3, 0.25], yaw); }
   } else if (S.strip) {
     k.windows(p.x, by, p.z, sx, sz, yaw, 1, { fh: 3, gap: S.gap, lit: 0.25, w: 2.6, h: 0.9, y0: wallH - 2.2 });
@@ -166,6 +173,20 @@ function hip(k, x, y, z, sx, sz, h, col, yaw, oh = 0.45) {
   k.g.quad(F(hx, e, hz), F(hx, e, -hz), F(0, h, -r), F(0, h, r), null, col);
   k.g.quad(F(-hx, e, -hz), F(-hx, e, hz), F(0, h, r), F(0, h, -r), null, sh(col, 0.82));
   k.g.tri(F(-hx, e, hz), F(hx, e, hz), F(0, h, r), sh(col, 0.9)); k.g.tri(F(hx, e, -hz), F(-hx, e, -hz), F(0, h, -r), sh(col, 0.9));
+}
+// gambrel roof (brutet tak, the Swedish 1900s-20s farmhouse roof): a steep lower slope and a shallow upper one, ridge along local Z
+function gambrel(k, x, y, z, sx, sz, h, col, yaw, wallCol, oh = 0.4) {
+  const F = k.frame(x, y, z, yaw), hx = sx / 2, hz = sz / 2 + oh, bx = hx * 0.58, bh = h * 0.68, e = -0.25;
+  for (const sd of [1, -1]) {
+    const c = sd > 0 ? col : sh(col, 0.82), A = (a, yy, zz) => F(sd * a, yy, zz);
+    if (sd > 0) { k.g.quad(A(hx + oh * 0.4, e, hz), A(hx + oh * 0.4, e, -hz), A(bx, bh, -hz), A(bx, bh, hz), null, c); k.g.quad(A(bx, bh, hz), A(bx, bh, -hz), A(0, h, -hz), A(0, h, hz), null, sh(c, 1.06)); }
+    else { k.g.quad(A(hx + oh * 0.4, e, -hz), A(hx + oh * 0.4, e, hz), A(bx, bh, hz), A(bx, bh, -hz), null, c); k.g.quad(A(bx, bh, -hz), A(bx, bh, hz), A(0, h, hz), A(0, h, -hz), null, sh(c, 1.06)); }
+  }
+  if (wallCol) for (const zs of [1, -1]) {   // the gable ends: a five-sided wall with a window up in the roof storey
+    const wz = zs * sz / 2, w = sh(wallCol, 0.93), P = (a, yy) => F(a, yy, wz);
+    k.g.tri(P(-hx, 0), P(hx, 0), P(bx, bh), w); k.g.tri(P(-hx, 0), P(bx, bh), P(-bx, bh), w); k.g.tri(P(-bx, bh), P(bx, bh), P(0, h), w);
+    k.pane(F, zs > 0 ? 0 : 1, sz / 2, 0, bh * 0.35, 1.1, 1.2, rnd() < 0.4 ? 'lit' : 'dark');
+  }
 }
 // ground under a footprint (as part() does): the highest corner, with a plinth down to the lowest
 function lmBase(k, p, yaw) {
@@ -224,22 +245,85 @@ function lmTownWing(b, toward) {
   addOBox(p.x, p.z, p.hl, p.hw, p.ang, by + H + 0.5, true); addOBox(t[0], t[2], tw / 2, tw / 2, p.ang, by + TH + 0.6, true); markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
   b.info = { yaw, side, y: by };
 }
+// Gnesta gamla vattentorn (1910s): a round, slightly tapering tower in pale yellow render, a wider tank storey at the top with
+// small windows, a dark dome and a little lantern on it
+function lmWaterTower(b) {
+  const p = b.parts[0], k = kitAt(p.x, p.z), r = Math.min(p.hl, p.hw) * 0.9, y = getH(p.x, p.z) - 0.6, H = 17, TK = 5.2, PALE = [0.9, 0.83, 0.62], DOME = [0.13, 0.16, 0.22];
+  k.cyl(p.x, y - 1, p.z, r + 0.4, r + 0.4, 1.6, [0.55, 0.53, 0.5], 16);                                  // plinth
+  k.cyl(p.x, y + 0.6, p.z, r, r * 0.86, H, PALE, 16, false);                                             // shaft
+  k.cyl(p.x, y + 0.6 + H, p.z, r * 0.86, r * 1.12, 1.0, sh(PALE, 0.9), 16, false);                       // corbel out to the tank
+  k.cyl(p.x, y + 1.6 + H, p.z, r * 1.12, r * 1.12, TK, PALE, 16, false);                                 // tank storey
+  k.cyl(p.x, y + 1.6 + H + TK, p.z, r * 1.2, r * 1.2, 0.35, sh(PALE, 0.8), 16);                          // cornice
+  k.dome(p.x, y + 1.95 + H + TK, p.z, r * 1.15, DOME, 16, 4);
+  const top = y + 1.95 + H + TK + r * 1.15; k.cyl(p.x, top - 0.2, p.z, 0.8, 0.8, 1.3, PALE, 8); k.cyl(p.x, top + 1.1, p.z, 1.0, 0, 1.2, DOME, 8, false);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, rr = r * 1.12 + 0.03, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr; k.box(x, y + 2.8 + H, z, 0.06, 1.3, 0.8, BLACK, -a); }
+  for (const f of [0.35, 0.65]) { const a = 0.6, rr = r * (1 - f * 0.14) + 0.03; k.box(p.x + Math.cos(a) * rr, y + 0.6 + H * f, p.z + Math.sin(a) * rr, 0.06, 1.1, 0.55, BLACK, -a); }
+  { const a = 0.6 + Math.PI, rr = r + 0.03; k.box(p.x + Math.cos(a) * rr, y + 0.6, p.z + Math.sin(a) * rr, 0.08, 2.3, 1.2, [0.3, 0.2, 0.14], -a); }
+  addCircle(p.x, p.z, r, top + 2); markRect(p.x, p.z, p.hl, p.hw, p.ang, 1.2);
+  b.info = { yaw: 0, side: 2, y };
+}
+// Tingshuset: a rendered two-storey house in pale cream with white trim, a dark roof and a small cross gable over the door
+function lmTingshus(b) {
+  const S = { wall: [0.92, 0.86, 0.7], roof: [0.29, 0.3, 0.32], floors: 2, fh: 2.9, wallH: 6.2, roofH: 0, trim: WHITE, win: 0.5, chimney: true, door: true, gap: 3.0 };
+  let info = null;
+  b.parts.forEach((p, i) => { S.roofH = clamp(p.hw * 2 * 0.36, 2, 3.6); const r = part(b, p, S, i === 0); if (i === 0) info = r; });
+  const p = b.parts[0], k = kitAt(p.x, p.z), yaw = info.yaw, by = info.y + 0.3, sg = info.side === 2 ? 1 : -1, F = k.frame(p.x, by, p.z, yaw), q = F(sg * (p.hw - 1.2), S.wallH, 0);
+  k.box(q[0], q[1], q[2], 2.6, 1.7, 5.4, S.wall, yaw); k.gable(q[0], q[1] + 1.7, q[2], 5.4, 2.6, 1.9, S.roof, yaw + Math.PI / 2, S.wall, 0.35);
+  const W = k.frame(q[0], q[1], q[2], yaw); k.pane(W, sg > 0 ? 2 : 3, 1.3, 0, 0.3, 1.1, 1.2, 'dark'); k.pane(W, sg > 0 ? 2 : 3, 1.28, 0, 0.2, 1.4, 1.45, WHITE);
+  b.info = info;
+}
 // The real buildings that get a landmark model: [x, z] of the footprint's middle (as in the map data), builder
 const LANDMARKS = [
   [[-3101.8, -989.7], lmStation],
   [[-3441.1, -1008.0], lmTownHall],
   [[-3416.8, -986.3], b => lmTownWing(b, [-3441.1, -1008.0])],
+  [[-2787.2, -694.2], lmWaterTower],
+  [[-3073.5, -752.2], lmTingshus],
 ];
 for (const [[x, z], fn] of LANDMARKS) { let best = null, bd = 6 * 6; for (const b of B) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < bd) { bd = d; best = b; } } if (best) { best.lm = fn; for (const q of best.parts) markRect(q.x, q.z, q.hl, q.hw, q.ang, 2); } }   // (their lots are taken before the game's shops look for one)
+
+// Streets done house by house after Street View: [x, z] of the footprint's middle (as in the map data), the look that replaces
+// the random one (the random style is still drawn first, so every other house keeps its look)
+const BEIGE = [0.8, 0.73, 0.58], TEGEL_B = [0.46, 0.26, 0.18], CONC = [0.42, 0.43, 0.45], PALEG = [0.84, 0.85, 0.85];
+const VILLA70 = { wall: BEIGE, roof: TEGEL_B, hip: true, floors: 1, wallH: 2.9, roofH: 1.6, trim: [0.36, 0.26, 0.2], chimney: false };   // 60s-70s one-storey villa: light wood, brown tiled hip roof
+const LOOKS = [
+  // Alpvägen, Mölnbo: a narrow lane in the trees
+  [[2891.7, -1260.4], VILLA70],
+  [[2889.4, -1252.9], { wall: BEIGE, roof: TEGEL_B, trim: null, garage: true }],
+  [[2883.8, -1276.2], { wall: FALU, roof: CONC, floors: 1, wallH: 3.0, roofH: 2.0, trim: WHITE, veranda: true, chimney: false }],   // nr 21: red, white trim, glazed veranda
+  [[2866.8, -1240.4], { ...VILLA70, wall: [0.86, 0.8, 0.62] }],
+  [[2908.9, -1240.2], { ...VILLA70, wall: [0.62, 0.56, 0.46] }],
+  [[2939.9, -1242.5], { ...VILLA70 }],
+  [[3057.2, -1321.1], { wall: FALU, roof: BLACK, floors: 2, wallH: 5.2, roofH: 2.6, trim: WHITE, chimney: true }],   // red 1½-storey among fruit trees
+  [[3198.3, -1284.9], { wall: PALEG, roof: SLATE, floors: 3, wallH: 3 * 2.9 + 0.5, roofH: 1.2, balcony: false }],   // the pale three-storey block at the Fjällvägen corner
+  [[3214.2, -1361.5], { wall: [0.9, 0.9, 0.88], roof: CONC, floors: 2, wallH: 5.6, roofH: 2.2, trim: [0.4, 0.42, 0.45], chimney: false }],
+  // Alpgatan, Gnesta: old wooden houses in orchards along a narrow lane south of Höjdgatan (in the map data the lane is part of Höjdgatan)
+  [[-3071.3, -700.6], { wall: [0.9, 0.72, 0.26], roof: [0.55, 0.56, 0.58], gambrel: true, floors: 2, wallH: 5.4, roofH: 3.4, trim: WHITE, chimney: false }],   // nr 2: yellow, gambrel roof
+  [[-3087.8, -666.1], { wall: [0.36, 0.14, 0.11], roof: [0.68, 0.29, 0.17], floors: 2, wallH: 5.2, roofH: 2.8, trim: WHITE, chimney: true }],   // nr 5: dark red-brown cottage, red tiles
+  [[-3089.4, -642.2], { wall: [0.93, 0.91, 0.84], roof: [0.68, 0.29, 0.17], floors: 2, wallH: 5.2, roofH: 2.6, trim: [0.5, 0.5, 0.5], chimney: true }],   // white house, red tiles
+  [[-3045.9, -647.7], { wall: FALU, roof: [0.72, 0.33, 0.2], floors: 2, wallH: 5.2, roofH: 3.0, trim: WHITE, chimney: true }],   // falu red 1½-storey at the corner
+  [[-3056.1, -669.6], { wall: WHITE, roof: [0.68, 0.29, 0.17], floors: 1, wallH: 2.8, roofH: 1.8, trim: null, chimney: false }],
+  [[-3036.5, -673.1], { wall: [0.3, 0.2, 0.17], roof: BLACK, floors: 1, wallH: 2.9, roofH: 2.0, trim: WHITE, chimney: false }],   // dark brown with a white door
+  [[-3092.5, -692.5], { wall: [0.88, 0.75, 0.35], roof: [0.68, 0.29, 0.17], trim: WHITE }],   // little yellow house at the back
+];
+// Alpgatan's tall hedges along the east side of the lane (gaps for the driveways)
+const HEDGES = [[[-3062.5, -648], [-3060.0, -662]], [[-3059.6, -668], [-3056.8, -688]], [[-3056.5, -694], [-3055.8, -704]]];
+for (const [[x, z], st] of LOOKS) { let best = null, bd = 4 * 4; for (const b of B) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < bd) { bd = d; best = b; } } if (best) best.st = st; }
 
 function buildings(C) {
   for (const b of B) {
     if (b.off) continue;
-    const S = styleOf(b); let info = null;
+    let S = styleOf(b); let info = null;
+    if (b.st) S = { ...S, ...b.st };
     if (b.clear) { b.off = true; continue; }   // (on a GN_CLEAR lot: its style is still drawn, so the shared random stream stays the same)
     if (b.lm) { b.lm(b, C); b.S = S; continue; }
     b.parts.forEach((p, i) => { const r = part(b, p, S, i === 0); if (i === 0) info = r; });
     b.info = info; b.S = S;
+  }
+  for (const [[ax, az], [bx2, bz2]] of HEDGES) {
+    const mx = (ax + bx2) / 2, mz = (az + bz2) / 2, L = Math.hypot(bx2 - ax, bz2 - az), a = Math.atan2(bz2 - az, bx2 - ax), k = kitAt(mx, mz), y = Math.min(getH(ax, az), getH(bx2, bz2)) - 0.3;
+    for (let i = 0; i < 3; i++) k.box(mx, y + i * 0.85, mz, 1.3 - i * 0.12, 0.95, L - i * 0.3, sh([0.24, 0.42, 0.19], 0.9 + i * 0.07), Math.PI / 2 - a);
+    addOBox(mx, mz, L / 2, 0.65, a, y + 2.7); markRect(mx, mz, L / 2, 0.65, a, 0.3);
   }
   // driveways: a car, sometimes a bike, beside every fifth house or so
   const CARS = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup', 'van', 'muscle', 'sport', 'motorcycle', 'quad'];
@@ -319,7 +403,8 @@ function gameplay(C) {
     C.SPOTS.police = C.SPOTS.police || { x: L.x + fx * 10, z: L.z + fz * 10 };
   }
   host(C, { type: 'kiosk', name: 'Stationskiosken', cfg: 'Kiosken Gamla stan', at: press, w: 7, d: 6, style: STYLE.brick });
-  host(C, { type: 'butik', name: 'Torgbutiken', cfg: 'Centrumbutiken', at: coop, w: 22, d: 16, floors: 2, style: STYLE.brickTan });
+  const torg = host(C, { type: 'butik', name: 'Torgbutiken', cfg: 'Centrumbutiken', at: coop, w: 22, d: 16, floors: 2, style: STYLE.stucco });
+  if (torg) { const k = kitAt(torg.cx, torg.cz), top = torg.Y + GF + 2 * FLOOR + 0.15, lx = torg.hx >= torg.hz; hip(k, torg.cx, top, torg.cz, 2 * Math.min(torg.hx, torg.hz) + 0.6, 2 * Math.max(torg.hx, torg.hz) + 0.6, 3.4, [0.42, 0.27, 0.19], lx ? Math.PI / 2 : 0, 0.3); k.box(torg.cx + torg.hx * 0.3, top + 1, torg.cz - torg.hz * 0.3, 0.8, 3.4, 0.8, [0.55, 0.3, 0.22]); }   // the yellow corner house at the square has a brown hipped roof
   host(C, { type: 'butik', name: 'Storgatans livs', cfg: 'Hörnbutiken', at: ica, w: 22, d: 15, style: STYLE.stucco });
   host(C, { type: 'butik', name: 'Dansutbutiken', cfg: 'Kvartersbutiken', at: hemkop, w: 24, d: 16, style: STYLE.concrete });
   host(C, { type: 'butik', name: 'Bolagsbutiken', cfg: 'Villabutiken', at: sys, w: 16, d: 12, style: STYLE.stone });
@@ -385,6 +470,15 @@ function overlays(C, scene) {
     k.box(mx, y - 1.5, mz, w, 2.02, L, [0.62, 0.62, 0.6], yaw, [0.7, 0.7, 0.68]); k.box(mx, y + 0.52, mz, w - 0.5, 0.012, L - 0.5, [0.85, 0.85, 0.82], yaw);
     addOBox(mx, mz, L / 2, w / 2, Math.atan2(z1 - z0, x1 - x0), y + 0.52, true); markRect(mx, mz, L / 2, w / 2, Math.atan2(z1 - z0, x1 - x0), 0.5);
     for (let t = 12; t < L - 6; t += 24) { const px = x0 + (x1 - x0) * t / L, pz = z0 + (z1 - z0) * t / L; C.prop('bench', px, pz, yaw + Math.PI / 2, 1, y + 0.52); C.prop('streetlight', px + (x1 - x0) / L * 6, pz + (z1 - z0) / L * 6, yaw + Math.PI / 2, 0.8, y + 0.52); }
+    // glass shelters with a flat roof (as on the platforms in Mölnbo and Gnesta), between the benches
+    if (w > 3) for (const f of L > 70 ? [0.3, 0.7] : [0.5]) {
+      const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f, F = k.frame(px, y + 0.52, pz, yaw), SW = 1.5, SL = 5.2, STEEL = [0.24, 0.26, 0.28];
+      for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = F(a * SW / 2, 0, c * SL / 2); k.box(q[0], q[1], q[2], 0.1, 2.45, 0.1, STEEL, yaw); }
+      const r = F(0, 2.45, 0); k.box(r[0], r[1], r[2], SW + 0.5, 0.14, SL + 0.4, STEEL, yaw, [0.33, 0.35, 0.37]);
+      const g = F(-SW / 2, 0.15, 0); k.box(g[0], g[1], g[2], 0.04, 2.2, SL - 0.1, [0.2, 0.27, 0.33], yaw, null, k.dark);
+      for (const c of [-1, 1]) { const e = F(0, 0.15, c * SL / 2); k.box(e[0], e[1], e[2], SW - 0.1, 2.2, 0.04, [0.2, 0.27, 0.33], yaw, null, k.dark); }
+      addOBox(px, pz, SL / 2, SW / 2, Math.atan2(z1 - z0, x1 - x0), y + 2.6);
+    }
   }
   // footpaths and cycle paths, which the pedestrians walk along
   const gp = new Geo(), ends = new Map();
@@ -520,6 +614,8 @@ export const GN_LABELS = [...AREAS.map(a => [a.name === 'Gnesta centrum' ? 'Gnes
 export function gnPlaceAt(x, z) {
   const air = inAirport(x, z); if (air) return air.name;
   if (getH(x, z) < -0.3) { let b = '', bd = 2600; for (const l of GD.lakes) { const d = Math.hypot(l[1] - x, l[2] - z); if (d < bd) { bd = d; b = l[0]; } } return b; }
+  // the lane north from the bend in Höjdgatan is Alpgatan (the map data has it as part of Höjdgatan)
+  if (x > -3075 && x < -3050 && z > -712 && z < -642 && nearNode(x, z, 9)) return 'Alpgatan';
   const st = nearNode(x, z, 9, n => !!roads[n.road].name); if (st) return roads[st.road].name;   // on a named street
   let best = '', bd = 1e9; for (const a of AREAS) { const d = Math.hypot(a.x - x, a.z - z) - a.r; if (d < 0 && d < bd) { bd = d; best = a.name; } }
   return best;
