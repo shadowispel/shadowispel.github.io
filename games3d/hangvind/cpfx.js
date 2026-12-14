@@ -58,7 +58,7 @@ export class CheckpointFX {
     // 1) Chockvågor längs marken
     for (let k = 0; k < 4; k++) {
       const mat = new THREE.MeshBasicMaterial({ color: k % 2 ? ORANGE : CYAN, transparent: true, opacity: 0, side: THREE.DoubleSide,
-        depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+        depthWrite: false, blending: THREE.NormalBlending, fog: false, toneMapped: false });
       const m = new THREE.Mesh(this.ringGeo, mat);
       m.rotation.x = -Math.PI / 2; m.position.copy(pos).y += 0.08 + k * 0.02;
       const delay = k * 0.14;
@@ -76,15 +76,15 @@ export class CheckpointFX {
       const a = a0 + Math.PI / 6 + k * Math.PI / 3, delay = k * 0.06;
       const px = head.x + Math.cos(a) * ringR, pz = head.z + Math.sin(a) * ringR;
       const glowMat = new THREE.MeshBasicMaterial({ color: k % 2 ? ORANGE : (final ? GOLD : CYAN), transparent: true, opacity: 0, side: THREE.DoubleSide,
-        depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+        depthWrite: false, blending: THREE.NormalBlending, fog: false, toneMapped: false });
       const glow = new THREE.Mesh(this.beamGeo, glowMat); glow.position.set(px, pos.y, pz);
       add(glow, t => {
         const u = t - delay, up = easeOut(clamp01(u / 0.3)), fade = 1 - clamp01((u - 0.6) / 1.4);
         glow.visible = u > 0;
         const w = 0.28 + 0.08 * Math.sin(u * 25) * fade;
-        glow.scale.set(w, 0.1 + up * 90, w); glowMat.opacity = 0.55 * fade;
+        glow.scale.set(w, 0.1 + up * 90, w); glowMat.opacity = 0.6 * fade;
       });
-      const coreMat = glowMat.clone(); coreMat.color = WHITE.clone();
+      const coreMat = glowMat.clone(); coreMat.color = new THREE.Color(k % 2 ? 0xffe0b0 : 0xc8fff8);
       const core = new THREE.Mesh(this.beamGeo, coreMat); core.position.set(px, pos.y, pz);
       add(core, t => {
         const u = t - delay, up = easeOut(clamp01(u / 0.25)), fade = 1 - clamp01((u - 0.4) / 1.1);
@@ -104,7 +104,7 @@ export class CheckpointFX {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
     const pmat = new THREE.PointsMaterial({ size: 0.22, map: this.dot, vertexColors: true, transparent: true, depthWrite: false,
-      blending: THREE.AdditiveBlending, fog: false, toneMapped: false, sizeAttenuation: true });
+      blending: THREE.NormalBlending, fog: false, toneMapped: false, sizeAttenuation: true });
     const pts = new THREE.Points(geo, pmat); pts.frustumCulled = false;
     add(pts, (t, dt) => {
       for (let i = 0; i < N; i++) {
