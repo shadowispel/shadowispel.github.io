@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spelhallen</title>
-<meta name="description" content="Spelhallen – tio stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld, VR-fysiklek och mer.">
+<meta name="description" content="Spelhallen – elva stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld, VR-klättring, VR-fysiklek och mer.">
 <link rel="stylesheet" href="shared.css">
 <style>
   .hero {
@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Tio stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Elva stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 13</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 14</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -177,7 +177,10 @@
       feat: ['VR', 'Två hjältar', 'Nätsvingning', 'Volter & dyk', 'Upplevelser', 'Online'] },
     { id: 'fysiklek', name: 'Blubbos Fysiklek', genre: 'VR-lekplats', emoji: '🎨', c: '#3fd9c4', bg: '#0b0f24', vr: true,
       desc: 'Lek med fysik i VR: rita saker i luften, töj och kasta maskoten Blubbo, ställ upp dominobrickor, skapa svarta hål och vänd på gravitationen. Kräver VR-headset (t.ex. Meta Quest) – andra kan titta på live från dator eller mobil.',
-      feat: ['VR', '3 världar', 'Rita i luften', 'Svarta hål', 'Titta på live'] }
+      feat: ['VR', '3 världar', 'Rita i luften', 'Svarta hål', 'Titta på live'] },
+    { id: 'hangvind', name: 'Hängvind', genre: 'VR-klättring', emoji: '🧗', c: '#ffa040', bg: '#1b2233',
+      desc: 'Slå och dra dig uppåt bara med armarna – från Skrotgården genom sju zoner till Omloppsskrot 1600 meter upp. Greppa kanter och rör, kasta dig mellan plattformarna och slå ditt höjdrekord. Gjort för VR, funkar även med mus på datorn.',
+      feat: ['VR & dator', '7 zoner', '1600 m upp', 'Checkpoints', 'Hardcore', 'Höjdrekord'] }
   ];
 
   const grid3d = document.getElementById('grid3d');
@@ -245,7 +248,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-')).forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k === 'hangvind.save').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }
@@ -592,6 +595,32 @@
       c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(bx - 8 * sq, by - 12 / sq, 7, 4, -.5, 0, 7); c.fill();
       c.fillStyle = '#10132a'; c.beginPath(); c.arc(bx - 7, by - 4, 3, 0, 7); c.arc(bx + 7, by - 4, 3, 0, 7); c.fill();
       c.strokeStyle = '#10132a'; c.lineWidth = 2; c.beginPath(); c.arc(bx, by + 3, 6, .2, Math.PI - .2); c.stroke();
+    },
+    hangvind(c, w, h, t) {
+      // solnedgångshimmel som blir rymd högst upp
+      const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0b1030'); sky.addColorStop(.45, '#3a3f78'); sky.addColorStop(.8, '#e08a5a'); sky.addColorStop(1, '#ffc07a'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 24; i++) { c.fillStyle = `rgba(255,255,255,${.3 + .3 * Math.sin(t * 2 + i)})`; c.fillRect((i * 53) % w, (i * 29) % (h * .35), 1.5, 1.5); }
+      // skrottornet scrollar nedåt medan man klättrar
+      const sc = (t * 26) % 60;
+      for (let i = -1; i < 7; i++) {
+        const y = h - i * 60 + sc - 40, x = w * (.3 + .18 * Math.sin(i * 1.7)), pw = w * (.16 + .06 * ((i * 7) % 3));
+        c.fillStyle = i % 3 === 0 ? '#6b4a32' : i % 3 === 1 ? '#7a8088' : '#8a5a3a'; c.fillRect(x, y, pw, 9);
+        c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(x, y, pw, 2);
+        c.strokeStyle = '#4a5058'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + pw * .5, y + 9); c.lineTo(x + pw * .5, y + 60); c.stroke();
+      }
+      // klättraren: två händer som växelvis greppar och drar
+      const cx = w * .62, cy = h * .58, ph = Math.sin(t * 3.2);
+      c.strokeStyle = '#2a3048'; c.lineWidth = 5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx - 16, cy - 34 - ph * 10); c.moveTo(cx, cy); c.lineTo(cx + 16, cy - 34 + ph * 10); c.stroke();
+      c.fillStyle = '#40f0e0'; c.shadowColor = '#40f0e0'; c.shadowBlur = 10; c.beginPath(); c.arc(cx - 16, cy - 36 - ph * 10, 6, 0, 7); c.fill();
+      c.fillStyle = '#ffa040'; c.shadowColor = '#ffa040'; c.beginPath(); c.arc(cx + 16, cy - 36 + ph * 10, 6, 0, 7); c.fill(); c.shadowBlur = 0;
+      c.fillStyle = '#2a3048'; c.beginPath(); c.arc(cx, cy + 4, 11, 0, 7); c.fill();
+      // vindlinjer
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.beginPath();
+      for (let i = 0; i < 7; i++) { const y = (i * 41 + t * 30) % h, x = ((i * 97 - t * 260) % (w + 60) + w + 60) % (w + 60) - 30; c.moveTo(x, y); c.lineTo(x + 26, y); }
+      c.stroke();
+      // höjdmätare
+      c.font = 'bold ' + Math.round(h * .1) + 'px sans-serif'; c.fillStyle = '#ffd08a'; c.textAlign = 'right'; c.fillText(Math.floor(400 + (t * 37) % 1200) + ' m', w - 14, h * .14); c.textAlign = 'left';
     },
     grottkrypet(c, w, h, t) {
       const s = 24, cols = Math.ceil(w / s) + 1, rows = Math.ceil(h / s) + 1;
