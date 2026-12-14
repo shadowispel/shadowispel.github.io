@@ -23,14 +23,18 @@ function bannerTexture(num, total, zone, final) {
   g.lineWidth = 10; g.strokeStyle = '#40f0e0'; g.shadowColor = '#40f0e0'; g.shadowBlur = 40; g.stroke(); g.shadowBlur = 0;
   // stor rubrik med gradient och glöd
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '900 150px system-ui, sans-serif';
+  const title = final ? 'TOPPEN!' : 'CHECKPOINT!';
+  let fs = 150; g.font = `900 ${fs}px system-ui, sans-serif`;
+  while (g.measureText(title).width > 840 && fs > 60) { fs -= 4; g.font = `900 ${fs}px system-ui, sans-serif`; }
   const gr = g.createLinearGradient(0, 70, 0, 230); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#9ffcf2'); gr.addColorStop(1, '#40f0e0');
   g.shadowColor = '#40f0e0'; g.shadowBlur = 50; g.fillStyle = gr;
-  g.fillText(final ? 'TOPPEN!' : 'CHECKPOINT!', 512, 165);
+  g.fillText(title, 512, 165);
   g.shadowBlur = 0;
   // underrad
-  g.font = '800 62px system-ui, sans-serif'; g.fillStyle = '#ffd08a';
-  g.fillText(final ? zone : `${num} / ${total}  ·  ${zone}`, 512, 295);
+  const sub = final ? zone : `${num} / ${total}  ·  ${zone}`;
+  let fs2 = 62; g.font = `800 ${fs2}px system-ui, sans-serif`;
+  while (g.measureText(sub).width > 860 && fs2 > 30) { fs2 -= 2; g.font = `800 ${fs2}px system-ui, sans-serif`; }
+  g.fillStyle = '#ffd08a'; g.fillText(sub, 512, 295);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -43,6 +47,7 @@ export class CheckpointFX {
     this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 16), new THREE.MeshBasicMaterial({
       color: CYAN, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.flash.renderOrder = 999; this.flash.visible = false; this.flashT = 1;
+    this.flashPeak = 0.3;
   }
 
   // pos = checkpointens mitt (plattformens ovansida), head = huvudets världsposition, fwd = blickriktning
@@ -65,26 +70,32 @@ export class CheckpointFX {
         mat.opacity = (1 - u) * 0.95;
       });
     }
-    // 2) Ljuspelare som skjuter upp
-    const beamMat = new THREE.MeshBasicMaterial({ color: final ? GOLD : CYAN, transparent: true, opacity: 0, side: THREE.DoubleSide,
-      depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
-    const beam = new THREE.Mesh(this.beamGeo, beamMat); beam.position.copy(pos);
-    add(beam, t => {
-      const up = easeOut(clamp01(t / 0.35)), fade = 1 - clamp01((t - 0.5) / 1.6);
-      beam.scale.set(1.4 + 0.6 * Math.sin(t * 20) * fade, 0.1 + up * 140, 1.4 + 0.6 * Math.sin(t * 20) * fade);
-      beamMat.opacity = 0.75 * fade;
-    });
-    const coreMat = beamMat.clone(); coreMat.color = WHITE.clone();
-    const core = new THREE.Mesh(this.beamGeo, coreMat); core.position.copy(pos);
-    add(core, t => {
-      const up = easeOut(clamp01(t / 0.3)), fade = 1 - clamp01((t - 0.3) / 1.2);
-      core.scale.set(0.45, 0.1 + up * 140, 0.45); coreMat.opacity = fade;
-    });
+    // 2) Sex ljuspelare som skjuter upp i en ring RUNT spelaren (aldrig på en, så att bilden inte blir vit)
+    const ringR = 4.2, a0 = Math.atan2(fwd.z, fwd.x);
+    for (let k = 0; k < 6; k++) {
+      const a = a0 + Math.PI / 6 + k * Math.PI / 3, delay = k * 0.06;
+      const px = head.x + Math.cos(a) * ringR, pz = head.z + Math.sin(a) * ringR;
+      const glowMat = new THREE.MeshBasicMaterial({ color: k % 2 ? ORANGE : (final ? GOLD : CYAN), transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+      const glow = new THREE.Mesh(this.beamGeo, glowMat); glow.position.set(px, pos.y, pz);
+      add(glow, t => {
+        const u = t - delay, up = easeOut(clamp01(u / 0.3)), fade = 1 - clamp01((u - 0.6) / 1.4);
+        glow.visible = u > 0;
+        const w = 0.28 + 0.08 * Math.sin(u * 25) * fade;
+        glow.scale.set(w, 0.1 + up * 90, w); glowMat.opacity = 0.55 * fade;
+      });
+      const coreMat = glowMat.clone(); coreMat.color = WHITE.clone();
+      const core = new THREE.Mesh(this.beamGeo, coreMat); core.position.set(px, pos.y, pz);
+      add(core, t => {
+        const u = t - delay, up = easeOut(clamp01(u / 0.25)), fade = 1 - clamp01((u - 0.4) / 1.1);
+        core.visible = u > 0; core.scale.set(0.08, 0.1 + up * 90, 0.08); coreMat.opacity = fade;
+      });
+    }
 
     // 3) Gnistfontän som virvlar uppåt runt spelaren
     const N = 220, geo = new THREE.BufferGeometry(), P = new Float32Array(N * 3), C = new Float32Array(N * 3), vel = [], ang = [];
     for (let i = 0; i < N; i++) {
-      const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 1.6;
+      const a = Math.random() * Math.PI * 2, r = 1.3 + Math.random() * 1.5;
       P[i * 3] = pos.x + Math.cos(a) * r; P[i * 3 + 1] = pos.y + Math.random() * 0.4; P[i * 3 + 2] = pos.z + Math.sin(a) * r;
       ang.push([a, r, 1.5 + Math.random() * 2.5]);
       vel.push(3 + Math.random() * 9);
@@ -143,7 +154,7 @@ export class CheckpointFX {
       this.flashT += dt / 0.45;
       this.flash.visible = this.flashT < 1;
       this.flash.position.copy(head);
-      this.flash.material.opacity = 0.45 * Math.pow(1 - clamp01(this.flashT), 2);
+      this.flash.material.opacity = this.flashPeak * Math.pow(1 - clamp01(this.flashT), 2);
     }
   }
 }

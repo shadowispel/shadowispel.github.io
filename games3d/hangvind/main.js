@@ -14,7 +14,7 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const VR_GROUND_BELOW_EYES = 0.6;
 // Höj numret vid varje uppdatering – syns i menyn och på handleden i VR, så att man ser att nya versionen har kommit.
 // OBS: höj även "version" i version.json till samma nummer, annars får spelarna ingen avisering.
-const VERSION = 5, VERSION_NOTE = 'cool checkpoint-animation';
+const VERSION = 6, VERSION_NOTE = 'snyggare checkpoint-animation';
 document.getElementById('ver').textContent = `Version ${VERSION} · ${VERSION_NOTE}`;
 // Spelarens höjd i banan: i VR räknas den från huvudet, på datorn från riggen.
 const playerY = () => (loco && loco.headBody > 0 ? inp.head.y - loco.headBody : rig.position.y);
