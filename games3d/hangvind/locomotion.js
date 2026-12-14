@@ -99,9 +99,9 @@ export class Locomotion {
     this.vel = new V3(); this.hands = [makeHand(), makeHand()];
     this.cands = []; this.hist = []; this.events = [];
     this.grounded = false; this.groundCol = null; this.speed = 0;
-    // I VR står kroppen så här mycket "ner i" marken, så att det digitala golvet ligger en bit över det riktiga
-    // och händerna når marken innan handkontrollen slår i golvet. 0 på datorn.
-    this.floorLift = 0;
+    // VR: ingen kropp med ben. Kroppen sitter fast under huvudet och marken hamnar alltid så här långt under ögonen,
+    // helt oberoende av ditt riktiga golv (som i gorilla-klätterspel). 0 = skrivbordsläget, där fötterna står på riggens golv.
+    this.headBody = 0;
   }
 
   resolveSphere(p, r, outN) {
@@ -238,7 +238,8 @@ export class Locomotion {
     const wasGrounded = this.grounded;
     this.grounded = false; this.groundCol = null;
     _head.copy(inp.head).add(rig).sub(_s);
-    _p.set(_head.x, Math.min(rig.y + this.floorLift + FEET_R, _head.y - 0.1), _head.z);
+    if (this.headBody > 0) _p.set(_head.x, _head.y - (this.headBody - FEET_R), _head.z);
+    else _p.set(_head.x, Math.min(rig.y + FEET_R, _head.y - 0.1), _head.z);
     _f.copy(_p);
     const fc = this.resolveSphere(_p, FEET_R, _n2);
     if (fc) {
@@ -293,7 +294,8 @@ export class Locomotion {
     this.rig.rotation.y = yaw;
     _d.set(headLocal.x, 0, headLocal.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
     this.rig.position.copy(pos).sub(_d);
-    this.rig.position.y -= this.floorLift;
+    // VR: lägg huvudet på rätt höjd över platsen, oavsett hur högt ditt riktiga huvud sitter
+    if (this.headBody > 0) this.rig.position.y = pos.y + this.headBody - headLocal.y;
     this.vel.set(0, 0, 0); this.hist.length = 0;
     for (const h of this.hands) { this.release(h); h.init = false; }
   }

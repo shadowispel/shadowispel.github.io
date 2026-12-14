@@ -9,8 +9,10 @@ const SEED = 20261214;
 const SH = window.Spelhallen || null;
 if (SH) SH.init('hangvind');
 const DEBUG = new URLSearchParams(location.search).has('debug');
-// Det digitala golvet ligger 15 cm över ditt riktiga golv i VR, så att du når marken utan att slå i golvet.
-const VR_FLOOR_LIFT = 0.15;
+// VR: marken ligger alltid så här långt under ögonen (ungefär en hängande armlängd), oberoende av ditt riktiga golv.
+const VR_GROUND_BELOW_EYES = 0.6;
+// Spelarens höjd i banan: i VR räknas den från huvudet, på datorn från riggen.
+const playerY = () => (loco && loco.headBody > 0 ? inp.head.y - loco.headBody : rig.position.y);
 const submitBest = () => { if (SH && save.best >= 1) SH.submit('hangvind', Math.floor(save.best)); };
 const V3 = THREE.Vector3;
 const $ = id => document.getElementById(id);
@@ -281,7 +283,7 @@ function respawn() { lastSec = -1; teleportTo(level.checkpoints[save.hardcore ? 
 const fmt = s => { const m = Math.floor(s / 60), x = Math.floor(s % 60); return `${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`; };
 
 function gameLogic(dt) {
-  const y = rig.position.y, head = inp.head;
+  const y = playerY(), head = inp.head;
   runTime += dt;
   if (desk.on && desk.fly) { if ((hudTimer -= dt) <= 0) { hudTimer = 0.25; drawHud(); } return; } // debug-flyg ger inga rekord
   if (save.hardcore) {
@@ -319,7 +321,7 @@ function gameLogic(dt) {
 let maxRun = 0, hemiBase = 0.6, lastSec = -1;
 
 function drawHud() {
-  const y = Math.max(0, rig.position.y), zi = zoneIndex(y);
+  const y = Math.max(0, playerY()), zi = zoneIndex(y);
   const c = hudCtx;
   c.clearRect(0, 0, 256, 128);
   c.fillStyle = 'rgba(12,18,32,0.78)'; c.beginPath(); c.roundRect(2, 2, 252, 124, 18); c.fill();
@@ -333,7 +335,7 @@ function drawHud() {
 
 const fogA = new THREE.Color(), fogB = new THREE.Color();
 function visuals(dt) {
-  const y = rig.position.y;
+  const y = playerY();
   for (let i = 0; i < 2; i++) {
     const h = loco.hands[i], m = handMeshes[i];
     m.visible = h.init;
@@ -395,7 +397,7 @@ function frame() {
     else { camera.getWorldPosition(inp.head); }
     // Göm bara det dimman redan döljer helt (~98 % dimma).
     const cull = 2.0 / scene.fog.density;
-    level.update(elapsed, rig.position.y, cull, rig.position.x, rig.position.z);
+    level.update(elapsed, playerY(), cull, rig.position.x, rig.position.z);
     if (running) {
       loco.update(dt, inp);
       handleEvents();
@@ -411,16 +413,15 @@ renderer.setAnimationLoop(frame);
 function pause() { running = false; $('menu').classList.remove('hidden'); persist(); submitBest(); }
 function startDesktop() {
   desk.on = true; running = true; $('menu').classList.add('hidden');
-  if (loco.floorLift) { rig.position.y += loco.floorLift; loco.floorLift = 0; }
   sfx.start(); canvas.requestPointerLock?.()?.catch?.(() => {}); clock.getDelta();
 }
 async function startVR() {
   const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
   await renderer.xr.setSession(session);
   desk.on = false; running = true; $('menu').classList.add('hidden');
-  loco.floorLift = VR_FLOOR_LIFT;
+  loco.headBody = VR_GROUND_BELOW_EYES;
   sfx.start(); respawn();
-  session.addEventListener('end', () => { pause(); camera.position.set(0, 1.6, 0); rig.position.y += loco.floorLift; loco.floorLift = 0; });
+  session.addEventListener('end', () => { pause(); loco.headBody = 0; camera.position.set(0, 1.6, 0); respawn(); });
 }
 
 async function init() {
