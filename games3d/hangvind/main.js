@@ -9,6 +9,8 @@ const SEED = 20261214;
 const SH = window.Spelhallen || null;
 if (SH) SH.init('hangvind');
 const DEBUG = new URLSearchParams(location.search).has('debug');
+// Det digitala golvet ligger 15 cm över ditt riktiga golv i VR, så att du når marken utan att slå i golvet.
+const VR_FLOOR_LIFT = 0.15;
 const submitBest = () => { if (SH && save.best >= 1) SH.submit('hangvind', Math.floor(save.best)); };
 const V3 = THREE.Vector3;
 const $ = id => document.getElementById(id);
@@ -409,14 +411,16 @@ renderer.setAnimationLoop(frame);
 function pause() { running = false; $('menu').classList.remove('hidden'); persist(); submitBest(); }
 function startDesktop() {
   desk.on = true; running = true; $('menu').classList.add('hidden');
+  if (loco.floorLift) { rig.position.y += loco.floorLift; loco.floorLift = 0; }
   sfx.start(); canvas.requestPointerLock?.()?.catch?.(() => {}); clock.getDelta();
 }
 async function startVR() {
   const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
   await renderer.xr.setSession(session);
   desk.on = false; running = true; $('menu').classList.add('hidden');
+  loco.floorLift = VR_FLOOR_LIFT;
   sfx.start(); respawn();
-  session.addEventListener('end', () => { pause(); camera.position.set(0, 1.6, 0); });
+  session.addEventListener('end', () => { pause(); camera.position.set(0, 1.6, 0); rig.position.y += loco.floorLift; loco.floorLift = 0; });
 }
 
 async function init() {
