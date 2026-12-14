@@ -11,6 +11,9 @@ if (SH) SH.init('hangvind');
 const DEBUG = new URLSearchParams(location.search).has('debug');
 // VR: marken ligger alltid så här långt under ögonen (ungefär en hängande armlängd), oberoende av ditt riktiga golv.
 const VR_GROUND_BELOW_EYES = 0.6;
+// Höj numret vid varje uppdatering – syns i menyn och på handleden i VR, så att man ser att nya versionen har kommit.
+const VERSION = 3, VERSION_NOTE = 'marken följer huvudet i VR';
+document.getElementById('ver').textContent = `Version ${VERSION} · ${VERSION_NOTE}`;
 // Spelarens höjd i banan: i VR räknas den från huvudet, på datorn från riggen.
 const playerY = () => (loco && loco.headBody > 0 ? inp.head.y - loco.headBody : rig.position.y);
 const submitBest = () => { if (SH && save.best >= 1) SH.submit('hangvind', Math.floor(save.best)); };
@@ -328,6 +331,7 @@ function drawHud() {
   c.fillStyle = '#40f0e0'; c.fillRect(14, 112, 228 * Math.min(1, y / TOP), 6);
   c.fillStyle = '#fff'; c.font = 'bold 46px ui-monospace, monospace'; c.fillText(`${y.toFixed(0)} m`, 14, 52);
   c.font = '22px ui-monospace, monospace'; c.fillStyle = '#ffd08a'; c.fillText(fmt(runTime), 170, 34);
+  c.font = 'bold 16px system-ui'; c.fillStyle = '#40f0e0'; c.fillText(`v${VERSION}`, 214, 62);
   c.fillStyle = '#cde'; c.font = '20px system-ui'; c.fillText(hudMsgT > 0 ? hudMsg : ZONES[zi].name + (save.hardcore ? ' · HC' : ''), 14, 90);
   hudTex.needsUpdate = true;
   $('hud').textContent = `Höjd   ${y.toFixed(1)} m / ${TOP}\nRekord ${(save.hardcore ? save.bestHC : save.best).toFixed(0)} m${save.hardcore ? ' (hardcore)' : ''}\nTid    ${fmt(runTime)}\nZon    ${ZONES[zi].name}\nFart   ${loco.speed.toFixed(1)} m/s${desk.fly ? '\nFLYG' : ''}`;
@@ -420,6 +424,7 @@ async function startVR() {
   await renderer.xr.setSession(session);
   desk.on = false; running = true; $('menu').classList.add('hidden');
   loco.headBody = VR_GROUND_BELOW_EYES;
+  setTimeout(() => { toast(`Version ${VERSION} är laddad`); hudMsgT = 7; }, 600);
   sfx.start(); respawn();
   session.addEventListener('end', () => { pause(); loco.headBody = 0; camera.position.set(0, 1.6, 0); respawn(); });
 }
