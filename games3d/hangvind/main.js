@@ -12,7 +12,8 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 // VR: marken ligger alltid så här långt under ögonen (ungefär en hängande armlängd), oberoende av ditt riktiga golv.
 const VR_GROUND_BELOW_EYES = 0.6;
 // Höj numret vid varje uppdatering – syns i menyn och på handleden i VR, så att man ser att nya versionen har kommit.
-const VERSION = 3, VERSION_NOTE = 'marken följer huvudet i VR';
+// OBS: höj även "version" i version.json till samma nummer, annars får spelarna ingen avisering.
+const VERSION = 4, VERSION_NOTE = 'fler checkpoints + avisering om uppdateringar';
 document.getElementById('ver').textContent = `Version ${VERSION} · ${VERSION_NOTE}`;
 // Spelarens höjd i banan: i VR räknas den från huvudet, på datorn från riggen.
 const playerY = () => (loco && loco.headBody > 0 ? inp.head.y - loco.headBody : rig.position.y);
@@ -302,7 +303,7 @@ function gameLogic(dt) {
       const c = cps[i].pos;
       if (Math.hypot(head.x - c.x, head.z - c.z) < 2.6 && head.y > c.y && head.y < c.y + 3.5) {
         save.cp = i; persist(); level.setActive(i, false); sfx.play('checkpoint', 0.9);
-        toast(`Checkpoint: ${ZONES[cps[i].zone].name}`);
+        toast(`Checkpoint ${i}/${cps.length - 1} · ${ZONES[cps[i].zone].name}`);
       }
     }
     if (y < cps[save.cp].pos.y - 15) { respawn(); toast('Tillbaka till checkpoint'); }
@@ -332,7 +333,8 @@ function drawHud() {
   c.fillStyle = '#fff'; c.font = 'bold 46px ui-monospace, monospace'; c.fillText(`${y.toFixed(0)} m`, 14, 52);
   c.font = '22px ui-monospace, monospace'; c.fillStyle = '#ffd08a'; c.fillText(fmt(runTime), 170, 34);
   c.font = 'bold 16px system-ui'; c.fillStyle = '#40f0e0'; c.fillText(`v${VERSION}`, 214, 62);
-  c.fillStyle = '#cde'; c.font = '20px system-ui'; c.fillText(hudMsgT > 0 ? hudMsg : ZONES[zi].name + (save.hardcore ? ' · HC' : ''), 14, 90);
+  if (newVersion && hudMsgT <= 0) { c.fillStyle = '#ffd23a'; c.font = 'bold 19px system-ui'; c.fillText(`NY VERSION ${newVersion} – starta om!`, 14, 90); }
+  else { c.fillStyle = '#cde'; c.font = '20px system-ui'; c.fillText(hudMsgT > 0 ? hudMsg : ZONES[zi].name + (save.hardcore ? ' · HC' : ''), 14, 90); }
   hudTex.needsUpdate = true;
   $('hud').textContent = `Höjd   ${y.toFixed(1)} m / ${TOP}\nRekord ${(save.hardcore ? save.bestHC : save.best).toFixed(0)} m${save.hardcore ? ' (hardcore)' : ''}\nTid    ${fmt(runTime)}\nZon    ${ZONES[zi].name}\nFart   ${loco.speed.toFixed(1)} m/s${desk.fly ? '\nFLYG' : ''}`;
 }
@@ -436,6 +438,11 @@ async function init() {
   if (assets.sky) { scene.background = assets.sky; scene.environment = assets.env; scene.environmentIntensity = 0.7; scene.backgroundIntensity = 0.9; hemiBase = 0.15; }
   const data = generate(SEED, assets.kinds);
   level = buildLevel(scene, data, assets);
+  // Sparat från versionen med bara en checkpoint per zon: flytta till samma checkpoint i nya listan.
+  if ((save.cpv || 1) < 2) {
+    const zoneCps = level.checkpoints.map((c, i) => [c, i]).filter(([c]) => !c.mid);
+    save.cp = (zoneCps[save.cp] || zoneCps[zoneCps.length - 1])[1]; save.cpv = 2; persist();
+  }
   loco = new Locomotion(rig, level.world);
   level.setActive(save.cp, save.hardcore);
   respawn();
@@ -449,3 +456,31 @@ async function init() {
   window.game = { scene, rig, camera, loco, level, desk, inp, save, keys, respawn, teleportTo, startDesktop, renderer };
 }
 init().catch(e => { console.error(e); $('status').textContent = 'Fel: ' + e.message; });
+
+// ---------- Avisering när en ny version har kommit ----------
+// Kollar version.json var 30:e sekund. Finns en nyare version hämtas de nya filerna direkt (så att en omstart
+// verkligen ger nya versionen) och man får besked på handleden i VR och i menyn.
+let newVersion = 0, lastNag = 0;
+const GAME_FILES = ['index.html', 'main.js', 'level.js', 'locomotion.js', 'assets.js'];
+async function refreshFiles() { await Promise.all(GAME_FILES.map(f => fetch(f, { cache: 'reload' }).catch(() => {}))); }
+async function checkVersion() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.json()).version | 0;
+    if (v > VERSION) {
+      const first = !newVersion;
+      newVersion = v;
+      if (first) await refreshFiles();
+      $('upd').style.display = 'flex'; $('updText').textContent = `Ny version ${v} finns! Starta om spelet för att få den.`;
+      if (first || performance.now() - lastNag > 60000) {
+        lastNag = performance.now();
+        toast(`Ny version ${v} – starta om!`); hudMsgT = 8;
+        if (sfx) sfx.play('zone', 0.9);
+      }
+      if (hudCtx && level && loco) drawHud();
+    }
+  } catch (e) { /* offline eller tillfälligt fel – försök igen senare */ }
+}
+$('updBtn').onclick = async () => { $('updBtn').textContent = 'Laddar om…'; await refreshFiles(); location.reload(); };
+setTimeout(checkVersion, 3000);
+setInterval(checkVersion, 30000);

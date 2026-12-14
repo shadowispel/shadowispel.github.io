@@ -101,6 +101,7 @@ const vHalf = p => (!p.tx && !p.tz) ? p.half.y : worldHalf(p).y;
 export function generate(seed, kinds) {
   const R = rng(seed), rand = (a, b) => a + (b - a) * R(), pick = a => a[Math.floor(R() * a.length)];
   const plats = [], cps = [], sections = [];
+  const MID_CP_GAP = 30; let lastCpTop = 0;
   const has = k => !!kinds[k];
   const role = (zi, r) => { const l = ZONES[zi][r].filter(has); return l.length ? l : ZONES[zi].flat.filter(has); };
 
@@ -366,6 +367,8 @@ export function generate(seed, kinds) {
       drift(0.8);
       const p = make(pick(role(zi, 'flat')), rand(1.4, 1.8), c.heading);
       place(p, c.heading, rand(0.6, 1.2), rand(0.3, 0.9));
+      // Extra checkpoint på vilo-plattformar, minst MID_CP_GAP meter över förra (slumpar inget, så banan blir likadan)
+      if (p.top - lastCpTop >= MID_CP_GAP) { cps.push({ pos: new V3(p.pos.x, p.top, p.pos.z), zone: zi, dir: c.heading, plat: p, mid: true }); lastCpTop = p.top; }
     },
   };
   const hard = new Set(['jumps', 'bars', 'leap', 'movers', 'pole', 'tower', 'ladder', 'carousel', 'swings', 'ramps']);
@@ -407,6 +410,7 @@ export function generate(seed, kinds) {
       const p = make('pad', 1, c.heading);
       place(p, c.heading, rand(0.6, 1.2), rand(0.5, 1.0));
       cps.push({ pos: new V3(p.pos.x, p.top, p.pos.z), zone: zi, dir: c.heading, plat: p });
+      lastCpTop = p.top;
       landmark(zi);
       continue;
     }
@@ -534,7 +538,7 @@ export function buildLevel(scene, data, assets) {
 
   // Checkpoints
   data.cps.forEach((cp, i) => {
-    cp.obj = assets.beacon(0xffa040, i === 0 ? 0.8 : 1);
+    cp.obj = assets.beacon(0xffa040, i === 0 ? 0.8 : cp.mid ? 0.7 : 1);
     cp.obj.position.copy(cp.pos);
     root.add(cp.obj);
   });
