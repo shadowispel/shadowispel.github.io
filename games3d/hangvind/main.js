@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Locomotion, HAND_R } from './locomotion.js';
 import { generate, buildLevel, ZONES, TOP, zoneIndex, SECTION_NAMES } from './level.js';
 import { Assets } from './assets.js';
+import { CheckpointFX } from './cpfx.js';
 
 const SEED = 20261214;
 // Spelhallen: ljud av/på (M), rekord i hubben. Debugtangenterna (F, C, 1–7) bara med ?debug så att rekorden blir ärliga.
@@ -13,7 +14,7 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const VR_GROUND_BELOW_EYES = 0.6;
 // Höj numret vid varje uppdatering – syns i menyn och på handleden i VR, så att man ser att nya versionen har kommit.
 // OBS: höj även "version" i version.json till samma nummer, annars får spelarna ingen avisering.
-const VERSION = 4, VERSION_NOTE = 'fler checkpoints + avisering om uppdateringar';
+const VERSION = 5, VERSION_NOTE = 'cool checkpoint-animation';
 document.getElementById('ver').textContent = `Version ${VERSION} · ${VERSION_NOTE}`;
 // Spelarens höjd i banan: i VR räknas den från huvudet, på datorn från riggen.
 const playerY = () => (loco && loco.headBody > 0 ? inp.head.y - loco.headBody : rig.position.y);
@@ -105,6 +106,24 @@ class Sfx {
       g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.25 * vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t0 + (notes.length > 1 ? 0.5 : 0.08));
       o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + 0.6);
     });
+  }
+  // Stigande fanfar + "whoosh" när man når en checkpoint
+  fanfare(final = false) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const notes = final ? [523, 659, 784, 1046, 1318, 1568] : [392, 523, 659, 784, 1046];
+    notes.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t0 = t + i * 0.07;
+      o.type = 'triangle'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * 1.01, t0 + 0.3);
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.18, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6);
+      o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + 0.7);
+    });
+    const len = ctx.sampleRate * 0.9, nb = ctx.createBuffer(1, len, ctx.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = nb; bp.type = 'bandpass'; bp.Q.value = 2; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(4000, t + 0.8);
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    src.connect(bp).connect(g).connect(this.master); src.start(t);
   }
   wind(speed) {
     if (!this.ctx) return;
@@ -303,7 +322,7 @@ function gameLogic(dt) {
       const c = cps[i].pos;
       if (Math.hypot(head.x - c.x, head.z - c.z) < 2.6 && head.y > c.y && head.y < c.y + 3.5) {
         save.cp = i; persist(); level.setActive(i, false); sfx.play('checkpoint', 0.9);
-        toast(`Checkpoint ${i}/${cps.length - 1} · ${ZONES[cps[i].zone].name}`);
+        celebrate(cps[i].pos, i, cps.length - 1, ZONES[cps[i].zone].name, false);
       }
     }
     if (y < cps[save.cp].pos.y - 15) { respawn(); toast('Tillbaka till checkpoint'); }
@@ -311,6 +330,7 @@ function gameLogic(dt) {
   const g = level.goal.pos;
   if (!finishedShown && Math.hypot(head.x - g.x, head.z - g.z) < 3.5 && head.y > g.y && head.y < g.y + 4) {
     finishedShown = true; sfx.play('finish', 1);
+    celebrate(g, 0, 0, `Omloppsskrot · ${fmt(runTime)}`, true);
     if (!save.hardcore) save.finished = save.finished ? Math.min(save.finished, runTime) : runTime;
     toast(`TOPPEN NÅDD! ${fmt(runTime)}`); persist(); submitBest();
   }
@@ -323,6 +343,20 @@ function gameLogic(dt) {
   if ((hudTimer -= dt) <= 0) { hudTimer = 0.25; drawHud(); persist(); }
 }
 let maxRun = 0, hemiBase = 0.6, lastSec = -1;
+
+// ---------- Checkpoint-firande ----------
+const cpfx = new CheckpointFX(scene);
+function celebrate(pos, num, total, zone, final) {
+  const fwd = camera.getWorldDirection(new V3());
+  cpfx.play(pos, inp.head.clone(), fwd, num, total, zone, final);
+  sfx.fanfare(final);
+  hudMsg = final ? 'TOPPEN NÅDD!' : `Checkpoint ${num}/${total}`; hudMsgT = 3;
+  // vibration i båda handkontrollerna
+  for (const st of ctrls) {
+    const a = st.source && st.source.gamepad && st.source.gamepad.hapticActuators && st.source.gamepad.hapticActuators[0];
+    if (a && a.pulse) { a.pulse(0.9, 90); setTimeout(() => a.pulse(0.5, 160), 180); }
+  }
+}
 
 function drawHud() {
   const y = Math.max(0, playerY()), zi = zoneIndex(y);
@@ -410,6 +444,7 @@ function frame() {
       gameLogic(dt);
     }
     visuals(dt);
+    cpfx.update(dt, inp.head);
   }
   renderer.render(scene, camera);
 }
@@ -453,7 +488,7 @@ async function init() {
   $('btnVR').disabled = !xrOk;
   $('btnVR').textContent = xrOk ? 'Starta i VR' : 'VR stöds inte här';
   $('btnVR').onclick = () => startVR().catch(e => { $('status').textContent = 'VR-fel: ' + e.message; });
-  window.game = { scene, rig, camera, loco, level, desk, inp, save, keys, respawn, teleportTo, startDesktop, renderer };
+  window.game = { scene, rig, camera, loco, level, desk, inp, save, keys, respawn, teleportTo, startDesktop, renderer, celebrate, cpfx };
 }
 init().catch(e => { console.error(e); $('status').textContent = 'Fel: ' + e.message; });
 
@@ -461,7 +496,7 @@ init().catch(e => { console.error(e); $('status').textContent = 'Fel: ' + e.mess
 // Kollar version.json var 30:e sekund. Finns en nyare version hämtas de nya filerna direkt (så att en omstart
 // verkligen ger nya versionen) och man får besked på handleden i VR och i menyn.
 let newVersion = 0, lastNag = 0;
-const GAME_FILES = ['index.html', 'main.js', 'level.js', 'locomotion.js', 'assets.js'];
+const GAME_FILES = ['index.html', 'main.js', 'level.js', 'locomotion.js', 'assets.js', 'cpfx.js'];
 async function refreshFiles() { await Promise.all(GAME_FILES.map(f => fetch(f, { cache: 'reload' }).catch(() => {}))); }
 async function checkVersion() {
   try {
