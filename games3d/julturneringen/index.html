@@ -228,6 +228,21 @@ input::placeholder { color: var(--dim); }
   .screen { padding: 32px 18px 56px; }
   .srow { grid-template-columns: 30px 1fr 60px; } .srow .sbar { display: none; }
 }
+
+/* ---------- Välj kontroll ---------- */
+.claim-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin: 6px 0 14px; text-align: left; }
+.claim { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; padding: 14px 6px; border-bottom: 1px solid var(--line); font-size: 20px; color: var(--dim); transition: color .2s, background .2s; }
+.claim b { font-weight: 500; }
+.claim .dotc { opacity: .4; }
+.claim-st { font-size: 14px; }
+.claim.done { color: var(--text); }
+.claim.done .dotc { opacity: 1; }
+.claim.done .claim-st { color: var(--muted); }
+.claim.now { color: var(--text); background: rgba(255, 255, 255, .05); }
+.claim.now .dotc { opacity: 1; animation: breathe 1s ease-in-out infinite; }
+.claim.now .claim-st { color: var(--text); font-weight: 600; animation: breathe 1.2s ease-in-out infinite; }
+.claim-kb { font-size: 12px; margin-bottom: 14px; }
+#intro .intro-card .eyebrow { margin-bottom: 4px; }
 </style><script src="../../shared.js"></script></head><body>
 <canvas id="gl"></canvas>
 <canvas id="ui"></canvas>
@@ -238,7 +253,7 @@ input::placeholder { color: var(--dim); }
     <div class="logo anim">
       <div class="eyebrow">Sista skoldagen · 2026</div>
       <h1 id="title" class="title">Julturneringen</h1>
-      <p class="subtitle">Nio spel för 2–4 spelare. Turnering med vinnar- och förlorarträd.</p>
+      <p class="subtitle" id="subtitle">Julspel för 2–4 spelare. Turnering med vinnar- och förlorarträd.</p>
     </div>
     <div class="menu-buttons anim">
       <button class="mbtn" id="btn-resume" hidden><span>Fortsätt turneringen</span></button>
@@ -334,7 +349,7 @@ input::placeholder { color: var(--dim); }
       <div class="vsx">VS</div>
       <div class="vsp right" id="mi-p1"></div>
     </div>
-    <button id="mi-swap" class="small anim">Byt kontroller</button>
+    <p class="muted anim">Ni väljer kontroller när matchen startar.</p>
     <div class="wheel-wrap anim">
       <div class="wheel-label">Spel</div>
       <div class="wheel" id="mi-wheel"><div class="wicon"></div><div class="wname"></div><div class="wdesc"></div></div>
@@ -730,26 +745,25 @@ const R3 = (() => {
     R3.time = performance.now() / 1000; R3.cam = cam;
   }
   /* Kamera snett ovanifrån som får plats med en arena (halv bredd hw, halv djup hd) */
-  const camCache = {};
+  const fP = new Float32Array(16), fV = new Float32Array(16), fX = new Float32Array(16), fPts = [];
   function fitCam(hw, hd, elev = 0.8, fov = 0.58) {
-    const key = [hw, hd, elev, fov, W, H].join();
-    if (camCache[key]) return camCache[key];
-    const aspect = W / Math.max(1, H), P = new Float32Array(16), V = new Float32Array(16), X = new Float32Array(16);
-    persp(P, fov, aspect, 0.5, 300);
-    const pts = [];
-    for (const x of [-hw, hw]) for (const z of [-hd, hd]) for (const y of [0, 2.8]) pts.push([x, y, z]);
+    const aspect = W / Math.max(1, H);
+    persp(fP, fov, aspect, 0.5, 300);
+    fPts.length = 0;
+    for (const x of [-hw, hw]) for (const z of [-hd, hd]) for (const y of [0, 2.8]) fPts.push(x, y, z);
     const mk = D => ({ eye: [0, D * Math.sin(elev), D * Math.cos(elev) + 0.3], target: [0, 0.3, 0.3], fov });
-    let cam = null;
-    for (let D = 6; D < 120; D += 0.25) {
-      cam = mk(D); lookAt(V, cam.eye, cam.target); mul4(X, P, V);
-      let ok = true;
-      for (const [x, y, z] of pts) {
-        const cx = X[0] * x + X[4] * y + X[8] * z + X[12], cy = X[1] * x + X[5] * y + X[9] * z + X[13], cw = X[3] * x + X[7] * y + X[11] * z + X[15];
-        if (cw <= 0 || Math.abs(cx / cw) > 0.97 || cy / cw > 0.8 || cy / cw < -0.9) { ok = false; break; }
+    const fits = D => {
+      const cam = mk(D); lookAt(fV, cam.eye, cam.target); mul4(fX, fP, fV);
+      for (let i = 0; i < fPts.length; i += 3) {
+        const x = fPts[i], y = fPts[i + 1], z = fPts[i + 2];
+        const cx = fX[0] * x + fX[4] * y + fX[8] * z + fX[12], cy = fX[1] * x + fX[5] * y + fX[9] * z + fX[13], cw = fX[3] * x + fX[7] * y + fX[11] * z + fX[15];
+        if (cw <= 0 || Math.abs(cx / cw) > 0.97 || cy / cw > 0.8 || cy / cw < -0.9) return false;
       }
-      if (ok) break;
-    }
-    return (camCache[key] = cam);
+      return true;
+    };
+    let lo = 3, hi = 160;
+    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    return mk(hi);
   }
   function draw(m, x, y, z, sx, sy, sz, c, ry = 0, a = 1, e = 0, rx = 0, rz = 0, sp = 0.2, soft = 0) {
     const cy = Math.cos(ry), sy_ = Math.sin(ry), cx = Math.cos(rx), sx_ = Math.sin(rx), cz = Math.cos(rz), sz_ = Math.sin(rz);
@@ -921,13 +935,17 @@ function followCam(st, pts, maxHW, maxHD, minHW = 8.5, minHD = 5.5) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   if (!pts.length) { x0 = -maxHW; x1 = maxHW; z0 = -maxHD; z1 = maxHD; }
-  let hw = clamp((x1 - x0) / 2 + 4, minHW, maxHW), hd = clamp((z1 - z0) / 2 + 3.5, minHD, maxHD);
+  let hw = clamp((x1 - x0) / 2 + 4.5, minHW, maxHW), hd = clamp((z1 - z0) / 2 + 4, minHD, maxHD);
   const asp = W / Math.max(1, H) * 0.62;
   if (hw / hd < asp) hw = Math.min(maxHW, hd * asp); else hd = Math.min(maxHD, hw / asp);
   const cx = clamp((x0 + x1) / 2, -maxHW + hw, maxHW - hw), cz = clamp((z0 + z1) / 2, -maxHD + hd, maxHD - hd);
-  if (!st.init) Object.assign(st, { cx, cz, hw, hd, init: true });
-  const k = 0.05; st.cx += (cx - st.cx) * k; st.cz += (cz - st.cz) * k; st.hw += (hw - st.hw) * k; st.hd += (hd - st.hd) * k;
-  const c = R3.fitCam(Math.round(st.hw * 8) / 8, Math.round(st.hd * 8) / 8);
+  const now = performance.now() / 1000;
+  if (!st.init) Object.assign(st, { cx, cz, hw, hd, vx: 0, vz: 0, vw: 0, vh: 0, last: now, init: true });
+  const dt = Math.min(0.05, Math.max(0, now - st.last)); st.last = now;
+  // mjuk fjäder (kritiskt dämpad) – ingen ryckig rörelse
+  const spring = (key, vel, target, w) => { const x = st[key], v = st[vel]; const a = w * w * (target - x) - 2 * w * v; st[vel] = v + a * dt; st[key] = x + st[vel] * dt; };
+  spring('cx', 'vx', cx, 2.6); spring('cz', 'vz', cz, 2.6); spring('hw', 'vw', hw, 1.6); spring('hd', 'vh', hd, 1.6);
+  const c = R3.fitCam(st.hw, st.hd);
   return { eye: [c.eye[0] + st.cx, c.eye[1], c.eye[2] + st.cz], target: [c.target[0] + st.cx, c.target[1], c.target[2] + st.cz], fov: c.fov };
 }
 const camPts = list => list.filter(p => p.alive !== false || p.state === 'fall').map(p => [p.x, p.z]);
@@ -1824,6 +1842,846 @@ class Boll extends Base {
     hudTimer(this.limit - this.t);
   }
 }
+/* ================= SPELEN (del 3) ================= */
+const NOINP = { x: 0, y: 0, mag: 0, act: false, actP: false };
+function drawWater(clr = C.WATER) { R3.draw('box', 0, -0.9, 0, 300, 1, 300, clr, 0, 1, 0, 0, 0, 0.95); }
+function drawBigSnowball(x, y, z, r, rot, h) {
+  R3.draw('ball', x, y + r, z, r * 2, r * 2, r * 2, C.SNOW, h, 1, 0, rot, 0, 0.25);
+  const fx = Math.sin(h), fz = Math.cos(h);
+  for (let k = 0; k < 3; k++) {
+    const a = rot + k * 2.1, ox = (k - 1) * 0.35 * r;
+    const px = x + fx * Math.sin(a) * r * 0.97 + Math.cos(h) * ox, pz = z + fz * Math.sin(a) * r * 0.97 - Math.sin(h) * ox, py = y + r + Math.cos(a) * r * 0.97;
+    R3.ball(px, py, pz, r * 0.16, [0.82, 0.87, 0.95], 1, 0, 0.1);
+  }
+}
+
+/* ---------- 10. Isflaken ---------- */
+GAMES.push({
+  id: 'flak', name: 'Isflaken', icon: '🧊', is3D: true,
+  desc: 'Isflaken spricker och sjunker en stund efter att någon har stått på dem. Hoppa över hålen och se till att de andra hamnar i vattnet!',
+  how: [['🕹️', 'Spak', 'gå'], ['🔘', 'Knapp', 'hoppa']], goal: 'Sist kvar på isen vinner!',
+  create: pl => new Flak(pl),
+});
+class Flak extends Base {
+  constructor(pl) {
+    super();
+    this.cols = 13; this.rows = 9; this.ts = 2; this.hw = this.cols * this.ts / 2; this.hd = this.rows * this.ts / 2;
+    this.tiles = [];
+    for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) this.tiles.push({ x: -this.hw + (x + 0.5) * this.ts, z: -this.hd + (z + 0.5) * this.ts, st: 0, t: 0, y: 0, ph: random() * TAU });
+    const sp = [[-1, -1], [1, 1], [-1, 1], [1, -1]];
+    this.P = mkPlayers(pl, i => ({ x: sp[i][0] * (this.hw - 3), z: sp[i][1] * (this.hd - 3), face: 0, state: 'ok' }));
+    this.crackT = 12;
+  }
+  tileAt(x, z) {
+    const cx = Math.floor((x + this.hw) / this.ts), cz = Math.floor((z + this.hd) / this.ts);
+    if (cx < 0 || cz < 0 || cx >= this.cols || cz >= this.rows) return null;
+    return this.tiles[cz * this.cols + cx];
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.P) {
+      if (p.state === 'ok') {
+        const inp = IN[p.slot];
+        steer(p, inp, dt, 30, 5);
+        if (inp.actP && p.y <= 0.001) { p.vy = 8.5; SFX.jump(); }
+        if (p.y > 0 || p.vy > 0) { p.vy -= 24 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
+        if (p.y <= 0) {
+          const tl = this.tileAt(p.x, p.z);
+          if (!tl || tl.st >= 2) { p.state = 'fall'; p.alive = false; SFX.fall(); }
+          else if (tl.st === 0) { tl.st = 1; tl.t = 0; }
+        }
+      } else if (p.state === 'fall') {
+        p.vy -= 22 * dt; p.y += p.vy * dt; p.x += p.vx * dt * 0.3; p.z += p.vz * dt * 0.3;
+        if (p.y < -0.5 && !p.spl) { p.spl = true; SFX.splash(); FX.puff(p.x, -0.3, p.z, [0.7, 0.9, 1], 18, 5); }
+        if (p.y < -5) p.state = 'out';
+      }
+    }
+    for (const tl of this.tiles) {
+      if (tl.st === 1) { tl.t += dt; if (tl.t > 0.9) { tl.st = 2; tl.t = 0; SFX.wall(); } }
+      else if (tl.st === 2) { tl.y -= dt * 1.6; if (tl.y < -1.3) tl.st = 3; }
+    }
+    if (this.t > 12) {
+      this.crackT -= dt;
+      if (this.crackT <= 0) { this.crackT = Math.max(0.25, 1.4 - (this.t - 12) * 0.03); const ok = this.tiles.filter(t => t.st === 0); if (ok.length) { const tl = pick(ok); tl.st = 1; tl.t = 0; } }
+    }
+    bumpAll(this.P.filter(p => p.state === 'ok' && p.y < 0.6), 0.6, 0);
+    this.checkLast(dt);
+  }
+  draw() {
+    const t = this.t;
+    R3.begin(followCam(this.cs || (this.cs = {}), camPts(this.P), this.hw + 2, this.hd + 2), [0.04, 0.12, 0.24]);
+    drawWater();
+    for (const tl of this.tiles) {
+      if (tl.st === 3) continue;
+      const sh = tl.st === 1 ? Math.sin(t * 70 + tl.ph) * 0.05 * (0.3 + tl.t) : 0;
+      const k = tl.st === 1 ? clamp(tl.t / 0.9, 0, 1) : tl.st === 2 ? 1 : 0;
+      const col = [lerp(C.ICE[0], 0.45, k), lerp(C.ICE[1], 0.62, k), lerp(C.ICE[2], 0.82, k)];
+      R3.box(tl.x + sh, -0.35 + tl.y, tl.z, this.ts * 0.94, 0.7, this.ts * 0.94, col, 0, 1, 0, 0.8);
+      R3.box(tl.x + sh, tl.y, tl.z, this.ts * 0.84, 0.04, this.ts * 0.84, tl.st ? [0.82, 0.9, 0.97] : C.SNOW, 0, 1, 0, 0.1);
+      if (k > 0.2) { R3.box(tl.x + sh, tl.y + 0.03, tl.z, this.ts * 0.8, 0.02, 0.05, [0.3, 0.45, 0.6], 0.6 + tl.ph); R3.box(tl.x + sh, tl.y + 0.03, tl.z, this.ts * 0.6, 0.02, 0.05, [0.3, 0.45, 0.6], 2.1 + tl.ph); }
+    }
+    for (const p of this.P) {
+      if (p.state === 'out') continue;
+      if (p.state === 'ok' && p.y > 0.05) R3.shadow(p.x, p.z, 0.5 * clamp(1 - p.y / 4, 0.4, 1));
+      drawTomte(p.x, p.y, p.z, p.face, p.rgb, { shadow: p.state === 'ok' && p.y <= 0.05 });
+    }
+    FX.draw(); FX.drawText();
+    this.labels(3.0, p => p.state === 'ok');
+    this.P.forEach(p => hudCorner(p.i, p, p.alive ? 'På isen' : 'I vattnet'));
+    hudCenterNote(this.t > 12 ? 'Nu spricker isen av sig själv!' : 'Isen spricker där ni går', 30);
+  }
+}
+
+/* ---------- 11. Heta kolet ---------- */
+GAMES.push({
+  id: 'kol', name: 'Heta kolet', icon: '🔥', is3D: true,
+  desc: 'En glödande kolbit går över till den man nuddar. När den smäller åker den som håller i den ut! Ingen vet när det smäller.',
+  how: [['🕹️', 'Spak', 'spring'], ['🔘', 'Knapp', 'rusa']], goal: 'Sist kvar vinner!',
+  create: pl => new Kol(pl),
+});
+class Kol extends Base {
+  constructor(pl) {
+    super();
+    this.hw = 13; this.hd = 8;
+    this.trees = [[-6, -3], [6, 3], [-6, 3.5], [6, -3.5], [0, 0]];
+    this.P = mkPlayers(pl, (i, n) => { const a = i / n * TAU + PI / 4; return { x: Math.cos(a) * 8, z: Math.sin(a) * 5, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; });
+    this.holder = null; this.fuse = 0; this.maxFuse = 1; this.pause = 2.5; this.passCd = 0;
+  }
+  giveCoal() {
+    const al = this.P.filter(p => p.alive);
+    this.holder = pick(al);
+    this.fuse = this.maxFuse = Math.max(6, rand(10, 15) - (this.P.length - al.length) * 1.5);
+    SFX.warn(); FX.text(this.holder.x, 3.2, this.holder.z, 'DU HAR KOLET!', '#ffb36b');
+  }
+  update(dt) {
+    this.t += dt; this.passCd -= dt;
+    const al = this.P.filter(p => p.alive);
+    if (!this.holder) { this.pause -= dt; if (this.pause <= 0 && al.length > 1) this.giveCoal(); }
+    else {
+      this.fuse -= dt;
+      if (random() < 0.5) FX.puff(this.holder.x, 3.1, this.holder.z, [1, 0.5, 0.1], 1, 1.5, 0.06);
+      if (this.fuse <= 0) {
+        const h = this.holder; h.alive = false; this.holder = null; this.pause = 2.2;
+        SFX.bomb(); SFX.out(); FX.puff(h.x, 1, h.z, [0.12, 0.12, 0.14], 30, 7, 0.25); FX.puff(h.x, 1, h.z, [1, 0.5, 0.1], 20, 6, 0.15); FX.text(h.x, 2.5, h.z, 'PANG!', '#ff8a5b');
+      }
+    }
+    for (const p of this.P) {
+      if (!p.alive) continue;
+      const inp = IN[p.slot]; p.cd -= dt;
+      steer(p, inp, dt, p === this.holder ? 42 : 37, 6);
+      if (inp.actP && p.cd <= 0) { p.cd = 1.2; p.vx += Math.sin(p.face) * 11; p.vz += Math.cos(p.face) * 11; SFX.whoosh(); FX.puff(p.x, 0.3, p.z, C.SNOW, 6, 2, 0.12); }
+      clampRect(p, this.hw, this.hd);
+      for (const [tx, tz] of this.trees) { const dx = p.x - tx, dz = p.z - tz, d = Math.hypot(dx, dz); if (d < 1.3 && d > 0) { p.x = tx + dx / d * 1.3; p.z = tz + dz / d * 1.3; } }
+    }
+    if (this.holder && this.passCd <= 0) {
+      const h = this.holder;
+      for (const q of this.P) {
+        if (!q.alive || q === h) continue;
+        if (Math.hypot(q.x - h.x, q.z - h.z) < 1.3) {
+          this.holder = q; this.passCd = 0.7; SFX.bonk();
+          const d = Math.hypot(q.x - h.x, q.z - h.z) || 1; h.vx -= (q.x - h.x) / d * 8; h.vz -= (q.z - h.z) / d * 8;
+          FX.text(q.x, 3.2, q.z, 'DU HAR KOLET!', '#ffb36b');
+          break;
+        }
+      }
+    }
+    bumpAll(this.P.filter(p => p.alive), 0.6, 0);
+    this.checkLast(dt);
+  }
+  draw() {
+    const t = this.t;
+    R3.begin(followCam(this.cs || (this.cs = {}), camPts(this.P), this.hw + 1.5, this.hd + 1.5), [0.62, 0.7, 0.86]);
+    drawGround(this.hw + 0.5, this.hd + 0.5);
+    drawFenceRect(this.hw + 1.2, this.hd + 1.2);
+    for (const [tx, tz] of this.trees) drawTree(tx, tz, 0.75);
+    for (const p of this.P) {
+      if (!p.alive) continue;
+      const hold = p === this.holder;
+      if (hold) R3.glowDisc(p.x, 0.04, p.z, 1.2, [1, 0.3, 0.1], 0.35 + 0.2 * Math.sin(t * 10));
+      drawTomte(p.x, 0, p.z, p.face, p.rgb, { arms: hold });
+      if (hold) {
+        const k = 1 - this.fuse / this.maxFuse, pulse = 0.5 + 0.5 * Math.sin(t * (6 + k * 30));
+        R3.draw('ball', p.x, 3.05, p.z, 0.75, 0.65, 0.7, [0.13, 0.12, 0.13], t * 2, 1, 0, t, 0, 0.6);
+        R3.ball(p.x, 3.05, p.z, 0.4, [1, 0.35 + 0.3 * pulse, 0.1], 0.35 + 0.5 * k * pulse, 1);
+      }
+    }
+    FX.draw(); FX.drawText();
+    this.labels(3.0);
+    this.P.forEach(p => hudCorner(p.i, p, !p.alive ? 'Ute' : p === this.holder ? 'HAR KOLET!' : 'Kvar'));
+    hudCenterNote(this.holder ? `${this.holder.name} har kolet – spring!` : 'Kolet tänds…', 30);
+  }
+}
+
+/* ---------- 12. Snöbollsrullen ---------- */
+GAMES.push({
+  id: 'rull', name: 'Snöbollsrullen', icon: '⛄', is3D: true,
+  desc: 'Du balanserar på en snöboll som växer när den rullar. Större boll knuffar hårdare men är trögare. Knuffa ner de andra från berget!',
+  how: [['🕹️', 'Spak', 'rulla'], ['🔘', 'Knapp', 'tackla']], goal: 'Sist kvar på berget vinner!',
+  create: pl => new Rull(pl),
+});
+class Rull extends Base {
+  constructor(pl) {
+    super();
+    this.R = 13; this.limit = 75;
+    this.P = mkPlayers(pl, (i, n) => { const a = i / n * TAU + PI / 4; return { x: Math.cos(a) * 8, z: Math.sin(a) * 8, face: Math.atan2(-Math.cos(a), -Math.sin(a)), r: 0.8, rot: 0, h: 0, state: 'ok', boost: 0 }; });
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.P) {
+      p.cd -= dt; p.boost -= dt;
+      if (p.state === 'ok') {
+        const inp = IN[p.slot];
+        steer(p, inp, dt, 28 / (0.55 + p.r * 0.55), 1.4);
+        if (inp.actP && p.cd <= 0) { p.cd = 1.8; p.boost = 0.4; p.vx += Math.sin(p.face) * 10; p.vz += Math.cos(p.face) * 10; SFX.whoosh(); }
+        const sp = Math.hypot(p.vx, p.vz);
+        if (sp > 0.3) p.h = Math.atan2(p.vx, p.vz);
+        p.r = Math.min(2.6, p.r + sp * dt * 0.014);
+        p.rot += sp * dt / p.r;
+        if (sp > 2 && random() < 0.3) FX.puff(p.x - p.vx / sp * p.r, 0.1, p.z - p.vz / sp * p.r, C.SNOW, 1, 1, 0.1);
+        if (Math.hypot(p.x, p.z) > this.R) { p.state = 'fall'; p.alive = false; SFX.fall(); }
+      } else if (p.state === 'fall') {
+        p.vy -= 20 * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt; p.rot += dt * 5;
+        if (p.y < -12) p.state = 'out';
+      }
+    }
+    const ok = this.P.filter(p => p.state === 'ok');
+    for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
+      const a = ok[i], b = ok[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), rr = a.r + b.r;
+      if (d < rr && d > 1e-4) {
+        const nx = dx / d, nz = dz / d, ma = a.r * a.r, mb = b.r * b.r, ov = rr - d;
+        a.x -= nx * ov * mb / (ma + mb); a.z -= nz * ov * mb / (ma + mb); b.x += nx * ov * ma / (ma + mb); b.z += nz * ov * ma / (ma + mb);
+        const vrel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+        if (vrel > 0) {
+          let j2 = 1.9 * vrel / (1 / ma + 1 / mb);
+          a.vx -= j2 / ma * nx; a.vz -= j2 / ma * nz; b.vx += j2 / mb * nx; b.vz += j2 / mb * nz;
+          if (a.boost > 0) { b.vx += nx * 9 * a.r / b.r; b.vz += nz * 9 * a.r / b.r; a.boost = 0; }
+          if (b.boost > 0) { a.vx -= nx * 9 * b.r / a.r; a.vz -= nz * 9 * b.r / a.r; b.boost = 0; }
+          if (vrel > 3) { SFX.bonk(); FX.puff(a.x + nx * a.r, 1, a.z + nz * a.r, C.SNOW, 10, 4, 0.18); a.r = Math.max(0.8, a.r * 0.96); b.r = Math.max(0.8, b.r * 0.96); }
+        }
+      }
+    }
+    this.checkLast(dt);
+    if (this.t >= this.limit && !this.result) this.result = { winner: this.best('r') };
+  }
+  draw() {
+    R3.begin(followCam(this.cs || (this.cs = {}), camPts(this.P), this.R + 2, this.R + 2, 10, 7), [0.05, 0.08, 0.18]);
+    R3.box(0, -14, 0, 300, 1, 300, [0.5, 0.58, 0.78]);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; drawTree(Math.cos(a) * 24, Math.sin(a) * 20, 2.2, -13.5); }
+    R3.draw('cone', 0, -13.5, 0, (this.R + 8) * 2, 13.5, (this.R + 8) * 2, [0.85, 0.9, 1], 0, 1, 0, 0, 0, 0.1);
+    R3.draw('cyl', 0, -0.4, 0, this.R * 2, 0.4, this.R * 2, C.SNOW, 0, 1, 0, 0, 0, 0.1);
+    for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; R3.ball(Math.cos(a) * this.R, 0, Math.sin(a) * this.R, 0.35, [0.85, 0.9, 1]); }
+    for (const p of this.P) {
+      if (p.state === 'out') continue;
+      if (p.state === 'ok') R3.shadow(p.x, p.z, p.r * 0.9);
+      drawBigSnowball(p.x, p.y, p.z, p.r, p.rot, p.h);
+      drawTomte(p.x, p.y + p.r * 2 - 0.08, p.z, p.face, p.rgb, { shadow: false, arms: true, s: 0.95 });
+    }
+    FX.draw(); FX.drawText();
+    this.labels(0, p => p.state === 'ok');
+    this.P.forEach(p => hudCorner(p.i, p, p.alive ? `Boll ${p.r.toFixed(1)} m` : 'Nerknuffad'));
+    hudCenterNote('Större boll = hårdare knuffar', 30);
+  }
+  labels() {
+    for (const p of this.P) {
+      if (p.state !== 'ok') continue;
+      const [sx, sy] = R3.project(p.x, p.r * 2 + 2.9, p.z);
+      txt(p.name, sx, sy, 18, p.hex);
+    }
+  }
+}
+
+/* ---------- 13. Lavinen ---------- */
+GAMES.push({
+  id: 'lavin', name: 'Lavinen', icon: '🏔️', is3D: true,
+  desc: 'Jättesnöbollar rullar ner från berget! Spring undan. Det kommer fler och fler, och efter ett tag kommer de från sidorna också.',
+  how: [['🕹️', 'Spak', 'spring'], ['🔘', 'Knapp', 'rusa']], goal: 'Sist kvar vinner!',
+  create: pl => new Lavin(pl),
+});
+class Lavin extends Base {
+  constructor(pl) {
+    super();
+    this.hw = 14; this.hd = 9;
+    this.P = mkPlayers(pl, (i, n) => ({ x: (i - (n - 1) / 2) * 5, z: this.hd - 2.5, face: PI, flatT: 0 }));
+    this.balls = []; this.spawnT = 1.5;
+  }
+  update(dt) {
+    this.t += dt; this.spawnT -= dt;
+    if (this.spawnT <= 0) {
+      this.spawnT = Math.max(0.3, 1.25 - this.t * 0.02);
+      const r = rand(0.8, 1.4 + Math.min(1, this.t / 40)), sp = rand(5, 8) + this.t * 0.07;
+      const side = this.t > 18 && random() < 0.35 ? (random() < 0.5 ? 'L' : 'R') : 'T';
+      if (side === 'T') this.balls.push({ x: rand(-this.hw, this.hw), z: -this.hd - 4, vx: rand(-1.2, 1.2), vz: sp, r, rot: 0 });
+      else { const s = side === 'L' ? -1 : 1; this.balls.push({ x: s * (this.hw + 4), z: rand(-this.hd + 1, this.hd - 1), vx: -s * sp, vz: rand(-0.8, 0.8), r, rot: 0 }); }
+    }
+    for (const b of this.balls) {
+      b.x += b.vx * dt; b.z += b.vz * dt; b.rot += Math.hypot(b.vx, b.vz) * dt / b.r;
+      if (Math.abs(b.x) > this.hw + 8 || Math.abs(b.z) > this.hd + 8) b.dead = true;
+      for (const p of this.P) {
+        if (!p.alive) continue;
+        if (Math.hypot(p.x - b.x, p.z - b.z) < b.r + 0.4) { p.alive = false; p.flatT = 0.01; SFX.hit(); SFX.out(); FX.puff(p.x, 0.6, p.z, C.SNOW, 20, 5, 0.2); FX.text(p.x, 2, p.z, 'PLATT!', p.hex); }
+      }
+    }
+    this.balls = this.balls.filter(b => !b.dead);
+    for (const p of this.P) {
+      if (!p.alive) { if (p.flatT > 0) p.flatT += dt; continue; }
+      const inp = IN[p.slot]; p.cd -= dt;
+      steer(p, inp, dt, 38, 6);
+      if (inp.actP && p.cd <= 0) { p.cd = 1.0; p.vx += Math.sin(p.face) * 11; p.vz += Math.cos(p.face) * 11; SFX.whoosh(); FX.puff(p.x, 0.3, p.z, C.SNOW, 6, 2, 0.12); }
+      clampRect(p, this.hw, this.hd);
+    }
+    bumpAll(this.P.filter(p => p.alive), 0.6, 0);
+    this.checkLast(dt);
+  }
+  draw() {
+    R3.begin(followCam(this.cs || (this.cs = {}), camPts(this.P), this.hw + 1.5, this.hd + 1.5, 10, 7), [0.62, 0.7, 0.86]);
+    drawGround(this.hw + 0.5, this.hd + 0.5);
+    for (let i = 0; i < 7; i++) R3.draw('cone', -24 + i * 8, -0.2, -this.hd - 13 - (i % 2) * 4, 14, 10 + (i % 3) * 3, 12, [0.88, 0.92, 1], 0, 1, 0, 0, 0, 0.15);
+    for (let i = 0; i < 6; i++) { drawTree(-this.hw - 3, -this.hd + i * 3.5, 1); drawTree(this.hw + 3, -this.hd + 1.5 + i * 3.5, 1); }
+    for (const b of this.balls) {
+      const inside = Math.abs(b.x) < this.hw + 1 && Math.abs(b.z) < this.hd + 1;
+      if (!inside) { const ex = clamp(b.x, -this.hw, this.hw), ez = clamp(b.z, -this.hd, this.hd); R3.glowDisc(ex, 0.04, ez, b.r, [1, 0.25, 0.2], 0.4 + 0.3 * Math.sin(this.t * 15)); }
+      R3.shadow(b.x, b.z, b.r);
+      drawBigSnowball(b.x, 0, b.z, b.r, b.rot, Math.atan2(b.vx, b.vz));
+    }
+    for (const p of this.P) {
+      if (p.alive) { drawTomte(p.x, 0, p.z, p.face, p.rgb); continue; }
+      if (p.flatT > 0 && p.flatT < 4) { R3.draw('cyl', p.x, 0.01, p.z, 1.4, 0.1, 1.1, p.rgb, 0, 1, 0, 0, 0, 0.2); R3.draw('cone', p.x, 0.05, p.z - 0.6, 0.6, 0.1, 0.7, p.rgb, 0); R3.ball(p.x, 0.08, p.z - 0.95, 0.15, C.WHITE); }
+    }
+    FX.draw(); FX.drawText();
+    this.labels(3.0);
+    this.P.forEach(p => hudCorner(p.i, p, p.alive ? 'Kvar' : 'Tillplattad'));
+    txt(`${this.t.toFixed(0)} s`, W / 2, 36, 32);
+  }
+}
+
+/* ---------- 14. Klappfotboll ---------- */
+GAMES.push({
+  id: 'fotboll', name: 'Klappfotboll', icon: '⚽', is3D: true,
+  desc: 'Alla vaktar sitt eget mål. Sparka jättekulan i de andras mål! Släpper du in tre mål är du ute och ditt mål stängs.',
+  how: [['🕹️', 'Spak', 'spring'], ['🔘', 'Knapp', 'sparka']], goal: 'Sist kvar med hjärtan vinner!',
+  create: pl => new Fotboll(pl),
+});
+class Fotboll extends Base {
+  constructor(pl) {
+    super();
+    this.hw = 13; this.hd = 9; this.gw = 2.8; this.br = 0.85; this.limit = 100;
+    const sp = [[-this.hw + 2.5, 0], [this.hw - 2.5, 0], [0, -this.hd + 2.5], [0, this.hd - 2.5]];
+    this.P = mkPlayers(pl, i => ({ x: sp[i][0], z: sp[i][1], face: Math.atan2(-sp[i][0], -sp[i][1]), lives: 3, side: i }));
+    this.owner = [null, null, null, null]; for (const p of this.P) this.owner[p.side] = p;
+    this.ball = { x: 0, z: 0, vx: 0, vz: 0, rot: 0, h: 0, wait: 1.2 };
+  }
+  open(s) { const o = this.owner[s]; return o && o.alive; }
+  goal(s) {
+    const o = this.owner[s]; o.lives--; SFX.hit(); FX.puff(this.ball.x, 1, this.ball.z, o.rgb, 30, 6, 0.2); FX.text(this.ball.x, 2.5, this.ball.z, 'MÅL!', '#fff');
+    if (o.lives <= 0) { o.alive = false; SFX.out(); }
+    Object.assign(this.ball, { x: 0, z: 0, vx: 0, vz: 0, wait: 1.3 });
+  }
+  update(dt) {
+    this.t += dt;
+    const b = this.ball, R = this.br;
+    for (const p of this.P) {
+      if (!p.alive) continue;
+      const inp = IN[p.slot]; p.cd -= dt;
+      steer(p, inp, dt, 36, 5.5);
+      clampRect(p, this.hw - 0.5, this.hd - 0.5);
+      const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1;
+      if (inp.actP && p.cd <= 0) {
+        p.cd = 0.35; p.push = 0.2;
+        if (d < 2.1 && b.wait <= 0) {
+          const kx = dx / d * 0.6 + Math.sin(p.face) * 0.4, kz = dz / d * 0.6 + Math.cos(p.face) * 0.4, kl = Math.hypot(kx, kz) || 1;
+          b.vx += kx / kl * 17; b.vz += kz / kl * 17; SFX.bonk(); FX.puff(b.x, 0.5, b.z, C.SNOW, 8, 3, 0.14);
+        } else SFX.whoosh();
+      }
+      p.push -= dt;
+      if (d < R + 0.55 && b.wait <= 0) {
+        const nx = dx / d, nz = dz / d; b.x = p.x + nx * (R + 0.55); b.z = p.z + nz * (R + 0.55);
+        const vn = (p.vx - b.vx) * nx + (p.vz - b.vz) * nz; if (vn > 0) { b.vx += nx * vn * 1.2; b.vz += nz * vn * 1.2; }
+      }
+    }
+    bumpAll(this.P.filter(p => p.alive), 0.6, 0);
+    if (b.wait > 0) b.wait -= dt;
+    else {
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      const k = Math.exp(-0.7 * dt); b.vx *= k; b.vz *= k;
+      const sp = Math.hypot(b.vx, b.vz); b.rot += sp * dt / R; if (sp > 0.2) b.h = Math.atan2(b.vx, b.vz);
+      const sides = [[-1, 'x', 0], [1, 'x', 1], [-1, 'z', 2], [1, 'z', 3]];
+      for (const [sg, ax, s] of sides) {
+        const lim = ax === 'x' ? this.hw : this.hd, pos = b[ax], other = ax === 'x' ? b.z : b.x;
+        if (sg * pos > lim - R) {
+          if (this.open(s) && Math.abs(other) < this.gw - R * 0.3) { if (sg * pos > lim + 0.6) { this.goal(s); break; } }
+          else { b[ax] = sg * (lim - R); const vk = ax === 'x' ? 'vx' : 'vz'; if (sg * b[vk] > 0) { b[vk] *= -0.85; SFX.wall(); } }
+        }
+      }
+    }
+    this.checkLast(dt);
+    if (this.t >= this.limit && !this.result) this.result = { winner: this.best('lives') };
+  }
+  draw() {
+    const { hw, hd, gw } = this, b = this.ball, R = this.br;
+    R3.begin(R3.fitCam(hw + 2, hd + 2), [0.62, 0.7, 0.86]);
+    drawGround(hw + 2, hd + 2);
+    const line = [0.78, 0.86, 1];
+    R3.box(0, 0.01, 0, 0.12, 0.02, hd * 2, line); R3.box(0, 0.01, 0, hw * 2, 0.02, 0.12, line);
+    R3.box(0, 0.012, 0, 3, 0.02, 3, line, PI / 4);
+    R3.box(0, 0.014, 0, 2.7, 0.02, 2.7, C.SNOW, PI / 4);
+    for (let s = 0; s < 4; s++) {
+      const o = this.owner[s], open = this.open(s), vert = s < 2, sg = s % 2 ? 1 : -1, lim = vert ? hw : hd;
+      const len = (vert ? hd : hw) * 2;
+      const wallAt = (c, l) => vert ? R3.box(sg * (lim + 0.35), 0.35, c, 0.7, 0.7, l, C.SNOW, 0, 1, 0, 0.1) : R3.box(c, 0.35, sg * (lim + 0.35), l, 0.7, 0.7, C.SNOW, 0, 1, 0, 0.1);
+      if (!open) { wallAt(0, len + 1.4); continue; }
+      const seg = (len - gw * 2) / 2;
+      wallAt(-(gw + seg / 2), seg); wallAt(gw + seg / 2, seg);
+      for (const e of [-gw, gw]) { const x = vert ? sg * lim : e, z = vert ? e : sg * lim; drawCandyCane(x, z, 2.2, 0); }
+      if (vert) { R3.box(sg * lim, 2.2, 0, 0.2, 0.2, gw * 2, C.RED, 0, 1, 0, 0.7); R3.box(sg * (lim + 1.2), 1.1, 0, 2.2, 2.2, gw * 2, o.rgb, 0, 0.25); R3.box(sg * lim + sg * 0.6, 0.02, 0, 1.2, 0.03, gw * 2, o.rgb, 0, 0.5, 0.5); }
+      else { R3.box(0, 2.2, sg * lim, gw * 2, 0.2, 0.2, C.RED, 0, 1, 0, 0.7); R3.box(0, 1.1, sg * (lim + 1.2), gw * 2, 2.2, 2.2, o.rgb, 0, 0.25); R3.box(0, 0.02, sg * lim + sg * 0.6, gw * 2, 0.03, 1.2, o.rgb, 0, 0.5, 0.5); }
+    }
+    R3.shadow(b.x, b.z, R);
+    R3.draw('ball', b.x, R, b.z, R * 2, R * 2, R * 2, [0.85, 0.1, 0.15], b.h, b.wait > 0 ? 0.5 + 0.4 * Math.sin(this.t * 20) : 1, 0, b.rot, 0, 0.95);
+    R3.draw('torus', b.x, R, b.z, R * 2.05, R * 2.05, R * 2.05, C.GOLD, b.h, 1, 0.1, b.rot + PI / 2, 0, 0.9);
+    for (const p of this.P) if (p.alive) drawTomte(p.x, 0, p.z, p.face, p.rgb, { arms: p.push > 0 });
+    FX.draw(); FX.drawText();
+    this.labels(3.0, p => p.alive, p => '❤️'.repeat(p.lives));
+    this.P.forEach(p => hudCorner(p.i, p, p.alive ? '❤️'.repeat(p.lives) : 'Ute'));
+    hudTimer(this.limit - this.t);
+  }
+}
+/* ================= SPELEN (del 4) ================= */
+
+/* ---------- 15. Pingvinjakten ---------- */
+GAMES.push({
+  id: 'pingvin', name: 'Pingvinjakten', icon: '🐧', is3D: true,
+  desc: 'Pingvinerna har rymt! Fånga så många du kan, men de springer undan när du kommer nära. Guldpingviner är värda 3 poäng.',
+  how: [['🕹️', 'Spak', 'spring'], ['🔘', 'Knapp', 'magglid (fångar lättare)']], goal: 'Flest pingviner efter 45 sekunder vinner!',
+  create: pl => new Pingvin(pl),
+});
+function drawPenguin(x, z, face, gold, flap, t) {
+  const fx = Math.sin(face), fz = Math.cos(face), px = Math.cos(face), pz = -Math.sin(face);
+  const body = gold ? C.GOLD : [0.1, 0.1, 0.14], e = gold ? 0.35 : 0, bob = Math.abs(Math.sin(t * 9)) * 0.06;
+  R3.shadow(x, z, 0.45);
+  for (const s of [-1, 1]) R3.draw('ball', x + px * s * 0.15 + fx * 0.15, 0.04, z + pz * s * 0.15 + fz * 0.15, 0.22, 0.08, 0.3, [1, 0.55, 0.1], face);
+  R3.draw('ball', x, 0.55 + bob, z, 0.72, 1.0, 0.66, body, face, 1, e, 0, 0, 0.6);
+  R3.draw('ball', x + fx * 0.16, 0.5 + bob, z + fz * 0.16, 0.5, 0.75, 0.38, C.WHITE, face, 1, 0, 0, 0, 0.3);
+  R3.ball(x, 1.13 + bob, z, 0.28, body, 1, e, 0.6);
+  for (const s of [-1, 1]) {
+    R3.ball(x + fx * 0.2 + px * s * 0.11, 1.18 + bob, z + fz * 0.2 + pz * s * 0.11, 0.07, C.WHITE, 1, 0, 0.8);
+    R3.ball(x + fx * 0.25 + px * s * 0.11, 1.18 + bob, z + fz * 0.25 + pz * s * 0.11, 0.04, C.BLACK, 1, 0, 1);
+    R3.draw('box', x + px * s * 0.38, 0.62 + bob, z + pz * s * 0.38, 0.06, 0.5, 0.22, body, face, 1, e, 0, -s * (0.25 + flap * Math.abs(Math.sin(t * 20)) * 0.7), 0.5);
+  }
+  R3.draw('cone', x + fx * 0.25, 1.08 + bob, z + fz * 0.25, 0.14, 0.25, 0.1, [1, 0.6, 0.1], face, 1, 0, PI / 2, 0, 0.6);
+}
+class Pingvin extends Base {
+  constructor(pl) {
+    super();
+    this.limit = 45; this.hw = 14; this.hd = 9;
+    this.P = mkPlayers(pl, (i, n) => ({ x: (i - (n - 1) / 2) * 4, z: this.hd - 2, face: PI, dive: 0 }));
+    this.peng = [...Array(9)].map(() => this.newPeng(true));
+  }
+  newPeng(inside) {
+    const gold = random() < 0.12;
+    if (inside) return { x: rand(-this.hw + 2, this.hw - 2), z: rand(-this.hd + 2, this.hd - 4), vx: 0, vz: 0, face: rand(0, TAU), gold, wt: 0, tx: 0, tz: 0, resp: 0 };
+    const s = random() < 0.5 ? -1 : 1;
+    return { x: s * (this.hw + 1), z: rand(-this.hd + 1, this.hd - 1), vx: 0, vz: 0, face: 0, gold, wt: 0, tx: 0, tz: 0, resp: 0 };
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.P) {
+      const inp = IN[p.slot]; p.cd -= dt; p.dive -= dt;
+      steer(p, inp, dt, 38, p.dive > 0 ? 2.5 : 6);
+      if (inp.actP && p.cd <= 0) { p.cd = 1.4; p.dive = 0.55; p.vx += Math.sin(p.face) * 12; p.vz += Math.cos(p.face) * 12; SFX.whoosh(); FX.puff(p.x, 0.3, p.z, C.SNOW, 8, 2, 0.12); }
+      clampRect(p, this.hw, this.hd);
+    }
+    bumpAll(this.P, 0.6, 0);
+    for (const g of this.peng) {
+      let near = null, nd = 1e9;
+      for (const p of this.P) { const d = Math.hypot(p.x - g.x, p.z - g.z); if (d < nd) { nd = d; near = p; } }
+      let ax = 0, az = 0, spd;
+      if (nd < 5.5) {
+        ax = (g.x - near.x) / nd; az = (g.z - near.z) / nd; spd = g.gold ? 7.2 : 6.2; g.flee = true;
+        ax += Math.sin(this.t * 3 + g.x) * 0.4;
+      } else {
+        g.flee = false; g.wt -= dt;
+        if (g.wt <= 0) { g.wt = rand(1.5, 3); g.tx = rand(-this.hw + 2, this.hw - 2); g.tz = rand(-this.hd + 2, this.hd - 2); }
+        const dx = g.tx - g.x, dz = g.tz - g.z, d = Math.hypot(dx, dz) || 1; ax = dx / d; az = dz / d; spd = 2.2;
+      }
+      if (g.x < -this.hw + 2) ax += 1.5; if (g.x > this.hw - 2) ax -= 1.5; if (g.z < -this.hd + 2) az += 1.5; if (g.z > this.hd - 2) az -= 1.5;
+      const al = Math.hypot(ax, az) || 1;
+      g.vx += (ax / al * spd - g.vx) * Math.min(1, dt * 5); g.vz += (az / al * spd - g.vz) * Math.min(1, dt * 5);
+      g.x += g.vx * dt; g.z += g.vz * dt;
+      g.x = clamp(g.x, -this.hw - 1, this.hw + 1); g.z = clamp(g.z, -this.hd, this.hd);
+      if (Math.hypot(g.vx, g.vz) > 0.3) g.face = turnTo(g.face, Math.atan2(g.vx, g.vz), dt * 10);
+      for (const p of this.P) {
+        if (Math.hypot(p.x - g.x, p.z - g.z) < (p.dive > 0 ? 1.5 : 1.0)) {
+          const v = g.gold ? 3 : 1; p.score += v; SFX.pickup(); FX.text(g.x, 2.2, g.z, '+' + v, p.hex); FX.puff(g.x, 0.8, g.z, g.gold ? C.GOLD : C.WHITE, 12, 3, 0.12);
+          Object.assign(g, this.newPeng(false)); break;
+        }
+      }
+    }
+    if (this.t >= this.limit && !this.result) this.result = { winner: this.best() };
+  }
+  draw() {
+    const t = this.t;
+    R3.begin(followCam(this.cs || (this.cs = {}), [...camPts(this.P)], this.hw + 1.5, this.hd + 1.5, 11, 7.5), [0.62, 0.7, 0.86]);
+    drawGround(this.hw + 0.5, this.hd + 0.5);
+    for (const [x, z, r] of [[-6, -3, 2.2], [5, 2, 2.8], [-2, 5, 1.6], [9, -5, 1.8]]) R3.draw('cyl', x, 0.005, z, r * 2, 0.02, r * 1.4, [0.72, 0.86, 0.98], 0, 1, 0, 0, 0, 0.95);
+    drawFenceRect(this.hw + 1.2, this.hd + 1.2);
+    for (const [x, z] of [[-this.hw - 4, -this.hd + 2], [this.hw + 4, this.hd - 2]]) { R3.draw('ball', x, 0, z, 4, 3.4, 4, C.SNOW, 0, 1, 0, 0, 0, 0.15); R3.draw('box', x + (x < 0 ? 1.8 : -1.8), 0.5, z, 0.8, 1, 1, [0.2, 0.25, 0.35]); }
+    for (const g of this.peng) drawPenguin(g.x, g.z, g.face, g.gold, g.flee ? 1 : 0.15, t + g.x);
+    for (const p of this.P) {
+      if (p.dive > 0) { R3.shadow(p.x, p.z, 0.6); R3.draw('ball', p.x, 0.45, p.z, 0.9, 0.8, 1.5, p.rgb, p.face, 1, 0, 0, 0, 0.3); R3.ball(p.x + Math.sin(p.face) * 0.8, 0.5, p.z + Math.cos(p.face) * 0.8, 0.3, C.SKIN); R3.draw('cone', p.x - Math.sin(p.face) * 0.9, 0.5, p.z - Math.cos(p.face) * 0.9, 0.4, 0.6, 0.4, p.rgb, p.face + PI, 1, 0, PI / 2); }
+      else drawTomte(p.x, 0, p.z, p.face, p.rgb, { arms: true });
+    }
+    FX.draw(); FX.drawText();
+    this.labels(3.0, () => true);
+    this.P.forEach(p => hudCorner(p.i, p, `${p.score} pingviner`));
+    hudTimer(this.limit - t, 'sekunder kvar');
+  }
+}
+
+/* ---------- 16. Isfisket ---------- */
+GAMES.push({
+  id: 'fiske', name: 'Isfisket', icon: '🎣', is3D: true,
+  desc: 'Ställ dig vid ett hål i isen. När flötet skakar är fisken på väg – vänta! När det dyker och det står NAPP ska du trycka. Trycker du för tidigt simmar fisken iväg.',
+  how: [['🕹️', 'Spak', 'gå till ett hål'], ['🔘', 'Knapp', 'dra upp fisken (vid NAPP)']], goal: 'Flest fiskar efter 50 sekunder vinner!',
+  create: pl => new Fiske(pl),
+});
+class Fiske extends Base {
+  constructor(pl) {
+    super();
+    this.limit = 50; this.hw = 13; this.hd = 8;
+    const hp = [[-8, -3.5], [0, -4.5], [8, -3.5], [-4.5, 1], [4.5, 1], [-9, 4.5], [0, 5], [9, 4.5]];
+    this.holes = hp.map(([x, z]) => ({ x, z, st: 'idle', t: rand(0.5, 3), gold: false }));
+    this.P = mkPlayers(pl, (i, n) => ({ x: (i - (n - 1) / 2) * 3, z: -0.5, face: PI, stun: 0 }));
+    this.fish = [];
+  }
+  update(dt) {
+    this.t += dt;
+    for (const h of this.holes) {
+      h.t -= dt;
+      if (h.st === 'idle' && h.t <= 0) { h.st = 'wiggle'; h.t = rand(0.7, 2.2); h.gold = random() < 0.12; }
+      else if (h.st === 'wiggle' && h.t <= 0) { h.st = 'bite'; h.t = Math.max(0.38, 0.65 - this.t * 0.005); FX.puff(h.x, 0.1, h.z, [0.6, 0.85, 1], 8, 2.5, 0.1); }
+      else if (h.st === 'bite' && h.t <= 0) { h.st = 'idle'; h.t = rand(1.5, 4); }
+    }
+    for (const p of this.P) {
+      const inp = p.stun > 0 ? NOINP : IN[p.slot]; p.stun -= dt; p.cd -= dt;
+      steer(p, inp, dt, 36, 6.5);
+      clampRect(p, this.hw, this.hd);
+      if (inp.actP && p.cd <= 0) {
+        p.cd = 0.25; p.push = 0.25;
+        let h = null, hd = 1.7;
+        for (const q of this.holes) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < hd) { hd = d; h = q; } }
+        if (h && h.st === 'bite') {
+          const v = h.gold ? 3 : 1; p.score += v; SFX.zone();
+          this.fish.push({ x: h.x, z: h.z, tx: p.x, tz: p.z, t: 0, gold: h.gold, p });
+          FX.text(h.x, 2.6, h.z, h.gold ? 'GULDFISK +3' : '+1', p.hex); FX.puff(h.x, 0.3, h.z, [0.6, 0.85, 1], 14, 4, 0.12);
+          h.st = 'idle'; h.t = rand(2, 4);
+        } else if (h && h.st === 'wiggle') {
+          h.st = 'idle'; h.t = rand(2, 3.5); p.stun = 0.8; SFX.draw(); FX.text(h.x, 2.6, h.z, 'FÖR TIDIGT!', '#ff8080');
+        } else SFX.whoosh();
+      }
+      p.push -= dt;
+    }
+    bumpAll(this.P, 0.6, 0);
+    for (const f of this.fish) f.t += dt;
+    this.fish = this.fish.filter(f => f.t < 0.8);
+    if (this.t >= this.limit && !this.result) this.result = { winner: this.best() };
+  }
+  draw() {
+    const t = this.t;
+    R3.begin(followCam(this.cs || (this.cs = {}), [...camPts(this.P), [-9, -4], [9, 5]], this.hw + 1.5, this.hd + 1.5), [0.62, 0.7, 0.86]);
+    R3.box(0, -0.6, 0, 300, 1, 300, [0.85, 0.9, 1]);
+    R3.draw('box', 0, -0.15, 0, this.hw * 2 + 3, 0.3, this.hd * 2 + 3, [0.74, 0.87, 0.98], 0, 1, 0, 0, 0, 0.95);
+    for (let i = 0; i < 9; i++) R3.box(-12 + i * 3, 0.005, ((i * 37) % 11) - 5, 4, 0.01, 0.05, [0.55, 0.72, 0.88], i * 0.7);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; drawTree(Math.cos(a) * (this.hw + 6), Math.sin(a) * (this.hd + 5), 1.3); }
+    drawSnowman(-this.hw - 2, 0, 1, PI / 2);
+    for (const h of this.holes) {
+      R3.draw('cyl', h.x, -0.02, h.z, 2.1, 0.06, 2.1, C.SNOW, 0, 1, 0, 0, 0, 0.1);
+      R3.draw('cyl', h.x, -0.01, h.z, 1.6, 0.06, 1.6, [0.03, 0.12, 0.25], 0, 1, 0, 0, 0, 1);
+      let by = 0.12 + Math.sin(t * 2 + h.x) * 0.03, bx = 0, bz = 0;
+      if (h.st === 'wiggle') { bx = Math.sin(t * 40) * 0.08; bz = Math.cos(t * 33) * 0.08; }
+      if (h.st === 'bite') by = -0.02;
+      R3.ball(h.x + bx, by, h.z + bz, 0.16, C.RED, 1, h.st === 'bite' ? 0.6 : 0, 0.9);
+      R3.ball(h.x + bx, by + 0.14, h.z + bz, 0.1, C.WHITE, 1, 0, 0.9);
+      if (h.gold && h.st !== 'idle') R3.glowDisc(h.x, 0.06, h.z, 0.9, C.GOLD, 0.3 + 0.2 * Math.sin(t * 12));
+    }
+    for (const f of this.fish) {
+      const k = f.t / 0.8, x = lerp(f.x, f.p.x, k), z = lerp(f.z, f.p.z, k), y = Math.sin(k * PI) * 2.5 + 0.5, h = Math.atan2(f.p.x - f.x, f.p.z - f.z);
+      R3.draw('ball', x, y, z, 0.35, 0.3, 0.8, f.gold ? C.GOLD : [0.6, 0.75, 0.85], h, 1, f.gold ? 0.5 : 0, t * 10, 0, 0.9);
+      R3.draw('cone', x - Math.sin(h) * 0.45, y, z - Math.cos(h) * 0.45, 0.35, 0.35, 0.1, f.gold ? C.GOLD : [0.5, 0.65, 0.8], h + PI, 1, 0, PI / 2);
+    }
+    for (const p of this.P) drawTomte(p.x, 0, p.z, p.face + (p.stun > 0 ? Math.sin(t * 20) * 0.3 : 0), p.rgb, { arms: p.push > 0 });
+    FX.draw(); FX.drawText();
+    for (const h of this.holes) if (h.st === 'bite') { const [sx, sy] = R3.project(h.x, 1.6, h.z); txt('NAPP!', sx, sy, 30, '#ffd166'); }
+    this.labels(3.0, () => true);
+    this.P.forEach(p => hudCorner(p.i, p, `${p.score} fiskar`));
+    hudTimer(this.limit - t, 'sekunder kvar');
+  }
+}
+
+/* ---------- 17. Paketstapeln ---------- */
+GAMES.push({
+  id: 'stapel', name: 'Paketstapeln', icon: '🗼', is3D: true,
+  desc: 'Tomten åker fram och tillbaka på ett paket. Tryck för att släppa det på tornet. Den del som sticker utanför ramlar av, så paketen blir smalare. Pricka mitt i för en perfekt landning!',
+  how: [['🔘', 'Knapp', 'släpp paketet']], goal: 'Högst torn efter 45 sekunder vinner!',
+  create: pl => new Stapel(pl),
+});
+class Stapel extends Base {
+  constructor(pl) {
+    super();
+    this.limit = 45; this.GH = 0.7; this.W0 = 2.4; this.amp = 3.2;
+    this.P = mkPlayers(pl, (i, n) => {
+      const lane = (i - (n - 1) / 2) * 6.5;
+      return { lane, x: lane, z: 0, face: 0, stack: [{ x: lane, w: this.W0, col: C.WOOD }], cur: { x: lane - 3, w: this.W0, dir: 1, sp: 3, col: pick(GIFT_COLS) }, freeze: 0, done: false };
+    });
+    this.falling = [];
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.P) {
+      p.freeze -= dt;
+      if (p.done) continue;
+      const c = p.cur, inp = IN[p.slot];
+      if (p.freeze <= 0) {
+        c.x += c.dir * c.sp * dt;
+        if (c.x > p.lane + this.amp) { c.x = p.lane + this.amp; c.dir = -1; } if (c.x < p.lane - this.amp) { c.x = p.lane - this.amp; c.dir = 1; }
+      }
+      if (inp.actP && p.freeze <= 0) {
+        const top = p.stack[p.stack.length - 1], y = p.stack.length * this.GH;
+        const l = Math.max(c.x - c.w / 2, top.x - top.w / 2), r = Math.min(c.x + c.w / 2, top.x + top.w / 2), ov = r - l;
+        if (ov <= 0.05) {
+          this.falling.push({ x: c.x, y: y + this.GH * 0.5, w: c.w, col: c.col, vy: 0, vx: c.dir * 2, rot: 0 });
+          p.freeze = 0.9; SFX.hit(); FX.text(p.lane, y + 2.5, 0, 'MISS!', '#ff8080');
+        } else {
+          let nx = (l + r) / 2, nw = ov;
+          if (Math.abs(c.x - top.x) < 0.12) { nx = top.x; nw = Math.min(this.W0, top.w + 0.15); SFX.zone(); FX.text(p.lane, y + 2.5, 0, 'PERFEKT!', '#ffd166'); FX.puff(nx, y + 0.3, 0, C.GOLD, 12, 3, 0.1); }
+          else {
+            SFX.pickup();
+            const cutL = c.x - c.w / 2 < l, cw = c.w - ov;
+            if (cw > 0.02) this.falling.push({ x: cutL ? l - cw / 2 : r + cw / 2, y: y + this.GH * 0.5, w: cw, col: c.col, vy: 0, vx: (cutL ? -1 : 1) * 1.5, rot: 0 });
+          }
+          p.stack.push({ x: nx, w: nw, col: c.col });
+          p.score = p.stack.length - 1;
+          const side = random() < 0.5 ? -1 : 1;
+          p.cur = { x: p.lane + side * this.amp, w: nw, dir: -side, sp: Math.min(9.5, 3 + p.score * 0.3), col: pick(GIFT_COLS.concat([C.GOLD])) };
+          if (nw < 0.3) { p.done = true; FX.text(p.lane, y + 3, 0, 'FÄRDIG!', '#fff'); }
+        }
+      }
+    }
+    for (const f of this.falling) { f.vy -= 18 * dt; f.y += f.vy * dt; f.x += f.vx * dt; f.rot += dt * 3 * Math.sign(f.vx || 1); }
+    this.falling = this.falling.filter(f => f.y > -3);
+    if ((this.t >= this.limit || this.P.every(p => p.done)) && !this.result) this.result = { winner: this.best() };
+  }
+  giftBox(x, y, w, col, rot = 0) {
+    const GH = this.GH;
+    R3.draw('box', x, y, 0, w, GH * 0.96, 1.6, col, 0, 1, 0, 0, rot, 0.4);
+    R3.draw('box', x, y, 0, Math.min(0.22, w), GH * 0.98, 1.62, C.WHITE, 0, 1, 0, 0, rot, 0.6);
+    R3.draw('box', x, y, 0, w + 0.02, GH * 0.98, 0.22, C.WHITE, 0, 1, 0, 0, rot, 0.6);
+  }
+  draw() {
+    const GH = this.GH;
+    const tops = this.P.map(p => p.stack.length * GH);
+    const hi = Math.max(...tops), lo = Math.min(...tops);
+    const st = this.cs || (this.cs = { y: 1, d: 18 });
+    const halfW = (this.P.length * 6.5) / 2 + 1, aspect = W / Math.max(1, H);
+    const ty = (hi + lo) / 2 + 1.5, td = Math.max(halfW / (Math.tan(0.3) * aspect) * 0.92, (hi - lo) / 2 / Math.tan(0.3) + 6, 11);
+    st.y += (ty - st.y) * 0.05; st.d += (td - st.d) * 0.05;
+    R3.begin({ eye: [0, st.y + st.d * 0.28, st.d], target: [0, st.y, 0], fov: 0.6 }, [0.05, 0.08, 0.2]);
+    R3.box(0, -0.5, 0, 300, 1, 300, C.SNOW);
+    for (let i = 0; i < 10; i++) drawTree(-30 + i * 6.5, -10 - (i % 3) * 3, 2);
+    for (let i = 0; i < 30; i++) R3.ball(-40 + (i * 13.7) % 80, 12 + (i * 7.3) % 30, -40, 0.15, C.WHITE, 1, 1);
+    for (const p of this.P) {
+      R3.box(p.lane, 0.05, 0, 3.6, 0.1, 2.6, [0.7, 0.75, 0.9]);
+      p.stack.forEach((s, k) => { if (k === 0) R3.draw('box', s.x, GH * 0.5, 0, this.W0 + 0.4, GH, 2, C.WOOD, 0, 1, 0, 0, 0, 0.2); else this.giftBox(s.x, k * GH + GH * 0.5, s.w, s.col); });
+      const y = p.stack.length * GH + GH * 0.5 + 0.55;
+      if (!p.done) {
+        const c = p.cur, a = p.freeze > 0 ? 0.4 : 1;
+        R3.draw('box', c.x, y, 0, c.w, GH * 0.96, 1.6, c.col, 0, a, 0, 0, 0, 0.4);
+        R3.draw('box', c.x, y, 0, c.w + 0.02, GH * 0.98, 0.22, C.WHITE, 0, a, 0, 0, 0, 0.6);
+        R3.box(c.x, y - 0.5, 0, 0.04, 0.6, 0.04, C.WHITE, 0, 0.3);
+        drawTomte(c.x, y + GH * 0.48, 0, 0, p.rgb, { shadow: false, s: 0.95, arms: true });
+      } else drawTomte(p.stack[p.stack.length - 1].x, p.stack.length * GH, 0, 0, p.rgb, { shadow: false, s: 0.95, arms: Math.sin(this.t * 6) > 0 });
+    }
+    for (const f of this.falling) this.giftBox(f.x, f.y, f.w, f.col, f.rot);
+    FX.draw(); FX.drawText();
+    for (const p of this.P) { const [sx, sy] = R3.project(p.lane, 0, 1.6); txt(p.name, sx, Math.min(H - 60, sy + 24), 20, p.hex); }
+    this.P.forEach(p => hudCorner(p.i, p, p.done ? `${p.score} paket · Färdig` : `${p.score} paket`));
+    hudTimer(this.limit - this.t, 'sekunder kvar');
+  }
+}
+
+/* ---------- 18. Snabbaste tomten ---------- */
+GAMES.push({
+  id: 'reflex', name: 'Snabbaste tomten', icon: '🚦', is3D: true,
+  desc: 'Vänta tills lampan blir GRÖN och tryck då så snabbt du kan! Trycker du när den är röd eller gul blir det tjuvstart och du förlorar en poäng.',
+  how: [['🔘', 'Knapp', 'tryck när lampan är grön']], goal: 'Först till 5 poäng vinner!',
+  create: pl => new Reflex(pl),
+});
+class Reflex extends Base {
+  constructor(pl) {
+    super();
+    this.goal = 5; this.st = 'wait'; this.timer = rand(2, 4); this.goT = 0; this.fake = false; this.msg = '';
+    this.P = mkPlayers(pl, (i, n) => ({ x: (i - (n - 1) / 2) * 3.4, z: 1.5, face: 0, locked: false, jump: 0, pressT: 0 }));
+  }
+  falseStart(p) {
+    if (p.locked) return;
+    p.locked = true; p.score = Math.max(0, p.score - 1); SFX.hit(); FX.text(p.x, 3.4, p.z, 'TJUVSTART!', '#ff8080');
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.P) { p.jump -= dt; p.pressT -= dt; if (IN[p.slot].actP) p.pressT = 0.2; }
+    const presses = this.P.filter(p => IN[p.slot].actP && !p.locked);
+    if (this.st === 'wait' || this.st === 'fake') {
+      presses.forEach(p => this.falseStart(p));
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        if (this.st === 'wait' && !this.fake && random() < 0.4) { this.st = 'fake'; this.timer = 0.7; this.fake = true; SFX.warn(); }
+        else if (this.st === 'fake') { this.st = 'wait'; this.timer = rand(0.8, 2.2); }
+        else { this.st = 'go'; this.goT = 0; SFX.go(); }
+      }
+      if (this.P.every(p => p.locked)) { this.st = 'result'; this.timer = 1.4; this.msg = 'Alla tjuvstartade!'; }
+    } else if (this.st === 'go') {
+      this.goT += dt;
+      if (presses.length) {
+        const w = presses[0]; w.score++; w.jump = 0.6; SFX.win();
+        this.msg = `${w.name} – ${Math.round(this.goT * 1000)} ms`; this.st = 'result'; this.timer = 1.8;
+        FX.puff(w.x, 2.5, w.z, C.GOLD, 16, 4, 0.12);
+      } else if (this.goT > 2.5) { this.st = 'result'; this.timer = 1.2; this.msg = 'För långsamt!'; }
+    } else if (this.st === 'result') {
+      this.timer -= dt;
+      const w = this.P.find(p => p.score >= this.goal);
+      if (w && !this.result) this.result = { winner: w.i };
+      else if (this.timer <= 0) { this.st = 'wait'; this.timer = rand(1.5, 4.5); this.fake = false; this.msg = ''; this.P.forEach(p => (p.locked = false)); }
+    }
+  }
+  draw() {
+    const t = this.t;
+    const lamp = this.st === 'go' ? [0.2, 1, 0.35] : this.st === 'fake' ? [1, 0.8, 0.1] : this.st === 'result' ? [0.4, 0.4, 0.5] : [1, 0.15, 0.15];
+    const span = Math.max(6, this.P.length * 1.9);
+    R3.begin({ eye: [0, 4.6, span * 1.55 + 5], target: [0, 2.2, 0], fov: 0.6 }, [0.04, 0.04, 0.08]);
+    R3.box(0, -0.5, 0, 60, 1, 30, [0.35, 0.22, 0.14], 0, 1, 0, 0.5);
+    R3.box(0, 0.1, 0.5, span * 2 + 4, 0.2, 6, [0.5, 0.32, 0.18], 0, 1, 0, 0.6);
+    for (let i = -10; i <= 10; i++) R3.draw('cyl', i * 1.3, 0, -3.5, 1.1, 8, 0.6, [0.6, 0.06, 0.1], 0, 1, 0, 0, 0, 0.3);
+    R3.box(0, 7.6, -3, 30, 1, 1, C.GOLD, 0, 1, 0.1, 0.8);
+    R3.cyl(0, 0, -2.2, 0.15, 4.2, [0.3, 0.3, 0.35], 1, 0, 0.8);
+    R3.box(0, 5.2, -2.2, 2.4, 3, 1.2, [0.12, 0.12, 0.15], 0, 1, 0, 0.6);
+    R3.ball(0, 5.2, -1.6, 1.05, lamp, 1, 1, 0.5);
+    R3.glowDisc(0, 0.22, 0.5, span + 1, lamp, 0.12);
+    for (const p of this.P) {
+      const y = 0.2 + (p.jump > 0 ? Math.sin(p.jump / 0.6 * PI) * 1.2 : 0);
+      R3.cyl(p.x, 0.2, p.z + 1.2, 0.45, 0.5, [0.25, 0.25, 0.3], 1, 0, 0.6);
+      R3.cyl(p.x, 0.7, p.z + 1.2, 0.35, p.pressT > 0 ? 0.06 : 0.16, p.locked ? [0.4, 0.4, 0.4] : C.RED, 1, 0.3, 0.9);
+      drawTomte(p.x, y, p.z, 0, p.rgb, { arms: p.pressT > 0, floor: 0.2 });
+      for (let k = 0; k < p.score; k++) R3.ball(p.x - (this.goal - 1) * 0.22 + k * 0.44, 3.9, p.z, 0.16, C.GOLD, 1, 0.8, 1);
+      if (p.locked) { const [sx, sy] = R3.project(p.x, 4.6, p.z); txt('Tjuvstart', sx, sy, 18, '#ff8080'); }
+    }
+    FX.draw(); FX.drawText();
+    this.labels(3.2, () => true);
+    const big = this.st === 'go' ? ['NU!', '#6bff95'] : this.st === 'result' ? [this.msg, '#fff'] : ['Vänta…', this.st === 'fake' ? '#ffd166' : '#ff8080'];
+    txt(big[0], W / 2, H * 0.14, this.st === 'go' ? 90 : 50, big[1]);
+    hudCenterNote('Tryck bara när lampan är GRÖN', H * 0.14 + 52);
+    this.P.forEach(p => hudCorner(p.i, p, `${p.score} / ${this.goal}`));
+  }
+}
+
+/* ---------- 19. Prickskytte (2D) ---------- */
+GAMES.push({
+  id: 'skytte', name: 'Prickskytte', icon: '🎯', is3D: false,
+  desc: 'Sikta med spaken och skjut på julpyntet som åker förbi. Små saker ger mer poäng. Skjut INTE på snögubbarna – då förlorar du 2 poäng!',
+  how: [['🕹️', 'Spak', 'sikta'], ['🔘', 'Knapp', 'skjut']], goal: 'Flest poäng efter 45 sekunder vinner!',
+  create: pl => new Skytte(pl),
+});
+class Skytte extends Base {
+  constructor(pl) {
+    super();
+    this.limit = 45;
+    this.P = pl.map((p, i) => ({ i, name: p.name, slot: p.slot, hex: p.hex, rgb: p.rgb, alive: true, score: 0, cx: 0.2 + i * 0.2, cy: 0.5, cd: 0, flash: 0 }));
+    this.rails = [{ y: 0.22, dir: 1, sp: 0.16 }, { y: 0.5, dir: -1, sp: 0.22 }, { y: 0.78, dir: 1, sp: 0.13 }];
+    this.rails.forEach(r => (r.t = rand(0, 1)));
+    this.tg = []; this.parts = []; this.bonusT = 8; this.BW = W * 0.86; this.BH = H * 0.64;
+  }
+  spawn(r) {
+    const roll = random();
+    const kind = roll < 0.18 ? 'snowman' : roll < 0.5 ? 'orn' : roll < 0.8 ? 'gift' : 'star';
+    const size = { snowman: 0.075, orn: 0.065, gift: 0.055, star: 0.04 }[kind], pts = { snowman: -2, orn: 1, gift: 2, star: 3 }[kind];
+    this.tg.push({ kind, size, pts, x: r.dir > 0 ? -0.08 : 1.08, y: r.y, vx: r.dir * (r.sp + this.t * 0.003) * (kind === 'star' ? 1.5 : 1), vy: 0, col: pick(['#ff4d5e', '#3d8bff', '#2fd16b', '#ffc93c', '#c06bff']), ph: rand(0, TAU) });
+  }
+  update(dt) {
+    this.t += dt;
+    for (const r of this.rails) { r.t -= dt; if (r.t <= 0) { r.t = rand(0.7, 1.5); this.spawn(r); } }
+    this.bonusT -= dt;
+    if (this.bonusT <= 0) { this.bonusT = rand(7, 11); this.tg.push({ kind: 'bonus', size: 0.045, pts: 5, x: random() < 0.5 ? -0.05 : 1.05, y: rand(0.3, 0.7), vx: 0, vy: 0, col: '#ffd166', ph: 0, bonus: true }); this.tg[this.tg.length - 1].vx = this.tg[this.tg.length - 1].x < 0 ? 0.35 : -0.35; SFX.warn(); }
+    for (const t of this.tg) { t.x += t.vx * dt; if (t.bonus) t.y += Math.cos(this.t * 4) * 0.25 * dt; t.ph += dt * 3; if (t.x < -0.15 || t.x > 1.15) t.dead = true; }
+    for (const p of this.P) {
+      const inp = IN[p.slot]; p.cd -= dt; p.flash -= dt;
+      p.cx = clamp(p.cx + inp.x * 0.55 * dt, 0, 1); p.cy = clamp(p.cy + inp.y * 0.85 * dt, 0, 1);
+      if (inp.actP && p.cd <= 0) {
+        p.cd = 0.3; p.flash = 0.12;
+        let hit = null;
+        for (let k = this.tg.length - 1; k >= 0; k--) { const t = this.tg[k]; if (t.dead) continue; const dx = (t.x - p.cx) * this.BW / this.BH, dy = t.y - p.cy; if (Math.hypot(dx, dy) < t.size + 0.012) { hit = t; break; } }
+        if (hit) {
+          hit.dead = true; p.score += hit.pts;
+          hit.pts < 0 ? SFX.hit() : SFX.pickup();
+          this.parts.push({ x: hit.x, y: hit.y, t: 0, txt: (hit.pts > 0 ? '+' : '') + hit.pts, col: hit.pts < 0 ? '#ff8080' : p.hex });
+          for (let n = 0; n < 14; n++) this.parts.push({ x: hit.x, y: hit.y, vx: rand(-0.3, 0.3), vy: rand(-0.4, 0.1), t: 0, col: hit.col, dot: true });
+        } else SFX.throw();
+      }
+    }
+    for (const q of this.parts) { q.t += dt; if (q.dot) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 0.8 * dt; } }
+    this.parts = this.parts.filter(q => q.t < 0.8);
+    this.tg = this.tg.filter(t => !t.dead);
+    if (this.t >= this.limit && !this.result) this.result = { winner: this.best() };
+  }
+  draw() {
+    const bx = W * 0.07, by = H * 0.17, BW = W * 0.86, BH = H * 0.64; this.BW = BW; this.BH = BH;
+    const X = x => bx + x * BW, Y = y => by + y * BH;
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0a0f2c'); gr.addColorStop(1, '#1a2350');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H); drawStars2D(this.t);
+    g.fillStyle = '#5a3418'; g.fillRect(bx - 24, by - 24, BW + 48, BH + 48);
+    g.fillStyle = '#0d1640'; g.fillRect(bx, by, BW, BH);
+    const sw = BW / 14;
+    for (let i = 0; i < 15; i++) { g.fillStyle = i % 2 ? '#fff' : '#d7263d'; g.beginPath(); g.moveTo(bx - 24 + i * (BW + 48) / 15, by - 70); g.lineTo(bx - 24 + (i + 1) * (BW + 48) / 15, by - 70); g.lineTo(bx - 24 + (i + 1) * (BW + 48) / 15, by - 24); g.arc(bx - 24 + (i + 0.5) * (BW + 48) / 15, by - 24, (BW + 48) / 30, 0, PI); g.fill(); }
+    for (const r of this.rails) { g.fillStyle = '#c9a227'; g.fillRect(bx, Y(r.y) + BH * 0.07, BW, 5); }
+    g.save(); g.beginPath(); g.rect(bx, by, BW, BH); g.clip();
+    for (const t of this.tg) {
+      const x = X(t.x), y = Y(t.y), s = t.size * BH;
+      if (t.kind === 'orn') {
+        g.fillStyle = '#ccc'; g.fillRect(x - s * 0.25, y - s * 1.2, s * 0.5, s * 0.35);
+        const rg = g.createRadialGradient(x - s * 0.35, y - s * 0.35, s * 0.1, x, y, s); rg.addColorStop(0, '#fff'); rg.addColorStop(0.3, t.col); rg.addColorStop(1, '#1a1a2a');
+        g.fillStyle = rg; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+      } else if (t.kind === 'gift') {
+        g.fillStyle = t.col; rrect(x - s, y - s, s * 2, s * 2, s * 0.2); g.fill();
+        g.fillStyle = '#fff'; g.fillRect(x - s * 0.15, y - s, s * 0.3, s * 2); g.fillRect(x - s, y - s * 0.15, s * 2, s * 0.3);
+        g.beginPath(); g.ellipse(x - s * 0.35, y - s * 1.1, s * 0.4, s * 0.25, -0.5, 0, TAU); g.ellipse(x + s * 0.35, y - s * 1.1, s * 0.4, s * 0.25, 0.5, 0, TAU); g.fill();
+      } else if (t.kind === 'star' || t.kind === 'bonus') {
+        g.fillStyle = t.kind === 'bonus' ? '#ffd166' : '#ffe9a8'; g.shadowColor = '#ffd166'; g.shadowBlur = t.kind === 'bonus' ? 25 : 10;
+        g.beginPath(); for (let k = 0; k < 10; k++) { const a = -PI / 2 + k * PI / 5 + (t.kind === 'bonus' ? t.ph : 0), rr = k % 2 ? s * 0.45 : s * 1.1; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); g.shadowBlur = 0;
+        if (t.kind === 'bonus') txt('+5', x, y - s * 2, 16, '#ffd166');
+      } else {
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y + s * 0.4, s * 0.75, 0, TAU); g.arc(x, y - s * 0.6, s * 0.5, 0, TAU); g.fill();
+        g.fillStyle = '#111'; g.fillRect(x - s * 0.45, y - s * 1.15, s * 0.9, s * 0.12); g.fillRect(x - s * 0.3, y - s * 1.6, s * 0.6, s * 0.5);
+        g.fillStyle = '#ff8c1a'; g.beginPath(); g.moveTo(x, y - s * 0.6); g.lineTo(x + s * 0.5, y - s * 0.5); g.lineTo(x, y - s * 0.45); g.fill();
+        g.fillStyle = '#111'; g.beginPath(); g.arc(x - s * 0.18, y - s * 0.72, s * 0.07, 0, TAU); g.arc(x + s * 0.18, y - s * 0.72, s * 0.07, 0, TAU); g.fill();
+      }
+    }
+    g.restore();
+    for (const q of this.parts) {
+      g.globalAlpha = clamp(1 - q.t / 0.8, 0, 1);
+      if (q.dot) { g.fillStyle = q.col; g.fillRect(X(q.x) - 3, Y(q.y) - 3, 6, 6); }
+      else txt(q.txt, X(q.x), Y(q.y) - q.t * 60, 30, q.col);
+    }
+    g.globalAlpha = 1;
+    for (const p of this.P) {
+      const x = X(p.cx), y = Y(p.cy), r = 22 + (p.flash > 0 ? 6 : 0);
+      g.strokeStyle = p.hex; g.lineWidth = 4; g.shadowColor = p.hex; g.shadowBlur = 12;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+      g.beginPath(); g.moveTo(x - r - 8, y); g.lineTo(x - 6, y); g.moveTo(x + 6, y); g.lineTo(x + r + 8, y); g.moveTo(x, y - r - 8); g.lineTo(x, y - 6); g.moveTo(x, y + 6); g.lineTo(x, y + r + 8); g.stroke();
+      g.shadowBlur = 0; g.fillStyle = p.hex; g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill();
+      if (p.flash > 0) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      txt(p.name, x, y + r + 20, 14, p.hex);
+    }
+    this.P.forEach(p => hudCorner(p.i, p, `${p.score} poäng`));
+    hudTimer(this.limit - this.t);
+  }
+}
 /* ================= TURNERING (dubbel- eller enkelutslagning, som i Smash) ================= */
 const TOUR_KEY = 'julturnering_v1';
 let T = null, undoStack = [];
@@ -1935,18 +2793,49 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const Host = { phase: 'idle', inst: null, game: null, players: null, onEnd: null, t: 0, header: '', goT: 0, res: null, lastBeep: 0 };
 
-function startRound(game, players, header, onEnd, skipIntro) {
+function startRound(game, players, header, onEnd, skipIntro, claim) {
   if (document.activeElement) document.activeElement.blur();
   $('#app').classList.add('hidden');
   Host.game = game; Host.players = players; Host.header = header; Host.onEnd = onEnd;
+  Host.claim = claim ? { idx: 0, taken: [] } : null;
+  if (claim) players.forEach(p => (p.slot = null));
   newInst();
   glCanvas.style.visibility = game.is3D ? 'visible' : 'hidden';
-  if (skipIntro) beginCountdown(); else { Host.phase = 'intro'; showIntro(); }
+  if (skipIntro && !claim) beginCountdown(); else { Host.phase = 'intro'; showIntro(); }
 }
-function newInst() { FX.reset(); Host.inst = Host.game.create(Host.players); }
+/* Välj kontroll: varje spelare trycker på en knapp på sin kontroll i tur och ordning */
+function claimSlot(slot) {
+  const c = Host.claim; if (!c || c.taken.includes(slot)) return;
+  Host.players[c.idx].slot = slot; c.taken.push(slot); c.idx++; SFX.pickup();
+  if (c.idx >= Host.players.length) { Host.claim = null; newInst(); SFX.zone(); }
+  showIntro();
+}
+function claimReset() { Host.claim = { idx: 0, taken: [] }; Host.players.forEach(p => (p.slot = null)); SFX.tick(); showIntro(); }
+function claimSkip() {
+  const c = Host.claim; if (!c) return;
+  for (let s = 0; c.idx < Host.players.length && s < 4; s++) if (!c.taken.includes(s)) { Host.players[c.idx].slot = s; c.taken.push(s); c.idx++; }
+  Host.claim = null; newInst(); showIntro();
+}
+function newInst() { FX.reset(); Host.inst = Host.game.create(Host.players.map((p, i) => Object.assign({}, p, { slot: p.slot == null ? i : p.slot }))); }
 function beginCountdown() { $('#intro').classList.add('hidden'); Host.phase = 'countdown'; Host.t = 3; Host.lastBeep = 4; }
 function showIntro() {
   const gm = Host.game;
+  if (Host.claim) {
+    const c = Host.claim;
+    $('#intro-card').innerHTML = `
+      <div class="eyebrow">${esc(Host.header)}</div>
+      <h2 class="intro-name">Välj kontroll</h2>
+      <p class="intro-desc">Tryck på valfri knapp på <b>din</b> kontroll när ditt namn lyser.</p>
+      <div class="claim-list">${Host.players.map((p, i) => `
+        <div class="claim ${i === c.idx ? 'now' : i < c.idx ? 'done' : ''}" style="--c:${p.hex}">
+          <span class="dotc"></span><b>${esc(p.name)}</b>
+          <span class="claim-st">${i < c.idx ? `Kontroll ${p.slot + 1}` : i === c.idx ? 'Tryck nu' : 'Väntar'}</span>
+        </div>`).join('')}</div>
+      <p class="muted claim-kb">Tangentbord: Mellanslag = kontroll 1 · Enter = kontroll 2 · U = kontroll 3</p>
+      <div class="row"><button id="claim-reset" class="small">Börja om</button><button id="claim-skip" class="small">Hoppa över</button></div>`;
+    $('#intro').classList.remove('hidden');
+    return;
+  }
   $('#intro-card').innerHTML = `
     <div class="intro-icon">${gm.icon}</div>
     <h2 class="intro-name">${gm.name}${gm.is3D ? ' <span class="badge">3D</span>' : ''}</h2>
@@ -2106,8 +2995,8 @@ function frame(now) {
   drawHeader();
   if (ph === 'intro') {
     g.fillStyle = 'rgba(3,6,25,0.35)'; g.fillRect(0, 0, W, H);
-    if (Host.players.some(p => IN[p.slot].actP)) beginCountdown();
-    if (startP) beginCountdown();
+    if (Host.claim) { for (let s = 0; s < 4; s++) if (IN[s].actP) { claimSlot(s); break; } }
+    else if (Host.players.some(p => IN[p.slot].actP) || startP) beginCountdown();
   } else if (ph === 'countdown') {
     Host.t -= dt;
     const n = Math.ceil(Host.t);
@@ -2224,7 +3113,7 @@ function tickPads() {
 const FREE = { n: 2, names: ['Spelare 1', 'Spelare 2', 'Spelare 3', 'Spelare 4'], wins: [0, 0, 0, 0], game: null, last: null };
 try { const s = JSON.parse(localStorage.getItem('jt_free')); if (s) { FREE.n = s.n; FREE.names = s.names; } } catch (e) { }
 function saveFree() { try { localStorage.setItem('jt_free', JSON.stringify({ n: FREE.n, names: FREE.names })); } catch (e) { } }
-function freePlayers() { return [...Array(FREE.n)].map((_, i) => ({ name: (FREE.names[i] || '').trim() || PCOLORS[i].name, slot: i, hex: PCOLORS[i].hex, rgb: PCOLORS[i].rgb })); }
+function freePlayers() { return [...Array(FREE.n)].map((_, i) => ({ name: (FREE.names[i] || '').trim() || PCOLORS[i].name, slot: FREE.slots && FREE.slots[i] != null ? FREE.slots[i] : i, hex: PCOLORS[i].hex, rgb: PCOLORS[i].rgb })); }
 function gameCard(gm) {
   const num = String(GAMES.indexOf(gm) + 1).padStart(2, '0');
   return `<button class="gcard" data-game="${gm.id}">
@@ -2247,13 +3136,15 @@ $('#scr-free').addEventListener('click', e => {
 });
 $('#scr-free').addEventListener('input', e => { if (e.target.dataset.i !== undefined) { FREE.names[+e.target.dataset.i] = e.target.value; saveFree(); } });
 $('#free-random').addEventListener('click', () => playFree(pick(GAMES).id));
-function playFree(id) {
+function playFree(id, keepSlots) {
   const gm = GAMES.find(x => x.id === id); FREE.game = gm; saveFree(); SFX.tick();
-  startRound(gm, freePlayers(), `Fritt spel · ${gm.name}`, res => {
+  const pl = freePlayers();
+  startRound(gm, pl, `Fritt spel · ${gm.name}`, res => {
+    FREE.slots = pl.map(p => p.slot);
     if (!res) { show('free'); return; }
     if (res.winner >= 0) FREE.wins[res.winner]++;
     FREE.last = res; show('fscore');
-  });
+  }, false, !(keepSlots && FREE.slots));
 }
 ON_SHOW.fscore = () => {
   const pl = freePlayers(), w = FREE.last ? FREE.last.winner : -1;
@@ -2263,13 +3154,14 @@ ON_SHOW.fscore = () => {
   $('#fs-table').innerHTML = rows.map((r, k) => `<div class="srow anim" style="--c:${r.p.hex}"><span class="srank">${String(k + 1).padStart(2, '0')}</span><b><span class="dotc"></span>${esc(r.p.name)}</b><div class="sbar"><div style="width:${r.w / mx * 100}%"></div></div><span class="swins">${r.w} ${r.w === 1 ? 'vinst' : 'vinster'}</span></div>`).join('');
   $('#fs-again').textContent = `${FREE.game.name} igen`;
 };
-$('#fs-again').addEventListener('click', () => playFree(FREE.game.id));
-$('#fs-random').addEventListener('click', () => playFree(pick(GAMES.filter(x => x !== FREE.game)).id));
+$('#fs-again').addEventListener('click', () => playFree(FREE.game.id, true));
+$('#fs-random').addEventListener('click', () => playFree(pick(GAMES.filter(x => x !== FREE.game)).id, true));
 $('#fs-reset').addEventListener('click', () => { FREE.wins = [0, 0, 0, 0]; ON_SHOW.fscore(); stagger($('#scr-fscore')); });
 
 /* ---------- Turnering: inställningar ---------- */
 const TS = { names: [], format: 'double', bestOf: 1, finalBo3: true, games: GAMES.map(x => x.id) };
-try { const s = JSON.parse(localStorage.getItem('jt_tset')); if (s) Object.assign(TS, s); TS.games = TS.games.filter(id => GAMES.some(x => x.id === id)); if (!TS.games.length) TS.games = GAMES.map(x => x.id); } catch (e) { }
+try { const s = JSON.parse(localStorage.getItem('jt_tset')); if (s) Object.assign(TS, s); const known = TS.known || ['knuff', 'paket', 'snoboll', 'zon', 'hoppa', 'slade', 'mala', 'ljus', 'boll']; GAMES.forEach(x => { if (!known.includes(x.id) && !TS.games.includes(x.id)) TS.games.push(x.id); }); TS.games = TS.games.filter(id => GAMES.some(x => x.id === id)); if (!TS.games.length) TS.games = GAMES.map(x => x.id); } catch (e) { }
+TS.known = GAMES.map(x => x.id);
 function saveTS() { try { localStorage.setItem('jt_tset', JSON.stringify(TS)); } catch (e) { } }
 function addNames(str) {
   for (let nm of str.split(/[,\n;]+/)) {
@@ -2376,7 +3268,7 @@ function miPlayers() {
 }
 function renderVS() {
   const pl = miPlayers();
-  pl.forEach((p, i) => { $('#mi-p' + i).innerHTML = `<div class="vbar" style="--c:${p.hex}"></div><div class="vname">${esc(p.name)}</div><div class="vctl">Kontroll ${i + 1} · ${PCOLORS[i].name}</div>`; });
+  pl.forEach((p, i) => { $('#mi-p' + i).innerHTML = `<div class="vbar" style="--c:${p.hex}"></div><div class="vname">${esc(p.name)}</div><div class="vctl">${PCOLORS[i].name} tomte</div>`; });
   $('#mi-w0').textContent = `${pl[0].name} vann`; $('#mi-w1').textContent = `${pl[1].name} vann`;
 }
 ON_SHOW.match = () => {
@@ -2409,7 +3301,6 @@ function spinWheel() {
 }
 $('#mi-reroll').addEventListener('click', spinWheel);
 $('#mi-pick').addEventListener('change', e => { const gm = GAMES.find(x => x.id === e.target.value); if (!gm) return; MI.spinning = false; MI.game = gm; setWheel(gm, true); $('#mi-start').disabled = false; SFX.zone(); });
-$('#mi-swap').addEventListener('click', () => { MI.order.reverse(); renderVS(); SFX.tick(); const v = $('#scr-match .vs'); v.classList.remove('swap'); void v.offsetWidth; v.classList.add('swap'); });
 $('#mi-start').addEventListener('click', () => {
   if (!MI.game) return;
   const m = MI.m, gm = MI.game, pl = miPlayers(), bo = matchBestOf(m);
@@ -2437,7 +3328,7 @@ function runMatch(game, players, bestOf, title, onDone) {
       if (res.winner >= 0) { wins[res.winner]++; round++; }
       if (wins[0] >= need || wins[1] >= need) { const w = wins[0] >= need ? 0 : 1; onDone({ w, score: `${wins[w]}–${wins[1 - w]}` }); }
       else next(true);
-    }, skip);
+    }, skip, round === 1 && !skip);
   };
   next(false);
 }
@@ -2473,7 +3364,12 @@ ON_SHOW.champ = () => {
 };
 
 /* ---------- Paus & intro-knappar ---------- */
-$('#intro').addEventListener('click', e => { if (e.target.closest('#intro-back')) { abortRound(); return; } beginCountdown(); });
+$('#intro').addEventListener('click', e => {
+  if (e.target.closest('#intro-back')) { abortRound(); return; }
+  if (e.target.closest('#claim-reset')) { claimReset(); return; }
+  if (e.target.closest('#claim-skip')) { claimSkip(); return; }
+  if (!Host.claim) beginCountdown();
+});
 $('#p-resume').addEventListener('click', resumeGame);
 $('#p-restart').addEventListener('click', restartRound);
 $('#p-quit').addEventListener('click', abortRound);
@@ -2481,6 +3377,7 @@ $('#fs-btn').addEventListener('click', toggleFS);
 
 if (!HAS_GL) $('#nogl').hidden = false;
 glCanvas.style.visibility = 'hidden';
+$('#subtitle').textContent = `${GAMES.length} julspel för 2–4 spelare. Turnering med vinnar- och förlorarträd.`;
 show('menu');
 requestAnimationFrame(frame);
 </script></body></html>
