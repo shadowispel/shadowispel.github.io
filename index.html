@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spelhallen</title>
-<meta name="description" content="Spelhallen – elva stora 3D-spel och fem arkadspel direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld, VR-klättring, VR-fysiklek och mer.">
+<meta name="description" content="Spelhallen – tolv stora 3D-spel, fem arkadspel och en julfilm direkt i webbläsaren: blockvärld, racing, rymdstrid, plattformsäventyr, strategi, parkour, öppen värld, VR-klättring, VR-fysiklek, julturnering för 2–4 spelare och mer.">
 <link rel="stylesheet" href="shared.css">
 <style>
   .hero {
@@ -111,7 +111,7 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Elva stora 3D-spel och fem klassiska arkadspel direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Tolv stora 3D-spel, fem klassiska arkadspel och en animerad julfilm direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
     <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 14</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
@@ -180,7 +180,13 @@
       feat: ['VR', '3 världar', 'Rita i luften', 'Svarta hål', 'Titta på live'] },
     { id: 'hangvind', name: 'Hängvind', genre: 'VR-klättring', emoji: '🧗', c: '#ffa040', bg: '#1b2233',
       desc: 'Slå och dra dig uppåt bara med armarna – från Skrotgården genom sju zoner till Omloppsskrot 1600 meter upp. Greppa kanter och rör, kasta dig mellan plattformarna och slå ditt höjdrekord. Gjort för VR, funkar även med mus på datorn.',
-      feat: ['VR & dator', '7 zoner', '1600 m upp', 'Checkpoints', 'Hardcore', 'Höjdrekord'] }
+      feat: ['VR & dator', '7 zoner', '1600 m upp', 'Checkpoints', 'Hardcore', 'Höjdrekord'] },
+    { id: 'julturneringen', name: 'Julturneringen', genre: 'Partyspel', emoji: '🎄', c: '#ff4d5e', bg: '#0f1d2e', note: '👥 2–4 spelare vid samma dator',
+      desc: 'Nio julspel för 2–4 spelare vid samma dator – tomteknuff, snöbollskrig, slädrace, paketjakt och mer. Spela fritt eller kör en hel turnering med vinnar- och förlorarträd. Funkar med tangentbord och handkontroller.',
+      feat: ['2–4 spelare', '9 julspel', 'Turnering', 'Vinnar- & förlorarträd', 'Handkontroller'] },
+    { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
+      desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
+      feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] }
   ];
 
   const grid3d = document.getElementById('grid3d');
@@ -196,14 +202,14 @@
     a.style.setProperty('--c', g.c);
     a.style.setProperty('--artbg', g.bg);
     a.innerHTML = `
-      <div class="art"><canvas data-game="${g.id}"></canvas><span class="genre">${g.genre}</span><span class="badge3d">${g.vr ? 'VR' : '3D'}</span><span class="emoji" aria-hidden="true">${g.emoji}</span></div>
+      <div class="art"><canvas data-game="${g.id}"></canvas><span class="genre">${g.genre}</span><span class="badge3d">${g.badge || (g.vr ? 'VR' : '3D')}</span><span class="emoji" aria-hidden="true">${g.emoji}</span></div>
       <div class="body">
         <h2>${g.name}</h2>
         <p>${g.desc}</p>
         <ul class="feat">${g.feat.map(f => '<li>' + f + '</li>').join('')}</ul>
         <div class="meta">
-          <span class="rec">${g.vr ? '🥽 VR-headset eller titta på' : best > 0 ? 'Ditt rekord: <b>' + Spelhallen.fmt(best) + '</b>' : 'Inte spelat än'}</span>
-          <span class="play">Spela ▶</span>
+          <span class="rec">${g.note ? g.note : g.vr ? '🥽 VR-headset eller titta på' : best > 0 ? 'Ditt rekord: <b>' + Spelhallen.fmt(best) + '</b>' : 'Inte spelat än'}</span>
+          <span class="play">${g.badge === 'FILM' ? 'Se filmen ▶' : 'Spela ▶'}</span>
         </div>
       </div>`;
     a.addEventListener('click', () => Spelhallen.sfx('select'));
@@ -621,6 +627,56 @@
       c.stroke();
       // höjdmätare
       c.font = 'bold ' + Math.round(h * .1) + 'px sans-serif'; c.fillStyle = '#ffd08a'; c.textAlign = 'right'; c.fillText(Math.floor(400 + (t * 37) % 1200) + ' m', w - 14, h * .14); c.textAlign = 'left';
+    },
+    julturneringen(c, w, h, t) {
+      const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0f1d2e'); sky.addColorStop(1, '#2a4a6e'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
+      // snöfall
+      c.fillStyle = 'rgba(255,255,255,.8)';
+      for (let i = 0; i < 40; i++) { const x = (i * 71 + Math.sin(t + i) * 12) % w, y = (i * 37 + t * (20 + i % 5 * 6)) % h; c.beginPath(); c.arc(x, y, 1 + i % 3 * .6, 0, 7); c.fill(); }
+      // snöig arena
+      c.fillStyle = '#eaf4ff'; c.beginPath(); c.ellipse(w / 2, h * .9, w * .62, h * .3, 0, Math.PI, 0); c.fill();
+      // julgran i mitten med blinkande kulor
+      const gx = w / 2, gy = h * .66;
+      c.fillStyle = '#5a3a22'; c.fillRect(gx - 4, gy, 8, 12);
+      for (let k = 0; k < 3; k++) { c.fillStyle = '#1f7a3a'; c.beginPath(); c.moveTo(gx, gy - 70 + k * 18); c.lineTo(gx - 26 - k * 7, gy - 24 + k * 14); c.lineTo(gx + 26 + k * 7, gy - 24 + k * 14); c.fill(); }
+      ['#ff4d5e', '#ffd23a', '#4dd2ff', '#ff4d5e', '#ffd23a'].forEach((col, i) => { const on = Math.sin(t * 4 + i * 1.7) > 0; c.fillStyle = on ? col : 'rgba(255,255,255,.25)'; if (on) { c.shadowColor = col; c.shadowBlur = 8; } c.beginPath(); c.arc(gx - 16 + i * 8, gy - 30 + (i % 2) * 14, 3, 0, 7); c.fill(); c.shadowBlur = 0; });
+      c.fillStyle = '#ffd23a'; c.font = Math.round(h * .12) + 'px sans-serif'; c.textAlign = 'center'; c.fillText('★', gx, gy - 66); c.textAlign = 'left';
+      // fyra tomtar i olika färger som studsar runt granen
+      ['#ff4d5e', '#4dd2ff', '#7bd88f', '#ffd23a'].forEach((col, i) => {
+        const a = t * 1.3 + i * Math.PI / 2, x = gx + Math.cos(a) * w * .3, y = h * .84 + Math.sin(a) * h * .06 - Math.abs(Math.sin(t * 6 + i)) * 8;
+        c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(x, h * .86 + Math.sin(a) * h * .06, 10, 3, 0, 0, 7); c.fill();
+        c.fillStyle = col; c.beginPath(); c.arc(x, y - 8, 9, 0, 7); c.fill();
+        c.beginPath(); c.moveTo(x - 7, y - 14); c.lineTo(x + 7, y - 14); c.lineTo(x + 2, y - 28); c.fill();
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(x + 2, y - 28, 2.5, 0, 7); c.fill(); c.fillRect(x - 8, y - 15, 16, 3);
+        c.fillStyle = '#ffd9b8'; c.beginPath(); c.arc(x, y - 9, 4, 0, 7); c.fill();
+      });
+      // en snöboll som flyger mellan två av dem
+      const sb = (t * .9) % 1; c.fillStyle = '#fff'; c.beginPath(); c.arc(w * (.2 + sb * .6), h * .7 - Math.sin(sb * Math.PI) * h * .25, 4, 0, 7); c.fill();
+    },
+    'nu-ar-det-jul-igen'(c, w, h, t) {
+      const bg = c.createRadialGradient(w / 2, h * .4, 10, w / 2, h * .4, w * .7); bg.addColorStop(0, '#16283f'); bg.addColorStop(1, '#05080e'); c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      // snö
+      c.fillStyle = 'rgba(255,255,255,.75)';
+      for (let i = 0; i < 46; i++) { const x = (i * 53 + Math.sin(t * .8 + i) * 10) % w, y = (i * 29 + t * (14 + i % 4 * 5)) % h; c.fillRect(x, y, 2, 2); }
+      // hus med upplyst fönster och snö på taket
+      c.fillStyle = '#0c1422'; c.fillRect(w * .58, h * .45, w * .3, h * .55); c.beginPath(); c.moveTo(w * .55, h * .46); c.lineTo(w * .73, h * .28); c.lineTo(w * .91, h * .46); c.fill();
+      c.fillStyle = '#e8f1ff'; c.beginPath(); c.moveTo(w * .55, h * .46); c.lineTo(w * .73, h * .28); c.lineTo(w * .91, h * .46); c.lineTo(w * .89, h * .48); c.lineTo(w * .73, h * .31); c.lineTo(w * .57, h * .48); c.fill();
+      const flick = .85 + Math.sin(t * 3) * .05; c.fillStyle = `rgba(255,200,110,${flick})`; c.shadowColor = '#ffb050'; c.shadowBlur = 18; c.fillRect(w * .66, h * .56, w * .07, h * .12); c.shadowBlur = 0;
+      c.fillStyle = '#ffd9b8'; c.beginPath(); c.arc(w * .695, h * .63, 5, 0, 7); c.fill();
+      // röd bil med skidor på taket som kör förbi
+      const cx = ((t * 70) % (w + 160)) - 80, cy = h * .86;
+      c.fillStyle = '#c0392b'; c.fillRect(cx - 30, cy - 12, 60, 12); c.beginPath(); c.moveTo(cx - 18, cy - 12); c.lineTo(cx - 10, cy - 22); c.lineTo(cx + 12, cy - 22); c.lineTo(cx + 20, cy - 12); c.fill();
+      c.fillStyle = '#fff'; c.fillRect(cx - 22, cy - 26, 44, 2); c.fillRect(cx - 20, cy - 29, 40, 2);
+      c.fillStyle = '#111'; c.beginPath(); c.arc(cx - 18, cy + 1, 5, 0, 7); c.arc(cx + 18, cy + 1, 5, 0, 7); c.fill();
+      // bebisen som springer på taket
+      const bx = cx + Math.sin(t * 20) * 2, by = cy - 36 - Math.abs(Math.sin(t * 14)) * 5;
+      c.fillStyle = '#ffd9b8'; c.beginPath(); c.arc(bx, by, 6, 0, 7); c.fill(); c.fillStyle = '#f5f5f5'; c.fillRect(bx - 5, by + 5, 10, 8);
+      // titel som i en film
+      c.font = '700 ' + Math.round(h * .085) + 'px Georgia, serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = '#b03a2e'; c.shadowBlur = 14;
+      c.fillText('NU ÄR DET JUL IGEN', w * .32, h * .22); c.shadowBlur = 0; c.textAlign = 'left';
+      // filmremsa
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10);
+      c.fillStyle = 'rgba(255,255,255,.35)'; for (let x = (t * 40) % 20 - 20; x < w; x += 20) { c.fillRect(x, 3, 8, 4); c.fillRect(x, h - 7, 8, 4); }
     },
     grottkrypet(c, w, h, t) {
       const s = 24, cols = Math.ceil(w / s) + 1, rows = Math.ceil(h / s) + 1;
