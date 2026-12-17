@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Julbeats – Spelhallen</title>
+<style>
+  :root { --bg: #0b1424; --panel: rgba(255,255,255,.06); --line: rgba(255,255,255,.12); --text: #eef3ff; --muted: #9fb0cc; --red: #ff4d5e; --gold: #ffd166; --green: #4ade80; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: radial-gradient(circle at 50% -10%, #1c3358, var(--bg) 60%); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { padding: 14px 14px 40px; }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  main { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .back { color: var(--text); text-decoration: none; font-size: 14px; padding: 7px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+  h1 { margin: 10px 0 2px; font-size: clamp(32px, 6vw, 56px); letter-spacing: .04em; text-shadow: 0 0 24px rgba(255,77,94,.55); }
+  h1 span { color: var(--gold); }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  h2 { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 22px 0 10px; }
+  /* soundboard */
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (min-width: 1000px) { .board { grid-template-columns: repeat(8, 1fr); } }
+  .pad { position: relative; border: 0; border-radius: 18px; padding: 16px 8px 12px; min-height: 104px; color: #fff; font: 700 14px system-ui, sans-serif; cursor: pointer;
+    background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: 0 6px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3); transition: transform .06s, box-shadow .06s, filter .1s; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  .pad .e { display: block; font-size: 38px; margin-bottom: 6px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+  .pad kbd { position: absolute; top: 7px; right: 9px; font: 600 11px ui-monospace, monospace; opacity: .7; background: rgba(0,0,0,.25); padding: 1px 6px; border-radius: 6px; }
+  .pad.hit, .pad:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3); filter: brightness(1.25); }
+  /* sequencer */
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+  .bar button, .bar select { font: 600 14px system-ui, sans-serif; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; cursor: pointer; }
+  .bar button:hover, .bar select:hover { background: rgba(255,255,255,.16); }
+  .bar button.play { background: var(--red); border-color: var(--red); font-size: 16px; min-width: 120px; }
+  .bar button.play.on { background: var(--green); border-color: var(--green); color: #062a12; }
+  .bar label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .bar input[type=range] { width: 110px; accent-color: var(--gold); }
+  .bar .bpm { font: 700 15px ui-monospace, monospace; color: var(--text); min-width: 34px; }
+  .seqwrap { overflow-x: auto; margin-top: 10px; padding-bottom: 6px; }
+  .seq { display: grid; grid-template-columns: 150px repeat(16, minmax(30px, 1fr)); gap: 4px; min-width: 700px; }
+  .lab { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 0 6px; border-radius: 8px; cursor: pointer; white-space: nowrap; background: rgba(255,255,255,.04); }
+  .lab:hover { background: rgba(255,255,255,.1); }
+  .lab .e { font-size: 18px; }
+  .cell { height: 34px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); cursor: pointer; padding: 0; transition: background .08s, transform .08s; }
+  .cell.beat { background: rgba(255,255,255,.1); }
+  .cell.on { background: var(--rc); border-color: rgba(255,255,255,.55); box-shadow: 0 0 10px var(--rc); }
+  .cell.now { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .cell.on.now { transform: scale(1.12); filter: brightness(1.35); }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.5; }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(10,16,30,.92); border: 1px solid var(--line); padding: 9px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .3s; z-index: 5; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <header><a class="back" href="../index.html">← Tillbaka till Spelhallen</a></header>
+  <h1>Jul<span>beats</span> 🎄</h1>
+  <p class="sub">Trumma julljud direkt – eller bygg ditt eget jul-beat i takt.</p>
+
+  <h2>Soundboard</h2>
+  <div class="board" id="board"></div>
+
+  <h2>Beat-maskin</h2>
+  <div class="bar">
+    <button class="play" id="play">▶ Spela</button>
+    <label>Tempo <input type="range" id="bpm" min="70" max="170" value="110"><span class="bpm" id="bpmv">110</span></label>
+    <label>Swing <input type="range" id="swing" min="0" max="60" value="0"></label>
+    <label>Volym <input type="range" id="vol" min="0" max="100" value="80"></label>
+    <select id="preset" title="Färdiga beats"><option value="">Färdiga beats…</option></select>
+    <button id="rnd">🎲 Slumpa</button>
+    <button id="clear">🧹 Rensa</button>
+    <button id="share">🔗 Dela beatet</button>
+  </div>
+  <div class="seqwrap"><div class="seq" id="seq"></div></div>
+  <p class="hint">Klicka i rutorna för att slå på ljud. Klicka på ett instrumentnamn för att höra det. <b>Mellanslag</b> startar och stoppar, tangenterna <b>1–8</b> spelar soundboarden. Ditt beat sparas automatiskt.</p>
+</main>
+<div id="toast"></div>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  let ac = null, master = null, comp = null, noiseBuf = null, rev = null;
+
+  function audio() {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ac.destination);
+      master = ac.createGain(); master.gain.value = $('vol').value / 100; master.connect(comp);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      // enkel rumsklang för klockor och kör
+      rev = ac.createConvolver(); const len = ac.sampleRate * 2.2, ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const x = ir.getChannelData(ch); for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.35; rev.connect(rg); rg.connect(master);
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  // ---------- byggstenar ----------
+  function env(g, t, a, peak, d, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d); }
+  function osc(type, f, t, dur, peak, dest, a = 0.003, f2 = null) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    env(g, t, a, peak, dur); o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + a + dur + 0.05); return o;
+  }
+  function noise(t, dur, peak, type, freq, q = 1, dest, a = 0.002) {
+    const s = ac.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain(); env(g, t, a, peak, dur);
+    s.connect(f); f.connect(g); g.connect(dest || master); s.start(t, Math.random() * 1.5); s.stop(t + a + dur + 0.05);
+  }
+  function bell(f, t, dur, peak) { // klockspel: ton + oharmoniska övertoner, lite klang
+    const g = ac.createGain(); g.gain.value = 1; g.connect(master); const w = ac.createGain(); w.gain.value = 0.6; g.connect(w); w.connect(rev);
+    osc('sine', f, t, dur, peak, g); osc('sine', f * 2.76, t, dur * 0.4, peak * 0.35, g); osc('sine', f * 5.4, t, dur * 0.18, peak * 0.15, g);
+  }
+  // ---------- julljud ----------
+  const S = {
+    bjallror(t, v = 1) { for (let k = 0; k < 3; k++) { const tt = t + k * 0.028; noise(tt, 0.09, 0.32 * v, 'bandpass', 7200, 6); osc('sine', 5100 + Math.random() * 600, tt, 0.07, 0.05 * v); osc('sine', 6900 + Math.random() * 700, tt, 0.06, 0.04 * v); } },
+    pingla(t, v = 1) { const o = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+      o.frequency.value = 2637; m.frequency.value = 2637 * 3.5; mg.gain.setValueAtTime(1800, t); mg.gain.exponentialRampToValueAtTime(20, t + 0.4);
+      m.connect(mg); mg.connect(o.frequency); env(g, t, 0.002, 0.22 * v, 0.45); o.connect(g); g.connect(master); const w = ac.createGain(); w.gain.value = 0.5; g.connect(w); w.connect(rev);
+      o.start(t); m.start(t); o.stop(t + 0.6); m.stop(t + 0.6); },
+    klockaG(t, v = 1) { bell(783.99, t, 1.1, 0.22 * v); }, klockaE(t, v = 1) { bell(659.25, t, 1.1, 0.22 * v); },
+    klockaD(t, v = 1) { bell(587.33, t, 1.1, 0.22 * v); }, klockaC(t, v = 1) { bell(523.25, t, 1.2, 0.22 * v); },
+    dunk(t, v = 1) { osc('sine', 150, t, 0.32, 0.9 * v, null, 0.002, 42); noise(t, 0.12, 0.18 * v, 'lowpass', 900, 0.7); },
+    knarr(t, v = 1) { noise(t, 0.16, 0.45 * v, 'bandpass', 1900, 0.9); noise(t, 0.09, 0.25 * v, 'highpass', 5000, 0.7); osc('triangle', 190, t, 0.09, 0.3 * v, null, 0.001, 140); },
+    istick(t, v = 1) { noise(t, 0.045, 0.22 * v, 'highpass', 8500, 0.8); osc('sine', 6200, t, 0.03, 0.03 * v); },
+    ho(t, v = 1) { // "Ho!" – låg sågtand genom o-formanter
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(128, t); o.frequency.exponentialRampToValueAtTime(92, t + 0.24);
+      const g = ac.createGain(); env(g, t, 0.025, 0.9 * v, 0.22);
+      [[430, 8, 1], [780, 9, 0.6], [2600, 10, 0.12]].forEach(([f, q, a]) => { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const bg = ac.createGain(); bg.gain.value = a * 3; o.connect(b); b.connect(bg); bg.connect(g); });
+      noise(t, 0.05, 0.06 * v, 'bandpass', 1200, 1);
+      g.connect(master); o.start(t); o.stop(t + 0.32); },
+    basC(t, v = 1) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.3); f.connect(master); osc('square', 65.41, t, 0.32, 0.35 * v, f, 0.005); osc('sine', 65.41, t, 0.32, 0.45 * v); },
+    basG(t, v = 1) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.3); f.connect(master); osc('square', 49, t, 0.32, 0.35 * v, f, 0.005); osc('sine', 49, t, 0.32, 0.45 * v); },
+    kor(t, v = 1) { // änglakör: mjukt "aah"-ackord
+      const out = ac.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.16 * v, t + 0.18); out.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      const f1 = ac.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 800; f1.Q.value = 2; const f2 = ac.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1250; f2.Q.value = 3;
+      f1.connect(out); f2.connect(out); out.connect(master); const w = ac.createGain(); w.gain.value = 0.9; out.connect(w); w.connect(rev);
+      [261.63, 329.63, 392, 523.25].forEach(fq => [-6, 6].forEach(dt => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fq; o.detune.value = dt; o.connect(f1); o.connect(f2); o.start(t); o.stop(t + 1.9); }));
+    },
+    // ---- bara på soundboarden ----
+    hohoho(t) { S.ho(t, 1); S.ho(t + 0.3, 0.95); S.ho(t + 0.62, 1.05); },
+    bjallerklang(t) { for (let k = 0; k < 14; k++) S.bjallror(t + k * 0.11 + Math.random() * 0.02, 0.6 + 0.4 * Math.sin(k)); },
+    kyrkklocka(t) { const g = ac.createGain(); g.gain.value = 1; g.connect(master); const w = ac.createGain(); w.gain.value = 0.8; g.connect(w); w.connect(rev);
+      [[196, 1, 3.5], [196 * 2.01, 0.5, 2.5], [196 * 2.4, 0.35, 2], [196 * 3, 0.25, 1.5], [196 * 4.2, 0.15, 1]].forEach(([f, a, d]) => osc('sine', f, t, d, 0.25 * a, g, 0.004)); },
+    slade(t) { const s = ac.createBufferSource(); s.buffer = noiseBuf; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3500, t + 0.6); f.frequency.exponentialRampToValueAtTime(500, t + 1.2);
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.25); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 1.3); S.bjallerklang(t + 0.2); },
+    prassel(t) { for (let k = 0; k < 22; k++) noise(t + k * 0.03 + Math.random() * 0.03, 0.03 + Math.random() * 0.04, 0.12 + Math.random() * 0.2, 'bandpass', 2500 + Math.random() * 4000, 1.5); },
+    glitter(t) { [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => bell(f, t + i * 0.06, 0.7, 0.13)); },
+    fanfar(t) { [[392, 0, 0.14], [392, 0.15, 0.14], [392, 0.3, 0.14], [523.25, 0.45, 0.6]].forEach(([f, d, l]) => { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 2400; fl.connect(master); osc('sawtooth', f, t + d, l, 0.18, fl, 0.02); osc('sawtooth', f * 1.5, t + d, l, 0.08, fl, 0.02); }); },
+  };
+
+  // ---------- soundboard ----------
+  const PADS = [
+    ['hohoho', '🎅', 'Ho ho ho!', '#c0392b', '#7b1e1e'],
+    ['bjallerklang', '🔔', 'Bjällerklang', '#d4a017', '#7a5a06'],
+    ['glitter', '✨', 'Glitter', '#7c4dff', '#3b1f8f'],
+    ['kyrkklocka', '⛪', 'Kyrkklocka', '#5b6b8c', '#2a3550'],
+    ['slade', '🛷', 'Släden', '#1e88e5', '#0b4a8a'],
+    ['prassel', '🎁', 'Paketprassel', '#2e9d5b', '#14532d'],
+    ['kor', '👼', 'Änglakör', '#e17ab8', '#8a2f68'],
+    ['fanfar', '🎺', 'Fanfar', '#f39c12', '#9a5200'],
+  ];
+  const board = $('board');
+  PADS.forEach(([k, e, name, c1, c2], i) => {
+    const b = document.createElement('button'); b.className = 'pad'; b.style.setProperty('--c1', c1); b.style.setProperty('--c2', c2);
+    b.innerHTML = `<kbd>${i + 1}</kbd><span class="e">${e}</span>${name}`;
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); hitPad(i); });
+    board.appendChild(b);
+  });
+  function hitPad(i) { audio(); S[PADS[i][0]](ac.currentTime + 0.005); const b = board.children[i]; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); }
+
+  // ---------- beat-maskin ----------
+  const ROWS = [
+    ['bjallror', '🔔', 'Bjällror', '#ffd166'],
+    ['pingla', '🛎️', 'Pingla', '#ffe9a8'],
+    ['klockaG', '✨', 'Klockspel G', '#b388ff'],
+    ['klockaE', '✨', 'Klockspel E', '#9a6bff'],
+    ['klockaD', '✨', 'Klockspel D', '#7c4dff'],
+    ['klockaC', '✨', 'Klockspel C', '#6236ff'],
+    ['dunk', '⛄', 'Snöbollsdunk', '#4fc3f7'],
+    ['knarr', '❄️', 'Snöknarr', '#81d4fa'],
+    ['istick', '🧊', 'Istick', '#b3e5fc'],
+    ['ho', '🎅', 'Tomte-ho', '#ff4d5e'],
+    ['basC', '🎺', 'Tomtebas C', '#4ade80'],
+    ['basG', '🎺', 'Tomtebas G', '#22c55e'],
+    ['kor', '👼', 'Änglakör', '#f9a8d4'],
+  ];
+  const N = 16;
+  let grid = ROWS.map(() => new Array(N).fill(0));
+  const seq = $('seq'), cells = [];
+  ROWS.forEach(([k, e, name, col], r) => {
+    const lab = document.createElement('div'); lab.className = 'lab'; lab.innerHTML = `<span class="e">${e}</span>${name}`;
+    lab.onclick = () => { audio(); S[k](ac.currentTime + 0.005); };
+    seq.appendChild(lab); cells[r] = [];
+    for (let s = 0; s < N; s++) {
+      const c = document.createElement('button'); c.className = 'cell' + (s % 4 === 0 ? ' beat' : ''); c.style.setProperty('--rc', col);
+      c.setAttribute('aria-label', `${name} steg ${s + 1}`);
+      c.onclick = () => { grid[r][s] ^= 1; c.classList.toggle('on', !!grid[r][s]); if (grid[r][s]) { audio(); S[k](ac.currentTime + 0.005, 0.8); } save(); };
+      seq.appendChild(c); cells[r][s] = c;
+    }
+  });
+  function paint() { ROWS.forEach((_, r) => { for (let s = 0; s < N; s++) cells[r][s].classList.toggle('on', !!grid[r][s]); }); }
+
+  // färdiga beats (rader i samma ordning som ROWS, x = slag)
+  const P = (rows) => ROWS.map(([k]) => (rows[k] || '................').split('').map(ch => ch === 'x' ? 1 : 0));
+  const PRESETS = {
+    'Bjällerrock': P({ bjallror: 'x.x.x.x.x.x.x.x.', pingla: '....x.......x...', klockaG: 'x.......x.......', klockaE: '..x.......x.....', klockaD: '....x.......x...', klockaC: '......x.......x.', dunk: 'x...x...x...x...', knarr: '....x.......x...', istick: '..x...x...x...x.', basC: 'x.....x.........', basG: '........x.....x.' }),
+    'Tomtetrap': P({ bjallror: 'xxxxxxxxxxxxxxxx', dunk: 'x......x..x.....', knarr: '....x.......x...', istick: 'x.x.x.xxx.x.x.xx', ho: '........x.x.x...', basC: 'x......x..x.....', klockaG: '..............x.', kor: 'x...............' }),
+    'Lugn julafton': P({ klockaC: 'x.......x.......', klockaE: '....x.......x...', klockaG: '..x.......x...x.', klockaD: '......x.........', kor: 'x.......x.......', basC: 'x.......x.......', pingla: '...........x....', istick: '..x...x...x...x.' }),
+    'Snöbollsdisco': P({ dunk: 'x...x...x...x...', istick: '..x...x...x...x.', knarr: '....x.......x...', basC: 'x.x...x.x.x...x.', basG: '....x.......x...', pingla: '.x.x.x.x.x.x.x.x', ho: 'x...............', klockaG: '........x.x.....' }),
+  };
+  const sel = $('preset');
+  Object.keys(PRESETS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = k; sel.appendChild(o); });
+  sel.onchange = () => { if (!sel.value) return; grid = PRESETS[sel.value].map(r => r.slice()); paint(); save(); toast('Laddade ”' + sel.value + '”'); sel.value = ''; };
+  $('clear').onclick = () => { grid = ROWS.map(() => new Array(N).fill(0)); paint(); save(); };
+  $('rnd').onclick = () => {
+    const dens = { bjallror: .35, pingla: .12, klockaG: .12, klockaE: .12, klockaD: .1, klockaC: .1, dunk: .2, knarr: .1, istick: .4, ho: .06, basC: .14, basG: .08, kor: .04 };
+    grid = ROWS.map(([k]) => new Array(N).fill(0).map((_, s) => Math.random() < dens[k] * (s % 4 === 0 ? 1.8 : 1) ? 1 : 0));
+    grid[6][0] = 1; grid[7][4] = 1; grid[7][12] = 1; paint(); save(); toast('Ett slumpat jul-beat!');
+  };
+
+  // spara och dela
+  const enc = () => grid.map(r => parseInt(r.join(''), 2).toString(36)).join('-') + '~' + $('bpm').value + '~' + $('swing').value;
+  function dec(s) {
+    try { const [g, b, sw] = s.split('~'); const rows = g.split('-'); if (rows.length !== ROWS.length) return false;
+      grid = rows.map(x => parseInt(x, 36).toString(2).padStart(N, '0').slice(-N).split('').map(Number));
+      if (b) { $('bpm').value = b; $('bpmv').textContent = b; } if (sw) $('swing').value = sw; paint(); return true; } catch (e) { return false; }
+  }
+  function save() { try { localStorage.setItem('julbeats-v1', enc()); } catch (e) { } }
+  $('share').onclick = async () => {
+    const url = location.origin + location.pathname + '#' + enc();
+    try { await navigator.clipboard.writeText(url); toast('Länken är kopierad – skicka den till en kompis!'); } catch (e) { location.hash = enc(); toast('Kopiera adressen i adressfältet för att dela.'); }
+  };
+  if (!(location.hash.length > 2 && dec(location.hash.slice(1)))) {
+    let ok = false; try { const s = localStorage.getItem('julbeats-v1'); if (s) ok = dec(s); } catch (e) { }
+    if (!ok) { grid = PRESETS['Bjällerrock'].map(r => r.slice()); paint(); }
+  }
+
+  // ---------- uppspelning (schemaläggning i förväg för exakt takt) ----------
+  let playing = false, step = 0, nextT = 0, timer = null; const queue = [];
+  function stepDur() { return 60 / +$('bpm').value / 4; }
+  function schedule() {
+    while (nextT < ac.currentTime + 0.12) {
+      const sw = (+$('swing').value / 100) * stepDur() * 0.66, t = nextT + (step % 2 ? sw : 0);
+      ROWS.forEach(([k], r) => { if (grid[r][step]) S[k](t, step % 4 === 0 ? 1 : 0.85); });
+      queue.push({ step, t }); nextT += stepDur(); step = (step + 1) % N;
+    }
+  }
+  let shown = -1;
+  function draw() {
+    if (!playing) return; requestAnimationFrame(draw);
+    while (queue.length > 1 && queue[1].t <= ac.currentTime) queue.shift();
+    const q = queue[0]; if (q && q.t <= ac.currentTime && q.step !== shown) {
+      if (shown >= 0) ROWS.forEach((_, r) => cells[r][shown].classList.remove('now'));
+      shown = q.step; ROWS.forEach((_, r) => cells[r][shown].classList.add('now'));
+    }
+  }
+  function toggle() {
+    audio(); playing = !playing; const b = $('play');
+    if (playing) { step = 0; nextT = ac.currentTime + 0.06; queue.length = 0; schedule(); timer = setInterval(schedule, 25); requestAnimationFrame(draw); b.textContent = '■ Stoppa'; b.classList.add('on'); }
+    else { clearInterval(timer); b.textContent = '▶ Spela'; b.classList.remove('on'); if (shown >= 0) ROWS.forEach((_, r) => cells[r][shown].classList.remove('now')); shown = -1; }
+  }
+  $('play').onclick = toggle;
+  $('bpm').oninput = () => { $('bpmv').textContent = $('bpm').value; save(); };
+  $('swing').oninput = save;
+  $('vol').oninput = () => { if (master) master.gain.value = $('vol').value / 100; };
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') { e.preventDefault(); toggle(); return; }
+    const n = parseInt(e.key, 10); if (n >= 1 && n <= PADS.length && !e.repeat) hitPad(n - 1);
+  });
+  function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.opacity = 0, 2200); }
+
+  // ---------- snö i bakgrunden ----------
+  const cv = $('snow'), g = cv.getContext('2d'); let W = 0, H = 0; const flakes = [];
+  function rs() { W = cv.width = innerWidth; H = cv.height = innerHeight; } addEventListener('resize', rs); rs();
+  for (let i = 0; i < 90; i++) flakes.push({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.5, s: 0.02 + Math.random() * 0.05, p: Math.random() * 6 });
+  let last = performance.now();
+  (function snow(now) { requestAnimationFrame(snow); const dt = Math.min(0.05, (now - last) / 1000); last = now; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.7)';
+    for (const f of flakes) { f.y += f.s * dt; f.x += Math.sin(now / 1500 + f.p) * 0.0002; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } g.beginPath(); g.arc(f.x * W, f.y * H, f.r, 0, 7); g.fill(); } })(last);
+})();
+</script>
+</body>
+</html>
