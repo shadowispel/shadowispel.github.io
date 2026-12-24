@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charlie och Titanic co-op</title>
+<meta name="claude:search" content="Ett 3D-äventyr för två spelare i delad skärm, där en skannad gosedjurshund och en skannad gosedjurssköldpadda tar sig igenom ett skannat barnrum en julnatt. Sju kapitel med vippbrädor, lavagolv, dolda vägar, hissar, blåst, dammtussar och en slutboss. Spelas med tangentbord eller PS4-kontroller. Liknar ett co-op-plattformsspel för soffan.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;800&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f7eef3;--lamp:#ffcf9e;--red:#ff5b5b;--plum:#1d1127;--soft:#cdb8cf}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--plum);color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;user-select:none}
+canvas{display:block;width:100%;height:100%}
+.ui{position:fixed;pointer-events:none}
+#split{top:0;bottom:0;left:50%;width:4px;margin-left:-2px;background:#140b1c;box-shadow:0 0 0 1px #ffffff22;transition:opacity .4s}
+.vig{top:0;bottom:0;width:50%;box-shadow:inset 0 0 140px #0b0612dd}
+#v1{left:0}#v2{right:0}
+.tagp{top:12px;font:800 18px "Baloo 2",sans-serif;background:#140b1ccc;border-radius:999px;padding:4px 14px;display:flex;gap:10px;align-items:center}
+#t1{left:12px}#t2{right:12px}
+.tagp small{font:700 13px Nunito;color:var(--soft)}
+#hud{top:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#hud div{background:#140b1ccc;border-radius:999px;padding:4px 14px;font:800 18px "Baloo 2";white-space:nowrap}
+#hud b{color:#ffd65a}#hud i{font-style:normal;color:#ff9ec4}
+#chap{top:52px;left:50%;transform:translateX(-50%);font:700 14px Nunito;color:var(--soft);white-space:nowrap}
+#fade{inset:0;background:#000;opacity:0;transition:opacity .35s;z-index:5}#fade.on{opacity:1}
+#card{inset:0;display:grid;place-items:center;opacity:0;transition:opacity .6s}
+#card.on{opacity:1}
+#card div{text-align:center;background:radial-gradient(ellipse,#140b1cdd 0,#140b1c00 70%);padding:60px 90px}
+#card small{display:block;font:800 18px Nunito;color:var(--lamp)}
+#card strong{display:block;font:800 clamp(40px,7vw,76px)/1 "Baloo 2";text-shadow:0 4px 30px #000}
+#talk{left:50%;bottom:26px;transform:translateX(-50%);max-width:min(680px,92vw);background:#fffaf4;color:#2b1d33;border-radius:18px;padding:12px 20px;font:700 18px Nunito;box-shadow:0 8px 30px #0008;opacity:0;transition:opacity .25s}
+#talk.on{opacity:1}
+#talk b{color:var(--red)}
+.hint{opacity:0;transition:opacity .4s;bottom:12px;font:700 13px Nunito;color:#e9dcea;background:#140b1caa;border-radius:10px;padding:6px 10px;max-width:44vw}
+#h1{left:12px}#h2{right:12px;text-align:right}
+kbd{font:800 12px Nunito;background:#f3ece4;color:#2b1d33;border-radius:5px;padding:1px 6px;white-space:nowrap}
+.bars{left:0;right:0;height:0;background:#000;transition:height .6s;z-index:3}
+#barT{top:0}#barB{bottom:0}
+body.cine .bars{height:10vh}
+body.hints .hint{opacity:1}
+body.cine #talk{bottom:calc(10vh + 16px)}
+body.cine .hint,body.cine .tagp,body.cine #hud,body.cine #chap,body.cine #split,body.cine .vig{opacity:0}
+.screen{position:fixed;inset:0;display:none;place-items:center;z-index:6;padding:20px;overflow:auto}
+.screen.on{display:grid}
+#intro{position:fixed;inset:0;z-index:40;background:#000;display:none;opacity:1;transition:opacity .9s}#intro.on{display:block}#intro.out{opacity:0}#intro video{width:100%;height:100%;object-fit:cover}#intro .cap{position:absolute;left:0;right:0;bottom:9vh;text-align:center;font:600 clamp(16px,2.4vw,28px)/1.35 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px #000c;opacity:0;transition:opacity .8s;padding:0 8vw}#intro .cap.on{opacity:1}#intro .skip{position:absolute;right:3vw;top:3vh;font:500 14px system-ui;color:#fffb;background:#0006;padding:6px 12px;border-radius:20px}
+#title{background:linear-gradient(#1d1127cc,#1d1127ee)}
+.box{max-width:900px;text-align:center}
+.box h1{font:800 clamp(40px,7vw,72px)/1.02 "Baloo 2",sans-serif;margin:0 0 6px;text-shadow:0 6px 40px #000}
+.box p{color:var(--soft);margin:6px auto;max-width:62ch}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:20px 0;text-align:left}
+.ctrl div{background:#2a173ae6;border-radius:18px;padding:16px 18px}
+.ctrl h2{font:800 22px "Baloo 2";margin:0 0 4px}
+.ctrl .dev{color:var(--lamp);font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.ctrl .dev button{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;background:#ffffff1a;display:grid;place-items:center;font-size:14px}.ctrl .dev button:hover{background:#ffffff33}
+.ctrl .dev span{min-width:150px;text-align:center}
+.ctrl>div.pick{outline:3px solid var(--lamp);border-radius:14px;transition:outline-color .3s}
+.ctrl li{margin:3px 0}.ctrl ul{padding-left:18px;margin:0}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.btn{font:800 20px "Baloo 2";background:var(--lamp);color:#2b1d33;border:0;border-radius:999px;min-height:52px;padding:0 28px;cursor:pointer;pointer-events:auto}
+.btn.ghost{background:#ffffff1a;color:var(--ink)}
+.btn:focus-visible,.btn.sel{outline:3px solid #fff;outline-offset:3px}
+#prog{color:var(--soft);margin-top:10px}
+#pause,#end{background:#1d1127dd}
+#stats{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:18px 0}
+#stats div{background:#2a173a;border-radius:16px;padding:12px 18px;min-width:120px}
+#stats b{display:block;font:800 34px "Baloo 2";color:#ffd65a}
+.g{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#f3ece4;color:#2b1d33;font:800 13px Nunito;vertical-align:middle}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui vig" id="v1"></div><div class="ui vig" id="v2"></div><div class="ui" id="split"></div>
+<div class="ui bars" id="barT"></div><div class="ui bars" id="barB"></div>
+<div class="ui tagp" id="t1">Charlie<small id="d1">Tangentbord</small></div>
+<div class="ui tagp" id="t2">Titanic<small id="d2">Tangentbord</small></div>
+<div class="ui" id="hud"><div>★ <b id="sc">0</b> / 5</div><div>Minnen <i id="mc">0</i> / 14</div></div>
+<div class="ui" id="chap"></div>
+<div class="ui" id="card"><div><small id="cardS"></small><strong id="cardT"></strong></div></div>
+<div class="ui hint" id="h1"></div><div class="ui hint" id="h2"></div>
+<div class="ui" id="talk"></div>
+<div class="ui" id="fade"></div>
+
+<div id="intro"><video id="introVid" playsinline preload="auto"></video><div class="cap" id="introCap"></div><div class="skip" id="introSkip">Hoppa över: mellanslag / ✕</div></div>
+<div class="screen on" id="title"><div class="box">
+  <h1>Charlie och Titanic</h1>
+  <p>Julnatten i Pennys rum. Ett äventyr för två i tio kapitel runt hela rummet och inne i väggarna. Golvet är lava, och ingen kommer vidare ensam.</p>
+  <div class="ctrl">
+    <div id="col1"><h2>Spelare 1: Charlie</h2><div class="dev"><button data-p="0" data-d="-1" aria-label="Föregående">◀</button><span id="dev1">Tangentbord</span><button data-p="0" data-d="1" aria-label="Nästa">▶</button></div><ul id="ctl1"></ul></div>
+    <div id="col2"><h2>Spelare 2: Titanic</h2><div class="dev"><button data-p="1" data-d="-1" aria-label="Föregående">◀</button><span id="dev2">Tangentbord</span><button data-p="1" data-d="1" aria-label="Nästa">▶</button></div><ul id="ctl2"></ul></div>
+  </div>
+  <p id="padinfo">Anslut en eller två PS4-kontroller och tryck på valfri knapp för att de ska synas. En kontroll styr Titanic, två styr en figur var.</p>
+  <p id="prog">Laddar…</p>
+  <div class="btns"><button class="btn" id="go" disabled>Starta</button><button class="btn ghost" id="cont" hidden>Fortsätt vid ljuset</button><button class="btn ghost" id="swap">Byt kontroller</button><button class="btn ghost" onclick="location.href='../index.html'">← Till Pennys gosedjur</button></div>
+</div></div>
+<div class="screen" id="pause"><div class="box"><h1>Paus</h1><div class="btns"><button class="btn" id="resume">Fortsätt</button><button class="btn ghost" id="toCP">Tillbaka till ljuset</button><button class="btn ghost" id="toTitle">Till startskärmen</button></div><div class="btns"><button class="btn ghost" id="optMusic">Musik: Låg</button><button class="btn ghost" id="optVoice">Röster: På</button><button class="btn ghost" id="optHints">Knapphjälp: När man vill</button></div><p style="margin-top:16px">Tab eller touchplattan visar knapparna en stund. M stänger av allt ljud.</p></div></div>
+<div class="screen" id="end"><div class="box"><h1>God jul, Penny!</h1><p>Önskelistan ligger i fönstret, och Dammkungen har fått ett nytt hem bland gosedjuren. Tack för att ni spelade.</p><div id="stats"></div><div class="btns"><button class="btn" id="again">Spela igen</button></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="chars.js"></script>
+<script src="props.js"></script>
+<script src="figures.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const col = Props.col;
+
+// ===================== Rendering =====================
+const renderer = new THREE.WebGLRenderer({canvas: $('c'), antialias: true});
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const scene = new THREE.Scene(); scene.background = col('#140b1c');
+scene.fog = new THREE.Fog(col('#1d1127'), 2.2, 6);
+scene.add(new THREE.HemisphereLight(0xfff2f6, 0x6a5a78, 1.25));
+const moon = new THREE.DirectionalLight(0xdfe4ff, 0.35); moon.position.set(1, 2.5, 1.5); scene.add(moon);
+const lamp = new THREE.PointLight(0xffb070, 0.6, 3, 2); lamp.position.set(-0.3, 1.0, 0.3); scene.add(lamp);
+const HIDDEN = 1;
+const cams = [0, 1].map(() => new THREE.PerspectiveCamera(60, 1, 0.005, 20));
+const cineCam = new THREE.PerspectiveCamera(50, 1, 0.005, 20);
+function fit() { renderer.setSize(innerWidth, innerHeight, false); for (const c of cams) { c.aspect = innerWidth / 2 / innerHeight; c.updateProjectionMatrix(); } cineCam.aspect = innerWidth / innerHeight; cineCam.updateProjectionMatrix(); }
+addEventListener('resize', fit); fit();
+
+// ===================== Ljud =====================
+let AC = null, master = null, muted = false, musicGain = null;
+// inställningar som sparas mellan gångerna
+const OPT = Object.assign({music: 1, voice: true, hints: false}, (() => { try { return JSON.parse(localStorage.getItem('flack-skoldis-opt') || '{}'); } catch (e) { return {}; } })());
+const saveOpt = () => { try { localStorage.setItem('flack-skoldis-opt', JSON.stringify(OPT)); } catch (e) {} };
+const MUSIC_LV = [0, .35, .8], MUSIC_NAME = ['Av', 'Låg', 'Hög'];
+function audio() { if (AC) { AC.resume && AC.resume(); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination); musicGain = AC.createGain(); musicGain.gain.value = MUSIC_LV[OPT.music]; musicGain.connect(master); music(); } catch (e) { AC = null; } }
+function tone(f, d = .15, type = 'sine', v = .3, slide = 0, delay = 0, out) {
+  if (!AC || muted) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(out || master); o.start(t); o.stop(t + d + .05);
+}
+function noise(d = .2, v = .3, f = 800, q = 1) {
+  if (!AC || muted) return; const t = AC.currentTime, n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), a = b.getChannelData(0);
+  for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+  const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q; g.gain.value = v; s.connect(fl); fl.connect(g); g.connect(master); s.start(t);
+}
+const SFX = {
+  jump: () => tone(440, .16, 'triangle', .16, 1.8), jump2: () => tone(660, .16, 'triangle', .14, 1.6), tjump: () => tone(230, .2, 'triangle', .18, 1.5),
+  bark: () => { tone(560, .08, 'sawtooth', .1, .55); noise(.1, .3, 1300, 2); tone(480, .09, 'square', .05, .5, .11); noise(.08, .2, 1100, 2); },
+  shell: () => tone(170, .1, 'square', .1, .7), slam: () => { tone(80, .35, 'sine', .55, .5); noise(.3, .4, 260); },
+  spin: () => noise(.4, .22, 2400, .7), star: () => [784, 988, 1175, 1568, 2093].forEach((f, i) => tone(f, .4, 'sine', .16, 0, i * .07)),
+  btn: () => [1319, 1760].forEach((f, i) => tone(f, .25, 'sine', .12, 0, i * .06)), poof: () => noise(.45, .35, 600, .6),
+  boing: () => tone(160, .55, 'triangle', .3, 4.5), ouch: () => { tone(330, .3, 'sawtooth', .08, .4); noise(.2, .15, 700); },
+  open: () => [523, 659, 784].forEach((f, i) => tone(f, .25, 'triangle', .14, 0, i * .06)), lit: () => { noise(.3, .15, 3000, .5); tone(880, .4, 'sine', .08, 1.2); },
+  squeak: () => tone(900 + Math.random() * 400, .08, 'square', .04, 1.5), hit: () => { tone(200, .3, 'square', .2, .4); noise(.3, .3, 500); },
+  wind: () => noise(1.4, .18, 500, .4), bell: () => [1568, 2093, 1568, 2349].forEach((f, i) => tone(f, .6, 'sine', .1, 0, i * .12)),
+  win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, .5, 'triangle', .16, 0, i * .15)),
+  lift: () => tone(300, .8, 'triangle', .06, 1.6),
+};
+let tempo = 300, chapterKey = 0;
+// Musiken är en lugn speldosa: en kort fras, sedan tystnad en stund, så att den inte tjatar.
+function music() {
+  const phrases = [[659, 0, 587, 523, 587, 0, 659, 0, 0, 0, 784, 659, 587, 0, 0, 0], [523, 659, 784, 0, 659, 0, 587, 0, 523, 0, 0, 0, 0, 0, 0, 0], [784, 0, 698, 659, 0, 587, 0, 659, 523, 0, 0, 0, 0, 0, 0, 0], [440, 523, 659, 0, 587, 523, 0, 494, 523, 0, 0, 0, 0, 0, 0, 0]];
+  const chords = [[262, 330, 392], [220, 262, 330], [175, 220, 262], [196, 247, 294]];
+  let n = 0;
+  const phrase = () => {
+    if (AC && !muted && OPT.music > 0 && state !== 'video') {
+      const ph = phrases[(n + chapterKey) % phrases.length], ch = chords[n % chords.length], t0 = .05;
+      ch.forEach(f => tone(f, 5.5, 'sine', .012, 0, t0, musicGain));
+      ph.forEach((f, i) => { if (f) { tone(f * 2, 1.2, 'sine', .022, 0, t0 + i * .42, musicGain); tone(f * 4, .5, 'sine', .005, 0, t0 + i * .42, musicGain); } });
+    }
+    n++; setTimeout(phrase, 7000 + 9000 + Math.random() * 9000);
+  };
+  setTimeout(phrase, 1500);
+}
+function setMusic(lv) { OPT.music = lv; saveOpt(); if (musicGain) musicGain.gain.setTargetAtTime(MUSIC_LV[lv], AC.currentTime, .2); }
+
+// ===================== Röster: figurerna läser sina repliker =====================
+// Använder webbläsarens svenska talsyntes. Varje figur får sin egen ton och takt.
+const VOICE = {Charlie: {pitch: 1.55, rate: 1.12}, Titanic: {pitch: 1.05, rate: .92}, 'Berättaren': {pitch: .95, rate: .93}, Muslina: {pitch: 1.35, rate: .85}, Dammkungen: {pitch: .35, rate: .82}, Speldosan: {pitch: 1.9, rate: 1.05}, 'Gubben i lådan': {pitch: 1.25, rate: 1.2}};
+let svVoices = [];
+function loadVoices() { if (!window.speechSynthesis) return; const v = speechSynthesis.getVoices(); svVoices = v.filter(x => /^sv/i.test(x.lang)); if (!svVoices.length) svVoices = v.filter(x => /swed|svensk/i.test(x.name)); }
+if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function speak(who, text, onEnd) {
+  if (!OPT.voice || muted || !window.speechSynthesis || !svVoices.length) return false;
+  const u = new SpeechSynthesisUtterance(text), cfg = VOICE[who] || {pitch: 1.2, rate: 1};
+  const pick = who === 'Berättaren' || who === 'Dammkungen' ? svVoices.find(v => /oskar|male|man|klara/i.test(v.name)) : null;
+  u.voice = pick || svVoices[(who === 'Titanic' || who === 'Muslina') && svVoices.length > 1 ? 1 : 0]; u.lang = u.voice.lang || 'sv-SE';
+  u.pitch = cfg.pitch; u.rate = cfg.rate; u.volume = .95;
+  u.onend = u.onerror = () => onEnd && onEnd();
+  speechSynthesis.speak(u); return true;
+}
+function hush() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+
+// ===================== Kontroller (PS4 och andra) =====================
+let padSlots = [null, null], swapPads = false;
+const isSony = p => /054c|sony|wireless controller|dualshock|dualsense/i.test(p.id);
+function padsNow() { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean); }
+let manualPads = false;
+function assignPads() {
+  const ps = padsNow(), have = ps.map(p => p.index);
+  if (manualPads) { padSlots = padSlots.map(s => have.includes(s) ? s : null); refreshDeviceLabels(); return; }
+  padSlots = ps.length >= 2 ? [ps[0].index, ps[1].index] : ps.length === 1 ? [null, ps[0].index] : [null, null];
+  if (swapPads) padSlots.reverse(); refreshDeviceLabels();
+}
+// välj själv vilken kontroll som styr vem: pilarna på startskärmen, eller vänster/höger på kontrollen
+function setPad(slot, idx) { manualPads = true; if (idx != null && padSlots[1 - slot] === idx) padSlots[1 - slot] = null; padSlots[slot] = idx; refreshDeviceLabels(); rumble(slot, .5, 140); const col = $('col' + (slot + 1)); col.classList.add('pick'); setTimeout(() => col.classList.remove('pick'), 500); }
+function cyclePad(slot, d) { const opts = [null, ...padsNow().map(p => p.index)]; let i = opts.indexOf(padSlots[slot]); if (i < 0) i = 0; setPad(slot, opts[(i + d + opts.length) % opts.length]); }
+document.querySelectorAll('.ctrl .dev button').forEach(b => b.addEventListener('click', () => cyclePad(+b.dataset.p, +b.dataset.d)));
+const pickPrev = {};
+function padPicking() {
+  for (const p of padsNow()) { const pv = pickPrev[p.index] || 0, x = p.axes[0] || 0;
+    const dir = (p.buttons[14] && p.buttons[14].pressed) || x < -.6 ? -1 : (p.buttons[15] && p.buttons[15].pressed) || x > .6 ? 1 : 0;
+    if (dir && dir !== pv) setPad(dir < 0 ? 0 : 1, p.index);
+    pickPrev[p.index] = dir; }
+}
+addEventListener('gamepadconnected', () => { assignPads(); rumble(1, .4, 120); rumble(0, .4, 120); });
+addEventListener('gamepaddisconnected', assignPads);
+function padOf(i) { const ps = navigator.getGamepads ? navigator.getGamepads() : []; return padSlots[i] != null ? ps[padSlots[i]] : null; }
+function rumble(i, strength = .5, ms = 150) { const p = padOf(i); const a = p && p.vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', {duration: ms, strongMagnitude: strength, weakMagnitude: strength * .6}).catch(() => {}); }
+const G4 = {x: '✕', o: '○', s: '□', t: '△'};
+const glyph = (i, k) => { const p = padOf(i); if (!p) return null; return isSony(p) ? G4[k] : {x: 'A', o: 'B', s: 'X', t: 'Y'}[k]; };
+const g = t => `<span class="g">${t}</span>`;
+function refreshDeviceLabels() {
+  for (const i of [0, 1]) {
+    const p = padOf(i), num = p ? padsNow().findIndex(q => q.index === p.index) + 1 : 0, name = p ? (isSony(p) ? 'PS4-kontroll ' : 'Handkontroll ') + num : 'Tangentbord';
+    $('d' + (i + 1)).textContent = name; $('dev' + (i + 1)).textContent = name;
+  }
+  const pad1 = padOf(0), pad2 = padOf(1);
+  $('ctl1').innerHTML = pad1 ? `<li>Vänster spak: gå</li><li>${g(glyph(0, 'x'))} hopp, två gånger för dubbelhopp</li><li>${g(glyph(0, 's'))} skall: väcker leksaker, skrämmer dammtussar</li><li>${g(glyph(0, 'o'))} nosen: visar dolda vägar</li><li>Höger spak: kamera · Options: paus</li>` :
+    `<li><kbd>W A S D</kbd> gå</li><li><kbd>Mellanslag</kbd> hopp, två gånger för dubbelhopp</li><li><kbd>E</kbd> skall: väcker leksaker, skrämmer dammtussar</li><li><kbd>Q</kbd> nosen: visar dolda vägar</li><li><kbd>Z</kbd> <kbd>X</kbd> kamera · <kbd>Esc</kbd> paus</li>`;
+  $('ctl2').innerHTML = pad2 ? `<li>Vänster spak: gå</li><li>${g(glyph(1, 'x'))} hopp</li><li>håll ${g(glyph(1, 's'))} skalet: tung, i luften en dunk</li><li>${g(glyph(1, 'o'))} skalsnurr: slår sönder damm</li><li>Höger spak: kamera · Options: paus</li>` :
+    `<li><kbd>Piltangenter</kbd> gå</li><li><kbd>Enter</kbd> hopp</li><li>håll <kbd>.</kbd> skalet: tung, i luften en dunk</li><li><kbd>-</kbd> skalsnurr: slår sönder damm</li><li><kbd>,</kbd> <kbd>´</kbd> kamera</li>`;
+  $('h1').innerHTML = pad1 ? `${g(glyph(0, 'x'))} hopp · ${g(glyph(0, 's'))} skall · ${g(glyph(0, 'o'))} nosen` : '<kbd>WASD</kbd> gå · <kbd>Mellanslag</kbd> hopp · <kbd>E</kbd> skall · <kbd>Q</kbd> nosen · <kbd>Z</kbd><kbd>X</kbd> kamera';
+  $('h2').innerHTML = pad2 ? `${g(glyph(1, 'x'))} hopp · håll ${g(glyph(1, 's'))} skalet · ${g(glyph(1, 'o'))} snurr` : '<kbd>Pilar</kbd> gå · <kbd>Enter</kbd> hopp · håll <kbd>.</kbd> skalet · <kbd>-</kbd> snurr';
+  $('padinfo').textContent = padsNow().length ? `${padsNow().length} kontroll${padsNow().length > 1 ? 'er' : ''} ansluten. Välj figur: tryck vänster på kontrollen för Charlie, höger för Titanic. Eller klicka på pilarna.` : 'Anslut en eller två PS4-kontroller och tryck på valfri knapp så att de syns. Sedan väljer du figur genom att trycka vänster (Charlie) eller höger (Titanic) på kontrollen.';
+}
+refreshDeviceLabels();
+
+// ===================== Tangentbord och mus =====================
+const keys = {};
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Period', 'Enter', 'Tab'].includes(e.code)) e.preventDefault();
+  if (!e.repeat) keys[e.code + '!'] = 1; keys[e.code] = 1;
+  if (e.code === 'KeyM') { muted = !muted; if (muted) hush(); }
+  if (e.code === 'Tab') showHints(6);
+  if (e.code === 'Escape' && state === 'play') pause(true); else if (e.code === 'Escape' && state === 'pause') pause(false);
+});
+addEventListener('keyup', e => { keys[e.code] = 0; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+let drag = null;
+$('c').addEventListener('pointerdown', e => { drag = {p: e.clientX < innerWidth / 2 ? 0 : 1, x: e.clientX, y: e.clientY}; $('c').setPointerCapture(e.pointerId); });
+$('c').addEventListener('pointermove', e => { if (!drag) return; const p = players[drag.p]; if (!p) return; p.yaw -= (e.clientX - drag.x) * .006; p.pitch = Math.max(.05, Math.min(1.3, p.pitch + (e.clientY - drag.y) * .005)); drag.x = e.clientX; drag.y = e.clientY; p.manualT = 2; });
+$('c').addEventListener('pointerup', () => drag = null);
+addEventListener('wheel', e => { const p = players[e.clientX < innerWidth / 2 ? 0 : 1]; if (p) p.dist = Math.max(.2, Math.min(1, p.dist * (1 + e.deltaY * .001))); }, {passive: true});
+const padPrev = [{}, {}];
+function readInput(i) {
+  const k = c => keys[c] ? 1 : 0, pr = c => keys[c + '!'] ? 1 : 0;
+  const inp = i === 0
+    ? {mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), jump: pr('Space'), jumpH: k('Space'), a1: pr('KeyE'), a1h: k('KeyE'), a2: pr('KeyQ'), a2h: k('KeyQ'), cam: k('KeyX') - k('KeyZ'), camV: 0, pause: 0}
+    : {mx: k('ArrowRight') - k('ArrowLeft'), mz: k('ArrowUp') - k('ArrowDown'), jump: pr('Enter') || pr('Numpad0') || pr('NumpadEnter'), jumpH: k('Enter') || k('Numpad0'), a1: pr('Period') || pr('Numpad1'), a1h: k('Period') || k('Numpad1'), a2: pr('Slash') || pr('Numpad2'), a2h: k('Slash'), cam: k('Equal') - k('Comma'), camV: 0, pause: 0};
+  const pad = padOf(i);
+  if (pad) {
+    const ax = n => Math.abs(pad.axes[n] || 0) > .16 ? pad.axes[n] : 0, b = n => !!(pad.buttons[n] && pad.buttons[n].pressed), pv = padPrev[i], ed = n => b(n) && !pv[n];
+    inp.mx += ax(0); inp.mz -= ax(1); inp.cam += ax(2) * 1.2; inp.camV += ax(3);
+    if (b(14)) inp.mx -= 1; if (b(15)) inp.mx += 1; if (b(12)) inp.mz += 1; if (b(13)) inp.mz -= 1;
+    if (b(4)) inp.cam -= 1; if (b(5)) inp.cam += 1;
+    inp.jump = inp.jump || ed(0); inp.jumpH = inp.jumpH || b(0); inp.a1 = inp.a1 || ed(2); inp.a1h = inp.a1h || b(2) || b(7); inp.a2 = inp.a2 || ed(1) || ed(3); inp.a2h = inp.a2h || b(1) || b(3);
+    inp.pause = ed(9); inp.help = ed(8) || ed(16) || ed(17); inp.any = [0, 1, 2, 3, 9].some(ed); inp.up = ed(12); inp.down = ed(13);
+    for (let n = 0; n < 17; n++) pv[n] = b(n);
+  }
+  return inp;
+}
+
+// ===================== Kollision =====================
+const CELL = 0.02, STEPUP = 0.03;
+let G = null;
+const clears = [];   // områden där skanningen ignoreras (stökiga filtar, räcken)
+const cleared = (x, y, z) => { for (const c of clears) if (x > c[0] && x < c[1] && y > c[2] && y < c[3] && z > c[4] && z < c[5]) return true; return false; };
+function voxelize(mesh) {
+  const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index;
+  mesh.updateMatrixWorld(); const M = mesh.matrixWorld, box = new THREE.Box3().setFromObject(mesh);
+  const x0 = box.min.x - CELL, y0 = box.min.y - CELL, z0 = box.min.z - CELL;
+  const nx = Math.ceil((box.max.x - x0) / CELL) + 2, ny = Math.ceil((box.max.y - y0) / CELL) + 2, nz = Math.ceil((box.max.z - z0) / CELL) + 2;
+  const occ = new Uint8Array(nx * ny * nz), a = V3(), b = V3(), c = V3(), n = idx ? idx.count : pos.count;
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(M); b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(M); c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(M);
+    const s = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (CELL * .5)));
+    for (let u = 0; u <= s; u++) for (let v = 0; v <= s - u; v++) {
+      const w = s - u - v; occ[(Math.floor(((a.z * u + b.z * v + c.z * w) / s - z0) / CELL) * nx + Math.floor(((a.x * u + b.x * v + c.x * w) / s - x0) / CELL)) * ny + Math.floor(((a.y * u + b.y * v + c.y * w) / s - y0) / CELL)] = 1;
+    }
+  }
+  const fl = []; for (let i = 0; i < nx * nz; i++) for (let gy = 0; gy < ny; gy++) if (occ[i * ny + gy]) { fl.push(gy); break; }
+  fl.sort((p, q) => p - q); const fy = fl[Math.floor(fl.length * .35)];
+  for (let i = 0; i < nx * nz; i++) occ[i * ny + fy] = 1;
+  G = {x0, y0, z0, nx, ny, nz, occ, floor: y0 + (fy + 1) * CELL, box};
+}
+// Skanningen har små sprickor i ytor man går på (mellan filtveck, kuddar och madrass). Smala sprickor fylls igen
+// så att man inte trillar rakt igenom något som ser helt ut. Riktiga hål i banan är byggda med egna föremål.
+function patchCracks() {
+  const {nx, ny, nz, occ} = G, fy = Math.round((G.floor - G.y0) / CELL), id = (x, y, z) => (z * nx + x) * ny + y;
+  const top = (x, y, z) => occ[id(x, y, z)] && !occ[id(x, y + 1, z)] && !occ[id(x, y + 2, z)];
+  const near = (x, y, z) => top(x, y, z) || top(x, y - 1, z) || top(x, y + 1, z);
+  const any = (x, y, z) => occ[id(x, y, z)] || occ[id(x, y - 1, z)] || occ[id(x, y + 1, z)];
+  let n = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    const add = [];
+    for (let z = 4; z < nz - 4; z++) for (let x = 4; x < nx - 4; x++) for (let y = fy + 4; y < ny - 3; y++) {
+      if (any(x, y, z)) continue;
+      { let deep = true; for (let k = 1; k <= 7; k++) if (occ[id(x, y - k, z)]) { deep = false; break; } if (!deep) continue; }   // bara riktiga hål, inte grunda gropar
+      for (const [dx, dz] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { let ok = false;
+        for (let a = 1; a <= 3 && !ok; a++) if (near(x - dx * a, y, z - dz * a)) for (let b = 1; a + b <= 4; b++) if (near(x + dx * b, y, z + dz * b)) { ok = true; break; }
+        if (ok) { add.push(id(x, y, z)); break; } }
+    }
+    for (const i of add) occ[i] = 1; n += add.length;
+  }
+  G.patched = n;
+}
+// Rensningar med fill får ett golv i rensningens nederkant där skanningen annars skulle bli ett hål rakt ner.
+function fillClears() {
+  const {nx, ny, occ} = G, id = (x, y, z) => (z * nx + x) * ny + y; let n = 0;
+  for (const c of clears) { if (!c[6] || !c[6].fill) continue;
+    const gy = Math.floor((c[2] - G.y0) / CELL) - 1, low = Math.floor((c[2] - .05 - G.y0) / CELL);
+    for (let gz = Math.floor((c[4] - G.z0) / CELL); gz <= Math.floor((c[5] - G.z0) / CELL); gz++) for (let gx = Math.floor((c[0] - G.x0) / CELL); gx <= Math.floor((c[1] - G.x0) / CELL); gx++) {
+      let above = false, under = false;
+      for (let y = gy + 1; y < Math.min(ny, Math.ceil((c[3] - G.y0) / CELL)); y++) if (occ[id(gx, y, gz)]) { above = true; break; }
+      for (let y = Math.max(0, low); y <= gy; y++) if (occ[id(gx, y, gz)]) { under = true; break; }
+      if (above && !under) { occ[id(gx, gy, gz)] = 1; occ[id(gx, gy - 1, gz)] = 1; n++; }
+    } }
+  G.filled = n;
+}
+// skanningen klipps bara där något sticker upp tydligt ur en rensad yta, så att ytan man går på syns kvar
+const cutAt = (x, y, z) => { for (const c of clears) { const m = c[6] && c[6].keep || .022; if (x > c[0] && x < c[1] && y > c[2] + m && y < c[3] && z > c[4] && z < c[5]) return true; } return false; };
+// Det som rensas bort ur kollisionen tas också bort ur själva skanningen, så att man aldrig går rakt igenom något man ser.
+function cutScan() {
+  const g = room.geometry, pos = g.attributes.position, idx = g.index; room.updateMatrixWorld(); const M = room.matrixWorld;
+  const a = V3(), b = V3(), c = V3(), keep = [], n = idx ? idx.count : pos.count; let cut = 0;
+  for (let i = 0; i < n; i += 3) {
+    const ia = idx ? idx.getX(i) : i, ib = idx ? idx.getX(i + 1) : i + 1, ic = idx ? idx.getX(i + 2) : i + 2;
+    a.fromBufferAttribute(pos, ia).applyMatrix4(M); b.fromBufferAttribute(pos, ib).applyMatrix4(M); c.fromBufferAttribute(pos, ic).applyMatrix4(M);
+    const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+    if (cutAt(x, y, z)) { cut++; continue; }
+    keep.push(ia, ib, ic);
+  }
+  g.setIndex(keep); g.computeBoundingSphere(); G.cut = cut;
+}
+function voxSolid(x, y, z) {
+  const gx = Math.floor((x - G.x0) / CELL), gy = Math.floor((y - G.y0) / CELL), gz = Math.floor((z - G.z0) / CELL);
+  if (gx < 1 || gz < 1 || gx >= G.nx - 1 || gz >= G.nz - 1) return false;
+  if (gy < 0 || gy >= G.ny) return false;
+  return G.occ[(gz * G.nx + gx) * G.ny + gy] === 1 && !cleared(x, y, z);
+}
+function voxGround(x, z, y, up) {
+  const gx = Math.floor((x - G.x0) / CELL), gz = Math.floor((z - G.z0) / CELL);
+  if (gx < 1 || gz < 1 || gx >= G.nx - 1 || gz >= G.nz - 1) return -9;
+  let gy = Math.min(G.ny - 1, Math.floor((y + up - G.y0) / CELL)); const o = (gz * G.nx + gx) * G.ny;
+  for (; gy >= 0; gy--) if (G.occ[o + gy] && !cleared(x, G.y0 + (gy + .5) * CELL, z)) return G.y0 + (gy + 1) * CELL;
+  return G.floor;
+}
+const boxes = [];
+const addBox = (x0, y0, z0, x1, y1, z1, extra = {}) => { const b = Object.assign({min: V3(x0, y0, z0), max: V3(x1, y1, z1), on: true}, extra); boxes.push(b); return b; };
+const inBox = (b, x, y, z) => b.on && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && y > b.min.y && y < b.max.y;
+function solid(x, y, z, p, ign) { if (voxSolid(x, y, z)) return true; for (const b of boxes) if (b.who !== p && !(b.char && p && p.kind === 'enemy') && !(ign && ign.has(b)) && inBox(b, x, y, z)) return true; return false; }
+function groundAt(x, z, y, up, p) {
+  let g = voxGround(x, z, y, up), on = null;
+  for (const b of boxes) if (b.on && b.who !== p && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + up + 1e-4 && b.max.y > g) { g = b.max.y; on = b; }
+  return {g, on};
+}
+const surf = (x, z, lim = 1.5) => voxGround(x, z, G.floor + lim, 0);   // absolut höjd för att placera saker
+
+// ===================== Effekter =====================
+const glowTex = Props.glowTex;
+const shadowTex = Props.canvasTex(64, 64, (x) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); });
+const parts = [];
+function burst(p, color, n = 14, speed = .4, size = .016, life = .7, up = .5, grav = 1) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col(color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}));
+    s.position.copy(p); s.scale.setScalar(size); scene.add(s);
+    const a = Math.random() * Math.PI * 2, e = Math.random();
+    parts.push({s, v: V3(Math.cos(a) * speed * (1 - e * .5), up * speed * (.5 + e), Math.sin(a) * speed * (1 - e * .5)), life, max: life, size, grav});
+  }
+}
+function puff(p, n = 8, c = '#d9cfd6', sp = .22) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col(c), transparent: true, opacity: .6, depthWrite: false}));
+    s.position.copy(p); s.scale.setScalar(.02); scene.add(s);
+    const a = i / n * Math.PI * 2; parts.push({s, v: V3(Math.cos(a) * sp, .04, Math.sin(a) * sp), life: .5, max: .5, size: .035, puff: true});
+  }
+}
+function stepParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const q = parts[i]; q.life -= dt;
+    if (q.life <= 0) { scene.remove(q.s); q.s.material.dispose(); parts.splice(i, 1); continue; }
+    q.s.position.addScaledVector(q.v, dt); if (q.puff) q.v.multiplyScalar(.9); else q.v.y -= q.grav * dt;
+    const k = q.life / q.max; q.s.material.opacity = q.puff ? k * .6 : k; q.s.scale.setScalar(q.puff ? q.size * (1.6 - k) : q.size * (.5 + k * .5));
+  }
+}
+const rings = [];
+function ring(p, color, r1 = .22) { const m = new THREE.Mesh(new THREE.TorusGeometry(1, .05, 6, 40), new THREE.MeshBasicMaterial({color: col(color), transparent: true, depthWrite: false})); m.rotation.x = Math.PI / 2; m.position.copy(p); scene.add(m); rings.push({m, t: 0, r1}); }
+function stepRings(dt) { for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt * 2.6; const k = Math.min(1, r.t); r.m.scale.setScalar(.01 + k * r.r1); r.m.material.opacity = 1 - k; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); } } }
+// glödande damm som svävar i luften
+const motes = new THREE.Group(); scene.add(motes);
+for (let i = 0; i < 70; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col(i % 3 ? '#ffe7c0' : '#c8d8ff'), transparent: true, opacity: .35, depthWrite: false, blending: THREE.AdditiveBlending})); s.scale.setScalar(.008 + Math.random() * .01); s.userData = {p: V3(Math.random() * 3.6 - 2, Math.random() * 1.8, Math.random() * 3 - 1.2), ph: Math.random() * 7}; motes.add(s); }
+
+// ===================== Pratbubblor och kapitelkort =====================
+const talkQ = []; let talkT = 0, talkId = 0;
+function say(who, text, d) { talkQ.push({who, text, d: d || Math.max(2.6, text.length * .06)}); }
+function stepTalk(dt) {
+  talkT -= dt;
+  if (talkT <= 0) {
+    const n = talkQ.shift();
+    if (n) { $('talk').textContent = ''; const b = document.createElement('b'); b.textContent = n.who + ': '; $('talk').append(b, document.createTextNode(n.text)); $('talk').classList.add('on'); talkT = n.d; const id = ++talkId, t0 = performance.now(), minShow = Math.max(1.6, n.text.length * .045); if (speak(n.who, n.text, () => { if (id === talkId) talkT = Math.min(talkT, Math.max(.35, minShow - (performance.now() - t0) / 1000)); })) talkT = n.d + 6; else if (n.who === 'Charlie') SFX.squeak(); }
+    else $('talk').classList.remove('on');
+  }
+}
+const once = {}; const hintOnce = (k, who, t) => { if (!once[k]) { once[k] = 1; say(who, t); if (NUDGE[k]) nudges.push({k, at: clock + NUDGE[k][2], ch: chapterNow, who: NUDGE[k][0], text: NUDGE[k][1]}); } };
+// Figurerna säger aldrig lösningen direkt. Om ni står kvar länge i samma kapitel kommer en liten ledtråd, aldrig mer.
+const NUDGE = {
+  pillow: ['Titanic', 'Knappen på täcket ser tung ut att trycka på. Mitt skal är ju tungt…', 45],
+  mover1: ['Titanic', 'Jag hoppar inte så långt… men hyllan kanske kan bära mig?', 40],
+  sponge: ['Charlie', 'Den där svampen ser väldigt studsig ut.', 40],
+  t3: ['Charlie', 'Om jag bara hade något hårt att stå på… Titanic, ditt skal är ganska hårt.', 45],
+  rail1: ['Charlie', 'Sladden är ju som en lång rutschkana…', 40],
+  gond: ['Titanic', 'Vanten rör sig inte. Den kanske behöver mer tyngd?', 45],
+  bucket: ['Titanic', 'Om någon där uppe drog i snöret…', 40],
+  trunk: ['Charlie', 'Stammen är så knottrig. Den går nog att klättra på.', 40],
+  fan: ['Titanic', 'Mitt skal är tungt. Jag står nog emot blåsten om jag drar in mig.', 40],
+  scare: ['Charlie', 'De kommer ju tillbaka! Titanic, du snurrar så fort…', 35],
+  towerbark: ['Charlie', 'Titanic, om du snurrar riktigt fort kanske dammet flyger?', 35],
+  top: ['Charlie', 'Bjällran sitter i samma snöre som korgen…', 30],
+  plate: ['Titanic', 'Jag blir tyngre när jag drar in mig i skalet.', 30],
+  rlplate: ['Titanic', 'Plattan kanske fäller ut linjalen om någon håller den nere.', 40],
+  boss1: ['Titanic', 'Skölden är av damm. Och damm går sönder när jag snurrar…', 20],
+  boss2: ['Titanic', 'Han verkar inte tåla höga ljud…', 12],
+  boss3: ['Charlie', 'Ditt skal är så tungt, Titanic. Om det föll ner på honom…', 8],
+};
+const nudges = []; let clock = 0;
+function stepNudges(dt) { clock += dt; for (let i = nudges.length - 1; i >= 0; i--) { const n = nudges[i]; const B = L.boss; if (n.ch !== chapterNow || (n.k.startsWith('boss') && B.done) || (n.k === 'boss1' && !B.shield) || (n.k === 'boss2' && (B.stunned > 0 || B.shield)) || (n.k === 'boss3' && B.stunned <= 0)) { nudges.splice(i, 1); continue; } if (clock > n.at && !talkQ.length) { say(n.who, n.text); nudges.splice(i, 1); } } }
+let cardT = 0, hintsT = 0;
+function showHints(sec) { hintsT = Math.max(hintsT, sec); }
+function stepHints(dt) { hintsT -= dt; document.body.classList.toggle('hints', OPT.hints || hintsT > 0); }
+function card(sub, title) { $('cardS').textContent = sub; $('cardT').textContent = title; $('card').classList.add('on'); cardT = 3; }
+
+// ===================== Spelare =====================
+const DEF = {dog: {speed: .34, jumps: [1.75, 1.5], R: .032, H: .1}, tur: {speed: .22, jumps: [1.25], R: .04, H: .065}};
+const players = [];
+function makePlayer(kind, c, i) {
+  const d = DEF[kind];
+  const p = {kind, c, i, d, pos: V3(), vy: 0, grounded: true, jumps: 0, heading: 0, walkT: 0, on: null, lastMove: {x: 0, z: 0},
+    yaw: 0, pitch: .2, dist: .4, camPos: V3(), camLook: V3(), first: true, manualT: 0,
+    sniffT: 0, barkCd: 0, shell: false, slam: false, spinT: 0, spinCd: 0, spinA: 0, downT: 0, inv: 0, lastSafe: V3(), shake: 0, climb: false, push: V3(), rail: null, railCd: 0, waiting: false, waitT: 0, glide: false,
+    shadow: new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4}))};
+  p.shadow.rotation.x = -Math.PI / 2; scene.add(p.shadow); scene.add(c.root);
+  if (kind === 'tur') p.box = addBox(0, 0, 0, 0, 0, 0, {who: p, char: true});
+  players[i] = p; return p;
+}
+const partner = p => players[1 - p.i];
+// Lådor som figuren redan står inne i (t.ex. kompisen efter en återuppståndelse) stoppar inte, så att man alltid kan gå ut.
+// Bara åt ett håll som leder ut ur lådan, annars kunde man glida rakt igenom saker man snuddade vid.
+const sdBox = (b, x, z) => Math.max(Math.abs(x - (b.min.x + b.max.x) / 2) - (b.max.x - b.min.x) / 2, Math.abs(z - (b.min.z + b.max.z) / 2) - (b.max.z - b.min.z) / 2);
+function stuckIn(p, y, nx, nz) {
+  const R = p.d.R, out = new Set();
+  for (const b of boxes) { if (b.who === p || b.on === false) continue; if (nx !== undefined && !b.mover && !b.char && sdBox(b, nx, nz) < sdBox(b, p.pos.x, p.pos.z) - 1e-5) continue;
+    for (let k = 0; k < 8 && !out.has(b); k++) { const a = k / 8 * Math.PI * 2, px = p.pos.x + Math.cos(a) * R, pz = p.pos.z + Math.sin(a) * R; for (let h = y + STEPUP + .005; h < y + p.d.H; h += CELL * .8) if (inBox(b, px, h, pz)) { out.add(b); break; } } }
+  return out;
+}
+function blocked(p, x, z, y) {
+  const R = p.d.R; let ign = null;
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R; for (let h = y + STEPUP + .005; h < y + p.d.H; h += CELL * .8) if (solid(px, h, pz, p, ign)) {
+    if (ign === null && p.d && (p.kind === 'dog' || p.kind === 'tur')) { ign = stuckIn(p, y, x, z); if (ign.size && !solid(px, h, pz, p, ign)) continue; }
+    return true; } }
+  return false;
+}
+function groundUnder(p, x, z, y) {
+  const r = p.d.R * .6; let best = {g: -9, on: null};
+  for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const q = groundAt(x + dx, z + dz, y, STEPUP, p); if (q.g > best.g) best = q; }
+  return best;
+}
+
+// ===================== Banan: en väg runt Pennys rum =====================
+// Golvet är lava (Pennys regel). Vägen går: sängen, hyllorna, gången i väggen, skrivbordet,
+// laddsladden, fönstret, julbelysningen, pysselbyrån, vantlinbanan, linjalbron, sängen, trädstammen, loftet.
+const L = {};
+const stars = [], memories = [], candles = [], enemies = [], seesaws = [], plates = [], hiddens = [], zones = [], ticks = [];
+const movers = [], rails = [], winds = [], hazards = [], barkables = [], gates = [], yarnDefs = [];
+let starCount = 0, memCount = 0, falls = 0, t0 = 0, checkpoint = null, chapterNow = 0;
+const flags = {};
+const H = h => G.floor + h;
+function place(obj, x, z, y) { obj.position.set(x, y != null ? y : surf(x, z), z); scene.add(obj); return obj; }
+function addStar(x, z, y, id, ch, active = true) { const m = place(Props.star(), x, z, y); m.userData.keepGlow = true; ticks.push(m); m.visible = active; const s = {m, id, ch, got: false, active, base: y}; stars.push(s); return s; }
+function addMemory(x, z, y) { const m = place(Props.button(memories.length), x, z, y); m.userData.keepGlow = true; ticks.push(m); const s = {m, got: false, base: y}; memories.push(s); return s; }
+function addCandle(x, z, y, ch, name, reset) { const m = place(Props.candle(), x, z, y); ticks.push(m); const c = {m, ch, name, lit: false, pos: m.position.clone(), reset}; candles.push(c); return c; }
+function addHidden(x, z, top, w, base) {
+  const h = top - base, b = addBox(x - w / 2, base, z - w / 2, x + w / 2, top, z + w / 2);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshBasicMaterial({color: col('#ff9ec4'), transparent: true, opacity: 0, depthWrite: false}));
+  m.position.set(x, base + h / 2, z); m.layers.set(HIDDEN); scene.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({color: col('#fff0f6'), transparent: true, opacity: 0})); e.layers.set(HIDDEN); m.add(e);
+  hiddens.push({m, e, b});
+}
+function addPlate(x, z, y) { const g = place(Props.plate(), x, z, y); const p = {x, z, y, g, down: 0, on: false, was: false}; plates.push(p); return p; }
+function addEnemy(x, z, y, home, ch = 0) { const g = place(Props.dustBunny(), x, z, y); if (ch > 0) g.visible = false; const e = {g, ch, shown: ch === 0, pos: g.position, home: V3(x, y, z), r: home || .2, scared: 0, alive: true, ph: Math.random() * 7, kind: 'enemy', d: {R: .018, H: .04}, on: null}; enemies.push(e); return e; }
+function zone(x, z, r, fn, y0 = -9, y1 = 9) { const zz = {x, z, r, fn, y0, y1, done: false}; zones.push(zz); return zz; }
+function shelfAt(x0, x1, z0, z1, top) {
+  const s = Props.shelf(x1 - x0, z1 - z0); place(s, (x0 + x1) / 2, (z0 + z1) / 2, top); return addBox(x0, top - .016, z0, x1, top, z1);
+}
+// Plattformar som rör sig. fn sätter m.pos (mitten av undersidan).
+function addMover(o) {
+  const m = Object.assign({pos: V3(), prev: V3(), k: 0, state: 'wait'}, o);
+  m.box = addBox(0, 0, 0, 0, 0, 0, {mover: m}); if (m.model) scene.add(m.model);
+  m.fn(m, 0, 0); m.prev.copy(m.pos); setMover(m); movers.push(m); return m;
+}
+function setMover(m) { m.box.min.set(m.pos.x - m.w / 2, m.pos.y, m.pos.z - m.d / 2); m.box.max.set(m.pos.x + m.w / 2, m.pos.y + m.h, m.pos.z + m.d / 2); if (m.model) m.model.position.copy(m.pos).add(m.off || V3()); }
+function stepMovers(dt, now) {
+  for (const m of movers) {
+    m.prev.copy(m.pos); m.fn(m, dt, now); setMover(m);
+    const dx = m.pos.x - m.prev.x, dy = m.pos.y - m.prev.y, dz = m.pos.z - m.prev.z; if (!dx && !dy && !dz) continue;
+    for (const r of players) { if (r.on !== m.box || r.downT || r.rail) continue; r.pos.y += dy; if (!blocked(r, r.pos.x + dx, r.pos.z, r.pos.y)) r.pos.x += dx; if (!blocked(r, r.pos.x, r.pos.z + dz, r.pos.y)) r.pos.z += dz; }
+    for (const e of enemies) if (e.alive && e.on === m.box) { e.pos.x += dx; e.pos.y += dy; e.pos.z += dz; e.home.x += dx; e.home.y += dy; e.home.z += dz; }
+  }
+}
+// Räls att glida på (sladdar, julbelysning). pts: [x, z, h].
+function addRail(pts, o = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], H(p[2]), p[1])));
+  const R = Object.assign({curve, len: curve.getLength(), speed: .42, obst: [], sib: null, samples: []}, o);
+  for (let i = 0; i <= 80; i++) R.samples.push(curve.getPointAt(i / 80));
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, R.r || .0028, 6), Props.std(R.color || '#3a3a3c', {roughness: .6}));
+  scene.add(cord); R.mesh = cord; rails.push(R); return R;
+}
+function yarn(pts, lim) { yarnDefs.push({pts, lim}); }
+function buildYarn() {
+  const mat = Props.std('#a5443f', {roughness: 1});
+  for (const yd of yarnDefs) {
+    const pts = [];
+    for (let i = 0; i < yd.pts.length - 1; i++) { const a = yd.pts[i], b = yd.pts[i + 1], n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .02)); for (let k = 0; k < n; k++) { const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; pts.push(V3(x, groundAt(x, z, H(yd.lim), 0, null).g + .004, z)); } }
+    const l = yd.pts[yd.pts.length - 1]; pts.push(V3(l[0], groundAt(l[0], l[1], H(yd.lim), 0, null).g + .004, l[1]));
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, .0022, 5), mat));
+  }
+}
+function bridge(a, b, n) {
+  const dir = b.clone().sub(a), len = dir.length(), g = new THREE.Group(); scene.add(g);
+  const tex = Props.canvasTex(1024, 64, (x, w, h) => { x.fillStyle = '#d6ecff'; x.fillRect(0, 0, w, h); x.fillStyle = '#20405a'; for (let i = 0; i <= 300; i++) { const px = 8 + i / 300 * (w - 16); x.fillRect(px, 0, 1.2, i % 10 === 0 ? 24 : i % 5 === 0 ? 16 : 9); } });
+  const side = Props.std('#cfe3f5');
+  const m = new THREE.Mesh(Props.rbox(.045, .006, len, .0025), [side, side, Props.std('#ffffff', {map: tex, transparent: true, opacity: .92, roughness: .2}), side, side, side]);
+  g.add(m); g.position.copy(a); g.lookAt(b);
+  const B = {a, b, k: 0, locked: false, len, mesh: m, segs: []};
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n, p = a.clone().lerp(b, t); B.segs.push({t, b: addBox(p.x - .028, p.y - .02, p.z - .028, p.x + .028, p.y + .006, p.z + .028, {on: false})}); }
+  return B;
+}
+
+function buildLevel() {
+  const F = G.floor;
+  L.deskY = surf(1.3, -.4, .9);
+  // =============== Prolog: Sängen ===============
+  L.bedY = surf(-1.0, -.4, .9);
+  clears.push([-.5, .36, H(.505), H(1.05), -1.0, -.4, {fill: true, keep: .045}]); clears.push([.0, .36, H(.3), H(1.05), -1.0, -.74]);            // stökig sängkant och stol vid hyllorna
+  addCandle(-1.32, -.28, L.bedY, 0, 'Prolog · Klockan slår tolv');
+  const bk = Props.books(4, .1, .075); place(bk, -1.02, -.66, L.bedY); bk.rotation.y = .3;
+  addBox(-1.07, L.bedY, -.70, -.97, L.bedY + bk.userData.h, -.62);
+  addMemory(-1.02, -.66, L.bedY + bk.userData.h + .035);
+  [[-.92, -.14, .06], [-.85, -.21, .12], [-.78, -.28, .18]].forEach(([x, z, h]) => addHidden(x, z, L.bedY + h, .06, L.bedY));
+  addMemory(-.78, -.28, L.bedY + .22);
+  zone(-1.0, -.25, .1, () => hintOnce('sniff0', 'Charlie', 'Hm… det luktar något här.'));
+  // kuddväggen: Titanic håller ner plattan, Charlie väcker gubben i lådan på andra sidan
+  const pw = Props.pillowWall(1.04, .44); place(pw, -.61, -.45, L.bedY - .02);
+  L.gate0 = {g: pw, box: addBox(-.645, L.bedY - .05, -.98, -.575, L.bedY + .45, .08), k: 0, locked: false};
+  L.plate0 = addPlate(-.76, -.62, L.bedY);
+  const jb0 = Props.jackBox(); place(jb0, -.47, -.25, L.bedY); jb0.rotation.y = -1.9; ticks.push(jb0); addBox(-.5, L.bedY - .02, -.28, -.44, L.bedY + .056, -.22);
+  barkables.push({g: jb0, r: .2, fn: () => { jb0.userData.wake(); L.gate0.locked = true; SFX.open(); say('Gubben i lådan', 'Boing! Jag håller kuddarna nere åt er!'); }});
+  zone(-.8, -.55, .12, () => { hintOnce('pillow', 'Titanic', 'En vägg av kuddar! Den är alldeles för hög.'); say('Charlie', 'Hur ska vi komma förbi?'); });
+  yarn([[-1.3, -.35], [-1.1, -.42], [-.85, -.5], [-.7, -.55], [-.5, -.6], [-.4, -.72]], .9);
+  // =============== Kapitel 1: Hyllstigen ===============
+  const A = shelfAt(-.37, -.18, -.85, -.71, .52 + F);
+  // en platt bok som bro över filtvecket vid sängkanten (vecket är bortskuret ur skanningen)
+  clears.push([-.5, -.12, H(.505), H(1.05), -.712, -.578, {fill: true, keep: .045}]);
+  { const bk = Props.book(.37, .022, .135, '#7a5a4a', 11); place(bk, -.31, -.646, H(.503)); addBox(-.495, H(.5), -.715, -.125, H(.525), -.577); }
+  addCandle(-.27, -.78, H(.52), 1, 'Kapitel 1 · Hyllstigen');
+  L.m1 = addMover({w: .1, h: .016, d: .12, model: Props.shelf(.1, .12), off: V3(0, .016, 0), fn: (m, dt, now) => { const k = .5 - .5 * Math.cos(now * 1.7); m.pos.set(-.125 + k * .15, H(.47) - .016, -.79); }});
+  shelfAt(.06, .21, -.89, -.76, H(.43)); shelfAt(.2, .33, -.97, -.79, H(.43));
+  const sp1 = Props.sponge(); place(sp1, .28, -.84, H(.43)); ticks.push(sp1);
+  addBox(.24, H(.43), -.87, .32, H(.46), -.81, {bounce: 3.1, model: sp1});
+  addMemory(.28, -.84, H(.98));
+  const mh = Props.mouseHole(); place(mh, .25, -.968, H(.43)); mh.rotation.y = .52;
+  zone(-.1, -.79, .1, () => hintOnce('mover1', 'Titanic', 'Hyllan åker fram och tillbaka.'));
+  zone(.28, -.84, .07, () => hintOnce('sponge', 'Charlie', 'En disksvamp! Och där uppe hänger en knapp.'), H(.4), H(.6));
+  zone(.24, -.92, .055, () => teleport('in'), H(.4), H(.55));
+  zone(.14, -.83, .07, () => hintOnce('hole', 'Charlie', 'Ett mushål i väggen! Vart leder det?'), H(.4), H(.55));
+  yarn([[-.36, -.78], [-.2, -.78]], .6); yarn([[.07, -.82], [.2, -.84], [.24, -.91]], .6);
+  // =============== Kapitel 2: Musgången (inne i väggen) ===============
+  buildPassage();
+  // =============== Kapitel 3: Skrivbordsberget ===============
+  L.deskY = surf(1.3, -.4, .9);
+  addCandle(1.13, -.5, L.deskY, 3, 'Kapitel 3 · Skrivbordsberget');
+  const tower3 = Props.books(20, .11, .08); place(tower3, 1.06, -.62, L.deskY); tower3.rotation.y = -.5; tower3.scale.y = .39 / tower3.userData.h;
+  L.t3 = L.deskY + .39; addBox(1.01, L.deskY, -.67, 1.11, L.t3, -.57);
+  L.star3 = addStar(1.06, -.62, L.t3 + .12, 3, 3);
+  zone(1.1, -.55, .1, () => hintOnce('t3', 'Charlie', 'Stjärnan sitter för högt upp!'), L.deskY - .02, L.deskY + .2);
+  for (const [z, ph, x0, x1] of [[-.2, 0, 1.46, 1.02], [.04, 1.3, 1.55, 1.08]]) { const pc = Props.pencil(.1, ['#c9a54e', '#5a7fa8'][ph ? 1 : 0]); pc.rotation.y = Math.PI / 2; place(pc, x0, z, L.deskY); hazards.push({g: pc, z, y: L.deskY, ph, x0, x1, P: 2.8}); }
+  zone(1.25, -.32, .1, () => hintOnce('pencil', 'Titanic', 'Pennor som rullar!'), L.deskY - .02, L.deskY + .2);
+  addMemory(1.05, -.32, L.deskY + .035); addMemory(1.45, .1, H(.74) + .035);
+  const pl = Props.plug(); place(pl, 1.27, .11, L.deskY); pl.rotation.y = Math.PI;
+  L.rail1 = addRail([[1.27, .15, .71 + (L.deskY - H(.66))], [1.2, .42, .6], [1.1, .7, .6], [1.03, .92, .78], [1.0, 1.04, .79]], {color: '#e6e2da', speed: .45});
+  L.star5 = addStar(1.1, .7, H(.6) + .07, 5, 3);
+  zone(1.27, .08, .08, () => hintOnce('rail1', 'Charlie', 'Laddsladden går ända bort till fönstret!'), L.deskY - .02, L.deskY + .2);
+  yarn([[1.2, -.5], [1.2, -.3], [1.24, .0], [1.27, .14]], .9);
+  // =============== Kapitel 4: Fönstret ===============
+  L.seatY = surf(1.0, 1.1, .9);
+  clears.push([.79, 1.19, L.seatY + .03, H(1.2), .97, 1.235]);
+  addCandle(.94, 1.06, L.seatY, 4, 'Kapitel 4 · Fönstret');
+  const pwh = Props.pinwheel(); place(pwh, 1.13, 1.0, L.seatY); pwh.rotation.y = Math.PI; ticks.push(pwh); L.pin = pwh;
+  L.wind = {x0: .84, x1: 1.18, z0: .97, z1: 1.27, y0: L.seatY - .05, y1: L.seatY + .4, dx: 0, dz: -1, str: .42, P: 4.6, onT: 1.8, t: 0, on: false};
+  winds.push(L.wind);
+  L.star4 = addStar(1.12, 1.21, L.seatY + .05, 4, 4);
+  addMemory(.9, 1.21, L.seatY + .035);
+  const seed = makeSeed(); place(seed, 1.04, 1.13, L.seatY + .04); ticks.push(seed); L.seed = {g: seed, got: false};
+  // julbelysning: två trådar som man byter mellan
+  const base = [[.87, 1.13, .765], [.6, 1.3, .86], [.2, 1.37, .86], [-.02, 1.32, .7], [-.09, 1.25, .46], [-.12, 1.18, .30]];
+  const off = (s) => base.map((p, i) => { const a = base[Math.max(0, i - 1)], b = base[Math.min(base.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] - dz / l * s, p[1] + dx / l * s, p[2]]; });
+  L.railA = addRail(off(.03), {color: '#3e5532', speed: .4, r: .0024}); L.railB = addRail(off(-.03), {color: '#3e5532', speed: .4, r: .0024});
+  L.railA.sib = L.railB; L.railB.sib = L.railA;
+  const cs = ['#e8c27a', '#c97a6a', '#7aa0c9', '#8cbf8a'];
+  for (const R of [L.railA, L.railB]) for (let t = .04; t < .97; t += .045) { const b = Props.bulb(cs[Math.floor(t * 50) % 4]); b.position.copy(R.curve.getPointAt(t)); scene.add(b); }
+  const addObst = (R, t, big) => { const b = Props.bulb(big ? '#ffb070' : '#c97a6a', big); b.position.copy(R.curve.getPointAt(t)).add(V3(0, big ? .03 : .012, 0)); b.scale.y = big ? -1 : 1; scene.add(b); R.obst.push({t, big}); };
+  addObst(L.railA, .3, true); addObst(L.railB, .58, true); addObst(L.railA, .78, true); addObst(L.railB, .16, false); addObst(L.railA, .5, false);
+  { const p = L.railB.curve.getPointAt(.4); addMemory(p.x, p.z, p.y + .03); }
+  zone(.9, 1.13, .08, () => hintOnce('rail2', 'Titanic', 'Julbelysningen! Den går i flera trådar bredvid varandra.'), L.seatY - .02, L.seatY + .2);
+  yarn([[1.02, 1.03], [.97, 1.1], [.9, 1.13]], .9);
+  // =============== Kapitel 5: Pysselbyrån ===============
+  const stool = Props.spool(.065, .22); place(stool, -.12, 1.18, F); addBox(-.18, F, 1.12, -.06, H(.22), 1.24);
+  addCandle(-.12, 1.18, H(.22), 5, 'Kapitel 5 · Pysselbyrån');
+  buildChest();
+  // =============== Kapitel 6: Vantlinbanan ===============
+  addCandle(-.13, .86, H(.76), 6, 'Kapitel 6 · Vantlinbanan', () => { L.gondola.k = 0; L.gondola.state = 'wait'; });
+  const tw = Props.dustTower(.13); place(tw, -.3, .92, H(.76)); ticks.push(tw);
+  L.tower = {g: tw, x: -.3, z: .92, y: H(.76), box: addBox(-.34, H(.76), .88, -.26, H(.9), .96), broken: false};
+  const mb = Props.musicBox(); place(mb, -.3, .92, H(.76)); mb.visible = false; ticks.push(mb);
+  L.music = {g: mb, box: addBox(-.33, H(.76), .9, -.27, H(.796), .94, {on: false}), awake: false};
+  L.star1 = addStar(-.3, .92, H(.82), 1, 6, false);
+  for (const [x, z] of [[-.38, .82], [-.44, 1.0]]) addEnemy(x, z, H(.76), .08, 6);
+  addMemory(-.45, .83, H(.795));
+  clears.push([-1.15, -.47, H(.55), H(1.0), .6, 1.08]);
+  const gA = V3(-.56, H(.76) - .012, .93), gB = V3(-1.04, H(.66) - .012, .74);
+  const mit = Props.mitten();
+  L.gondola = addMover({w: .12, h: .012, d: .12, model: mit, off: V3(0, .012, 0), T: 6.5, A: gA, B: gB, fn: (m, dt) => {
+    const both = players.length === 2 && players.every(p => p.on === m.box && !p.downT);
+    if (m.state === 'wait' && both) { m.state = 'go'; m.spawned = 0; SFX.lift(); say('Charlie', 'Vi åker! Håll i er!'); }
+    if (m.state === 'go') { m.k = Math.min(1, m.k + dt / m.T); if (m.k > .2 + m.spawned * .22 && m.spawned < 3) { m.spawned++; const e = addEnemy(m.pos.x, m.pos.z, m.pos.y + .2, .05); e.on = m.box; e.drop = true; blendIn(e.g); SFX.squeak(); if (m.spawned === 1) say('Titanic', 'Dammtussar hoppar ner från snöret!'); } if (m.k >= 1) { m.state = 'done'; } }
+    const e = m.k * m.k * (3 - 2 * m.k); m.pos.copy(m.A).lerp(m.B, e); m.pos.y -= Math.sin(e * Math.PI) * .05; if (m.model) m.model.rotation.z = Math.sin(e * Math.PI * 4) * .05 * (m.state === 'go' ? 1 : 0);
+  }});
+  { const line = new THREE.CatmullRomCurve3([V3(-.44, H(.95), .97), V3(-.8, H(.88), .85), V3(-1.18, H(.84), .72)]); scene.add(new THREE.Mesh(new THREE.TubeGeometry(line, 60, .0018, 5), Props.std('#d8ccb4', {roughness: 1}))); }
+  zone(-.5, .93, .08, () => hintOnce('gond', 'Titanic', 'En vante som hänger i ett snöre!'), H(.7), H(.9));
+  yarn([[-.12, .93], [-.3, .82], [-.5, .93]], .82);
+  // =============== Kapitel 7: Linjalbron ===============
+  const mat = Props.cuttingMat(.36, .58); place(mat, -1.28, .71, H(.6)); addBox(-1.46, H(.6), .42, -1.1, H(.666), 1.0);
+  clears.push([-1.47, -1.09, H(.6), H(1.05), .41, 1.01]);
+  addCandle(-1.33, .92, H(.666), 7, 'Kapitel 7 · Linjalbron');
+  L.plate7 = addPlate(-1.4, .6, H(.666));
+  L.bedFrontY = surf(-1.18, -.1, .9);
+  L.bridge = bridge(V3(-1.25, H(.666), .44), V3(-1.18, L.bedFrontY, -.1), 12);
+  // Kuddar längs sängens fotände och kant, så att man inte kan gå därifrån åt fel håll i början.
+  // Där linjalbron landar står en bok på högkant; linjalen välter den när den fälls ut.
+  const fence = (x0, z0, x1, z1, hgt = .27) => {
+    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), n = Math.ceil(len / .035), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    let base = 9; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + dx * t, z = z0 + dz * t; base = Math.min(base, surf(x, z, 1.0)); }
+    const pw = Props.pillowWall(len + .03, hgt); pw.rotation.y = Math.atan2(dx, dz); place(pw, mx, mz, base - .015);
+    for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + dx * t, z = z0 + dz * t, b = surf(x, z, 1.0); addBox(x - .025, b - .05, z - .025, x + .025, Math.max(b, base) + hgt + .12, z + .025); }
+    return pw;
+  };
+  fence(-1.93, .19, -1.77, .19); fence(-1.77, .19, -1.6, .19); fence(-1.6, .19, -1.43, .19); fence(-1.43, .19, -1.28, .19);
+  fence(-1.135, .175, -.88, .05); fence(-.88, .05, -.62, -.075);
+  fence(-1.925, -.46, -1.925, -.14); fence(-1.925, -.14, -1.925, .19);
+  // huvudkuddarna är för branta att klättra över (annars kommer man upp till loftet förbi hela banan)
+  addBox(-2.0, H(.93), -.82, -1.3, H(1.22), -.5); addBox(-2.0, H(.93), -.5, -1.6, H(1.22), -.4); addBox(-.9, H(.92), -1.0, -.62, H(1.08), -.86); addBox(-.96, F, .075, -.72, H(.9), .16);
+  { const gx = -1.205, gz = .19, gb = surf(gx, gz, 1.0), piv = new THREE.Group(); place(piv, gx, gz - .012, gb);
+    const bk = Props.book(.16, .024, .3, '#8c4a3e', 7); bk.rotation.x = -Math.PI / 2; bk.position.set(0, .15, 0); piv.add(bk);
+    const box = addBox(gx - .085, gb - .05, gz - .03, gx + .085, gb + .4, gz + .03);
+    let fall = 0; piv.userData.tick = (now, dt) => { if (L.bridge.k > .9 && fall < 1) { if (fall === 0) SFX.open(); fall = Math.min(1, fall + dt * 2.2); } piv.rotation.x = fall * fall * Math.PI / 2; box.on = fall < .5; };
+    ticks.push(piv); }
+  const jb7 = Props.jackBox(); place(jb7, -1.02, -.24, surf(-1.02, -.24, .9)); jb7.rotation.y = 2.4; ticks.push(jb7); { const y7 = surf(-1.02, -.24, .9); addBox(-1.05, y7 - .02, -.27, -.99, y7 + .056, -.21); }
+  barkables.push({g: jb7, r: .2, fn: () => { if (L.bridge.k < .95) return; jb7.userData.wake(); L.bridge.locked = true; SFX.open(); say('Charlie', 'Gubben håller linjalen!'); }});
+  addMemory(-1.2, .98, H(.70));
+  zone(-1.35, .65, .12, () => { hintOnce('rlplate', 'Titanic', 'En linjal som står rakt upp… och en platta till.'); }, H(.6), H(.8));
+  yarn([[-1.1, .74], [-1.3, .72], [-1.38, .6]], .8);
+  // =============== Kapitel 8: Dammstormen ===============
+  addCandle(-1.25, -.25, surf(-1.25, -.25, .9), 8, 'Kapitel 8 · Dammstormen');
+  for (const [x, z] of [[-1.0, -.35], [-.88, -.55], [-.75, -.25], [-1.1, -.6], [-.95, -.15]]) addEnemy(x, z, surf(x, z, .9), .18, 8);
+  addMemory(-.72, -.74, surf(-.72, -.74, .9) + .04);
+  yarn([[-1.18, -.12], [-1.0, -.32], [-.8, -.45], [-.6, -.5], [-.45, -.5]], .9);
+  // =============== Kapitel 9: Trädstammen ===============
+  addCandle(-.47, -.62, surf(-.47, -.62, .9), 9, 'Kapitel 9 · Trädstammen');
+  L.arena = {x: -.88, z: -.5, y: surf(-.88, -.5, 1.38)};
+  clears.push([-1.14, -.62, L.arena.y + .006, L.arena.y + .5, -.69, -.31, {fill: true, keep: .045}]);
+  L.trunk = {x: -.2, z: -.26, r: .075, y0: L.bedY - .14, y1: L.arena.y + .07};
+  const plankY = L.arena.y + .06;
+  clears.push([-.72, -.12, plankY - .03, plankY + .16, -.49, -.22]);
+  const pl1 = Props.book(.58, .018, .1, '#56705a', 3); place(pl1, -.42, -.28, plankY - .009); addBox(-.71, plankY - .02, -.33, -.13, plankY, -.23);
+  const pl2 = Props.book(.27, .018, .1, '#8c3b3b', 5); place(pl2, -.53, -.42, plankY - .009); addBox(-.67, plankY - .02, -.47, -.4, plankY, -.37);
+  clears.push([-.405, -.305, H(.03), plankY - .025, -.47, -.37]);
+  const buY = surf(-.355, -.53, .9) - .03, bu = Props.bucket();
+  L.bucket = addMover({w: .09, h: .006, d: .09, model: bu, top: plankY, y0: buY, fn: (m, dt) => {
+    if (flags.bucketPull && !flags.bucketUp) { if (players[1] && (players[1].on === m.box || (m.k > .5 && Math.hypot(players[1].pos.x - m.pos.x, players[1].pos.z - m.pos.z) < .05))) { m.k = Math.min(1, m.k + dt * .3); if (m.k >= 1) { flags.bucketUp = true; say('Titanic', 'Jag är uppe! Tack, Charlie!'); } } }
+    if (flags.bucketUp) m.k = 1;
+    m.pos.set(-.355, m.y0 + (m.top - m.y0) * m.k, -.42); if (m.model) m.model.userData.setRope(L.arena.y + .62 - m.pos.y);
+  }});
+  const be = Props.bell(); place(be, -.2, -.36, plankY); ticks.push(be);
+  barkables.push({g: be, r: .2, fn: () => { be.userData.ring(); SFX.bell(); if (!flags.bucketPull) { flags.bucketPull = true; say('Charlie', 'Bjällran rycker i snöret!'); } }});
+  addMemory(-.2, -.26, L.trunk.y1 - .2);
+  zone(-.355, -.42, .1, () => hintOnce('bucket', 'Titanic', 'En korg i ett snöre. Snöret går ända upp till loftet.'), L.bedY - .05, L.bedY + .2);
+  zone(-.2, -.26, .16, () => { if (chapterNow >= 9) hintOnce('trunk', 'Charlie', 'Trädstammen går hela vägen upp!'); else return false; }, L.bedY - .05, L.bedY + .2);
+  // =============== Kapitel 10: Dammkungen ===============
+  const sb = Props.sketchbook(.5, .36); place(sb, L.arena.x, L.arena.z, L.arena.y); L.arenaTop = L.arena.y + .012;
+  addBox(L.arena.x - .25, L.arena.y, L.arena.z - .18, L.arena.x + .25, L.arenaTop, L.arena.z + .18);
+  addCandle(-.62, -.36, L.arenaTop, 10, 'Kapitel 10 · Dammkungen');
+  const kg = Props.king(); place(kg, L.arena.x - .05, L.arena.z, L.arenaTop); kg.rotation.y = .9;
+  L.boss = {g: kg, hp: 3, shield: true, stunned: 0, active: false, done: false, throwT: 3, balls: []};
+  const wl = Props.wishlist(); wl.visible = false; scene.add(wl); L.wish = wl;
+  // lavagolvet
+  const lv = Props.lava(2.6); place(lv, 0, .3, F + .003); ticks.push(lv); lv.children[0].material.opacity = .3;
+  buildYarn();
+}
+function makeSeed() {
+  // maskrosfrö: ett litet fallskärmsfrö att glidflyga med
+  const g = new THREE.Group(), m = Props.std('#efe8da', {roughness: 1});
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.0008, .0008, .04, 4), m)); g.children[0].position.y = .02;
+  const s = new THREE.Mesh(new THREE.SphereGeometry(.004, 8, 6), Props.std('#8a6a44')); g.add(s);
+  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, f = new THREE.Mesh(new THREE.CylinderGeometry(.0004, .0004, .025, 3), m); f.position.set(Math.cos(a) * .011, .046, Math.sin(a) * .011); f.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); g.add(f); }
+  g.add(Props.glow('#fff6d0', .07, .35)); g.children[g.children.length - 1].position.y = .04;
+  g.userData.keepGlow = true; g.userData.tick = now => { g.rotation.y = now; g.position.y += Math.sin(now * 2) * .00008; };
+  return g;
+}
+function buildPassage() {
+  const F = G.floor, z0 = -1.88, z1 = -1.50, x0 = .10, x1 = 1.52, cz = (z0 + z1) / 2, fl = H(.10);
+  L.pass = {z0, z1, cz, fl};
+  const wood = Props.std('#ffffff', {map: Props.woodTex('#8a6c4c', '#5a4330'), roughness: 1}), stud = Props.std('#ffffff', {map: Props.woodTex('#b08a5e', '#7a5a3c'), roughness: .95});
+  const insul = Props.std('#ffffff', {map: Props.noiseTex('#c4a09c', ['#e0c2bc', '#a8807c', '#d8b4ae', '#f0dcd6'], 3000, 256), roughness: 1});
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); scene.add(o); return o; };
+  const len = x1 - x0, mx = (x0 + x1) / 2;
+  // väggar, golvplankor och tak (allt är byggt eftersom det här ligger bakom skanningen)
+  const ox0 = .97, ox1 = 1.17;   // öppning till förrådet
+  add(Props.rbox(ox0 - x0, .96, .03), wood, (x0 + ox0) / 2, H(.2), z0 - .015); add(Props.rbox(x1 - ox1, .96, .03), wood, (ox1 + x1) / 2, H(.2), z0 - .015); add(Props.rbox(ox1 - ox0, .38, .03), wood, (ox0 + ox1) / 2, H(.49), z0 - .015);
+  add(Props.rbox(len, .96, .03), wood, mx, H(.2), z1 + .015);
+  add(Props.rbox(.03, .96, z1 - z0), wood, x0 - .015, H(.2), cz); add(Props.rbox(.03, .96, z1 - z0), wood, x1 + .015, H(.2), cz);
+  add(Props.rbox(1.18, .03, z1 - z0), wood, (x0 + 1.28) / 2, H(.5), cz); add(Props.rbox(.24, .03, z1 - z0), wood, 1.40, H(.95), cz);
+  add(Props.rbox(.03, .44, z1 - z0), wood, 1.27, H(.71), cz);
+  for (let x = x0 + .06; x < x1; x += .16) for (const z of [z0 + .02, z1 - .02]) if (!(z < cz && x > ox0 - .02 && x < ox1 + .02)) add(Props.rbox(.035, .96, .04, .006), stud, x, H(.2), z);
+  for (let x = x0 + .14; x < x1 - .05; x += .16) { if (x > ox0 - .06 && x < ox1 + .06) continue; const p = add(Props.rbox(.12, .34, .012, .01), insul, x, H(.3), z0 + .01); p.scale.z = 1.5 + Math.random(); }
+  // golvbitar (gropen mellan dem är tom)
+  const floorAt = (a, b) => { add(Props.rbox(b - a, .04, z1 - z0 - .01, .006), stud, (a + b) / 2, fl - .02, cz); addBox(a, fl - .04, z0, b, fl, z1); };
+  floorAt(x0, .45); floorAt(.75, 1.27);
+  add(new THREE.PlaneGeometry(.3, z1 - z0).rotateX(-Math.PI / 2), Props.std('#1a120c', {roughness: 1}), .6, H(-.2), cz);
+  // kollision och kamera: väggar och tak
+  const W = (a, b, c, d, e, f) => addBox(a, b, c, d, e, f, {cam: true});
+  W(x0 - .04, H(-.4), z0 - .05, ox0, H(1.0), z0); W(ox1, H(-.4), z0 - .05, x1 + .04, H(1.0), z0); W(ox0, H(.3), z0 - .05, ox1, H(1.0), z0); W(x0 - .04, H(-.4), z1, x1 + .04, H(1.0), z1 + .05);
+  W(x0 - .05, H(-.4), z0, x0, H(1.0), z1); W(x1, H(-.4), z0, x1 + .05, H(1.0), z1);
+  W(x0, H(.485), z0, 1.28, H(.55), z1); W(1.255, H(.485), z0, 1.285, H(.93), z1); W(1.28, H(.935), z0, x1, H(1.0), z1);
+  // kablar och rör
+  const tube = (pts, r, c) => scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], H(p[1]), p[2]))), 80, r, 6), Props.std(c, {roughness: .7})));
+  tube([[x0, .38, z0 + .05], [.5, .34, z0 + .05], [.9, .4, z0 + .05], [x1, .36, z0 + .05]], .005, '#3a3a3c');
+  tube([[x0, .42, z0 + .06], [.6, .4, z0 + .06], [1.2, .44, z0 + .06], [x1, .8, z0 + .06]], .004, '#d8d2c4');
+  tube([[x0, .45, z1 - .04], [x1, .45, z1 - .04]], .009, '#a07858');
+  // små glödlampor som någon glömt här
+  for (let x = x0 + .12; x < x1; x += .22) { const b = Props.bulb(['#e8c27a', '#c97a6a'][Math.round(x * 10) % 2]); b.position.set(x, H(.47), cz + (Math.random() - .5) * .1); scene.add(b); }
+  const warm = new THREE.PointLight(0xffb070, .5, .9, 2); warm.position.set(.7, H(.4), cz); scene.add(warm);
+  // musens gamla hem
+  const bed = Props.lift(); place(bed, .2, z0 + .07, fl); bed.children.slice(1).forEach(c => c.visible = false); bed.rotation.y = .1;
+  const thimble = Figs.thimble(); place(thimble, .34, z0 + .06, fl);
+  const qu = Figs.quilt(.1, .05); qu.position.set(.2, fl + .024, z0 + .07); qu.rotation.y = .1; scene.add(qu);
+  const pic = Figs.drawing(); pic.position.set(.27, fl + .1, z0 + .003); scene.add(pic);
+  const yb = Figs.yarnBall(.013, '#7d8fa3'); place(yb, .4, z0 + .1, fl);
+  // Muslina: en gammal tygmus som har bott i väggen sedan Penny var liten
+  const mus = Figs.mouse(); mus.scale.setScalar(1.15); place(mus, .37, z0 + .14, fl); mus.rotation.y = Math.PI * .1; ticks.push(mus); L.mouse = mus;
+  addBox(.35, fl, z0 + .12, .39, fl + .06, z0 + .16);
+  const musTick = mus.userData.tick; mus.userData.tick = (now, dt) => { let best = null, bd = .5; for (const p of players) { const d = p.pos.distanceTo(mus.position); if (d < bd) { bd = d; best = p; } } mus.userData.lookAt = best ? best.pos.clone().add(V3(0, .03, 0)) : null; musTick(now, dt); };
+  zone(.34, z0 + .16, .09, () => { say('Muslina', 'Oj! Besök! Det var länge sedan. Jag är Muslina, jag har bott här i väggen sedan Penny var liten.'); say('Charlie', 'Vi letar efter Pennys önskelista. Dammtussarna tog den!'); say('Muslina', 'Då har de släpat den till Dammkungen. Han samlar allt som Penny tappar.'); say('Muslina', 'Följ kablarna. Och hittar ni mitt förråd… där ligger mycket som borde hitta hem igen.'); say('Titanic', 'Tack, Muslina!'); }, fl - .02, fl + .2);
+  addBox(.14, fl, z0 + .04, .26, fl + .022, z0 + .1); addBox(.325, fl, z0 + .045, .355, fl + .025, z0 + .075);
+  addCandle(.2, cz + .08, fl, 2, 'Kapitel 2 · Musgången');
+  addMemory(.34, z0 + .06, fl + .06);
+
+  // ----- det hemliga förrådet bakom kabelrummet -----
+  { const r0 = -2.2, rx0 = .9, rx1 = 1.24, rc = (r0 + z0) / 2, rw = rx1 - rx0, rm = (rx0 + rx1) / 2;
+    add(Props.rbox(rw, .04, z0 - r0, .006), stud, rm, fl - .02, rc); addBox(rx0, fl - .04, r0, rx1, fl, z0);
+    add(Props.rbox(rw, .5, .03), wood, rm, H(.3), r0 - .015); add(Props.rbox(.03, .5, z0 - r0), wood, rx0 - .015, H(.3), rc); add(Props.rbox(.03, .5, z0 - r0), wood, rx1 + .015, H(.3), rc); add(Props.rbox(rw, .03, z0 - r0), wood, rm, H(.32), rc);
+    W(rx0 - .02, H(-.4), r0 - .05, rx1 + .02, H(1.0), r0); W(rx0 - .05, H(-.4), r0, rx0, H(1.0), z0); W(rx1, H(-.4), r0, rx1 + .05, H(1.0), z0); W(rx0, H(.305), r0, rx1, H(.36), z0);
+    // bortglömda leksaker: en glaskula, en byggkloss, en leksaksbil, en ensam docksko, en gammal strumpa
+    const mrb = Figs.marble(.017, '#c9744e'); place(mrb, .96, r0 + .06, fl);
+    const mrb2 = Figs.marble(.011, '#5f8fa3'); place(mrb2, .99, r0 + .1, fl);
+    const brick = Figs.brick('#9a4a42'); brick.position.set(1.06, fl, r0 + .07); brick.rotation.y = .4; scene.add(brick); addBox(1.02, fl, r0 + .045, 1.1, fl + .022, r0 + .095);
+    const brick2 = Figs.brick('#5f7f9e', 2, 2); brick2.position.set(1.07, fl + .0225, r0 + .07); brick2.rotation.y = .9; scene.add(brick2);
+    const car = Figs.toyCar('#b5564a'); car.position.set(1.17, fl, r0 + .11); car.rotation.y = -1.1; scene.add(car);
+    const shoe = Figs.dollShoe('#a24d4a'); shoe.position.set(1.14, fl, r0 + .21); shoe.rotation.y = 2.2; scene.add(shoe);
+    const sk = Figs.sock(); sk.position.set(.93, fl, r0 + .2); sk.rotation.y = -.5; scene.add(sk);
+    const top = Figs.spinTop(); top.position.set(1.02, fl, r0 + .26); top.rotation.y = .7; scene.add(top);
+    const yb2 = Figs.yarnBall(.012, '#8e6e6a'); place(yb2, 1.19, r0 + .27, fl);
+    for (let i = 0; i < 9; i++) { const f = Props.dustBunny(); f.scale.setScalar(.45 + Math.random() * .3); f.position.set(rx0 + .03 + Math.random() * (rw - .06), fl, r0 + .03 + Math.random() * .08); f.userData.eyes.forEach(e => e.visible = false); scene.add(f); }
+    const lamp = new THREE.PointLight(0xffc890, .35, .5, 2); lamp.position.set(rm, H(.28), rc); scene.add(lamp);
+    { const b = Props.bulb('#e8c27a'); b.position.set(rm, H(.3), rc); scene.add(b); }
+    addMemory(.98, r0 + .2, fl + .04);
+    zone(rm, z0 - .05, .1, () => { say('Titanic', 'Ett hemligt rum! Här ligger massor av bortglömda leksaker.'); say('Charlie', 'Och en gammal strumpa… med damm överallt. Någon har släpat hit allt det här.'); say('Titanic', 'Vem gör så?'); }, fl - .02, fl + .2);
+  }
+  // kabeltrummor som går upp och ner över gropen
+  [[.505, 0], [.6, 2.1], [.695, 4.2]].forEach(([x, ph]) => addMover({w: .08, h: .06, d: .08, model: Props.spool(.042, .06), fn: (m, dt, now) => { m.pos.set(x, H(.09 + .06 * Math.sin(now * 1.5 + ph)) - .06, cz); }}));
+  L.star2 = addStar(.6, cz, H(.31), 2, 2);
+  zone(.42, cz, .06, () => hintOnce('spool', 'Charlie', 'Kabeltrummorna åker upp och ner.'), fl - .02, fl + .2);
+  // fläkten som blåser mot gropen
+  const fanM = Props.fan(.16); fanM.position.set(1.24, H(.36), cz); fanM.rotation.y = -Math.PI / 2; scene.add(fanM); ticks.push(fanM);
+  L.fan = {g: fanM, x0: .75, x1: 1.12, z0, z1, y0: fl - .05, y1: H(.5), dx: -1, dz: 0, str: .5, P: 4.2, onT: 2.2, t: 1, on: false};
+  winds.push(L.fan);
+  zone(.8, cz, .06, () => { hintOnce('fan', 'Titanic', 'Fläkten! Vad det blåser!'); say('Charlie', 'Jag kommer flyga rakt ner i gropen!'); }, fl - .02, fl + .2);
+  for (const [x, z] of [[1.08, cz], [1.16, cz + .08]]) addEnemy(x, z, fl, .1, 2);
+  addMemory(1.2, z0 + .06, fl + .04);
+  // tändsticksaskhissen upp till eluttaget
+  const lf = Props.lift();
+  L.lift = addMover({w: .18, h: .022, d: .2, model: lf, fn: (m, dt, now) => {
+    const T = 9, t = (now % T) / T; let k; if (t < .4) k = 0; else if (t < .65) k = (t - .4) / .25; else if (t < .8) k = 1; else k = 1 - (t - .8) / .2;
+    k = k * k * (3 - 2 * k); m.pos.set(1.39, fl - .022 + k * (L.deskY - fl), cz); m.model.userData.setRope(H(.94) - m.pos.y);
+  }});
+  const out = new THREE.Mesh(new THREE.PlaneGeometry(.1, .12), new THREE.MeshBasicMaterial({color: col('#ffd9a8'), transparent: true, opacity: .75}));
+  out.position.set(1.39, L.deskY + .07, z1 - .005); out.rotation.y = Math.PI; scene.add(out);
+  zone(1.39, cz, .09, () => { if (L.lift.pos.y > L.deskY - .05) teleport('ut'); else return false; }, L.deskY - .06, L.deskY + .15);
+  zone(1.3, cz, .06, () => hintOnce('liftin', 'Titanic', 'En hiss av en tändsticksask! Den går upp till ljuset där uppe.'), fl - .02, fl + .2);
+  yarn([[.12, cz], [.44, cz]], .3); yarn([[.76, cz], [1.26, cz]], .3);
+}
+function buildChest() {
+  const F = G.floor, top = H(.76), body = Props.std('#ffffff', {map: Props.woodTex('#c9a777', '#8a6a44'), roughness: .9});
+  const m = new THREE.Mesh(Props.rbox(.41, .76, .3, .01), body); m.position.set(-.28, F + .38, .93); scene.add(m);
+  const topM = new THREE.Mesh(Props.rbox(.43, .02, .32, .006), Props.std('#ffffff', {map: Props.woodTex('#b8956a', '#7a5a3c'), roughness: .85})); topM.position.set(-.28, top - .01, .93); scene.add(topM);
+  addBox(-.485, F, .78, -.075, top, 1.08);
+  // målade lådfronter som inte går att öppna
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 5; c++) { const f = new THREE.Mesh(Props.rbox(.07, .07, .006, .003), Props.std(['#9fb0c0', '#c7a3a3', '#b5c2a8', '#d9c59a'][(r + c) % 4], {roughness: .9})); f.position.set(-.12 - c * .08, F + .05 + r * .09, 1.082); scene.add(f); }
+  L.drawers = [];
+  const cs = ['#9fb0c0', '#c7a3a3', '#b5c2a8', '#d9c59a', '#a8a0c0', '#c0b49f', '#a3b8c7'];
+  for (let i = 0; i < 7; i++) {
+    const x = -.168 - i * .05, tp = H(.295 + .075 * i), ph = i * .7;
+    const d = addMover({w: .047, h: .06, d: .12, model: Props.drawer(.047, .06, .12, cs[i]), fn: (mm, dt, now) => {
+      const t = ((now + 100 - ph) % 3.4) / 3.4, want = t < .62 ? 1 : 0; mm.k += (want - mm.k) * Math.min(1, dt * 7);
+      mm.pos.set(x, tp - .06, 1.08 - .06 + mm.k * .12); mm.box.on = mm.k > .75;
+    }});
+    L.drawers.push(d);
+  }
+  zone(-.12, 1.18, .07, () => { say('Charlie', 'Lådorna åker ut och in!'); say('Titanic', 'Det är långt upp…'); }, H(.2), H(.35));
+}
+
+// ===================== Få modellerna att smälta in i skanningen =====================
+// Skanningen är ett foto: matta färger, lite brus och ingen blank yta. Samma sak görs med allt som är byggt i koden.
+const grainTex = Props.canvasTex(256, 256, (x, w, h) => {
+  x.fillStyle = '#e6e0e4'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5000; i++) { const v = 150 + Math.random() * 105 | 0; x.fillStyle = `rgba(${v},${v - 6},${v},.35)`; x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+  for (let i = 0; i < 26; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 40); g.addColorStop(0, 'rgba(90,70,80,.18)'); g.addColorStop(1, 'rgba(90,70,80,0)'); x.save(); x.translate(Math.random() * w, Math.random() * h); x.fillStyle = g; x.fillRect(-40, -40, 80, 80); x.restore(); }
+});
+grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping;
+const ROOM_TINT = col('#d6cce2'), GREY = new THREE.Color();
+function fitMat(m, keepGlow) {
+  if (!m || m.userData.fit) return; m.userData.fit = 1;
+  if (m.color) { const c = m.color, l = c.r * .3 + c.g * .59 + c.b * .11; GREY.setRGB(l, l, l); c.lerp(GREY, keepGlow ? .25 : .55).multiply(ROOM_TINT).multiplyScalar(keepGlow ? 1 : .9); }
+  if (m.isMeshStandardMaterial) {
+    if (!keepGlow && m.emissive) { m.emissive.multiplyScalar(.12); }
+    m.roughness = Math.max(m.roughness, keepGlow ? .5 : .9); m.metalness = keepGlow ? Math.min(m.metalness, .3) : 0;
+    if (!m.map) m.map = grainTex;
+    m.needsUpdate = true;
+  }
+}
+function blendIn(o, keepGlow) {
+  if (o.userData.keepGlow) keepGlow = true;
+  if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (!(m.isSpriteMaterial || (m.isMeshBasicMaterial && m.blending === THREE.AdditiveBlending))) fitMat(m, keepGlow); else if (!keepGlow) m.opacity *= .5; });
+  for (const k of o.children) blendIn(k, keepGlow);
+}
+
+// ===================== Övergångar (in i väggen och ut igen) =====================
+let fadeT = 0, tpCd = 0;
+function teleport(where) {
+  if (tpCd > 0) return false; tpCd = 2;
+  const P = L.pass;
+  const to = where === 'in' ? [[.2, P.fl, P.cz - .02], [.28, P.fl, P.cz + .06], Math.PI / 2] : [[1.2, L.deskY, -.56], [1.28, L.deskY, -.52], Math.PI * .02];
+  $('fade').classList.add('on'); SFX.shell();
+  setTimeout(() => {
+    players.forEach((p, i) => { p.pos.set(...to[i]); p.pos.y = groundUnder(p, p.pos.x, p.pos.z, p.pos.y + .05).g; p.vy = 0; p.grounded = true; p.on = null; p.rail = null; p.climb = false; p.yaw = to[2]; p.heading = to[2]; p.first = true; p.push.set(0, 0, 0); if (p.downT) { p.downT = 0; p.waiting = false; p.c.root.visible = true; } });
+    setTimeout(() => $('fade').classList.remove('on'), 120);
+    if (where === 'in') { say('Titanic', 'Oj, vad mörkt! Vi är inne i väggen.'); say('Charlie', 'Här har en mus bott. Kolla, en säng av en tändsticksask!'); }
+    else say('Charlie', 'Ut genom eluttaget! Vi är uppe på skrivbordet.');
+  }, 380);
+  return false;
+}
+
+// ===================== Förmågor =====================
+function jump(p) {
+  if (p.kind === 'tur' && p.shell) return;
+  if (p.climb) { p.climb = false; p.vy = 1.2; p.heading += Math.PI; return; }
+  if (p.grounded) { p.vy = p.d.jumps[0]; p.grounded = false; p.jumps = 1; p.on = null; (p.kind === 'dog' ? SFX.jump : SFX.tjump)(); }
+  else if (p.jumps < p.d.jumps.length) { p.vy = p.d.jumps[p.jumps]; p.jumps++; SFX.jump2(); burst(p.pos.clone().add(V3(0, .02, 0)), '#ffffff', 8, .2, .012, .4, .1); }
+}
+function bark(p, now) {
+  if (p.barkCd > 0) return; p.barkCd = .6; p.c.bark(now); SFX.bark(); rumble(p.i, .3, 90);
+  ring(p.pos.clone().add(V3(0, .05, 0)), '#ffcf9e', .25);
+  for (const e of enemies) if (e.alive && e.pos.distanceTo(p.pos) < .25) { e.scared = 2.2; hintOnce('scare', 'Charlie', 'Ha! De är rädda för mitt skall!'); }
+  for (const b of barkables) if (!b.done && b.g.position.distanceTo(p.pos) < b.r) { if (b.fn() !== false) b.done = true; }
+  if (L.tower.broken && !L.music.awake && L.music.g.position.distanceTo(p.pos) < .22) { L.music.awake = true; L.music.g.userData.wake(); SFX.open(); L.star1.active = true; L.star1.m.visible = true; L.star1.rise = 0; say('Speldosan', 'Plingeling! Tack för att ni väckte mig. Den här stjärnan har jag vaktat åt er!'); }
+  else if (!L.tower.broken && L.tower.g.position.distanceTo(p.pos) < .25) hintOnce('towerbark', 'Charlie', 'Den luddiga högen bryr sig inte om mitt skall.');
+  const B = L.boss;
+  if (B.active && !B.shield && !B.stunned && B.g.position.distanceTo(p.pos) < .2) { B.stunned = 4; SFX.hit(); say('Dammkungen', 'Aaaj, mina öron! Jag ser stjärnor!'); }
+}
+function slamLand(p, on) {
+  SFX.slam(); puff(p.pos.clone().add(V3(0, .005, 0)), 12); for (const q of players) { q.shake = Math.max(q.shake, q === p ? .5 : .25); rumble(q.i, q === p ? .8 : .4, 200); }
+  const B = L.boss;
+  if (B.active && B.stunned > 0 && B.g.position.distanceTo(p.pos) < .14) bossHit();
+}
+function hurt(p, why) {
+  if (p.downT > 0 || p.waiting || p.inv > 0) return;
+  window.lastHurt = {who: p.kind, why, x: +p.pos.x.toFixed(3), z: +p.pos.z.toFixed(3), h: +(p.pos.y - G.floor).toFixed(3)};
+  SFX.ouch(); burst(p.pos.clone().add(V3(0, .03, 0)), why === 'lava' ? '#ff7a3a' : why === 'zap' ? '#ffd9a8' : '#d9cfd6', 16, .35, .02, .5, .6); rumble(p.i, .9, 300);
+  p.downT = 1.0; p.waitT = 0; p.rail = null; p.climb = false; p.c.root.visible = false; p.shadow.visible = false; falls++;
+  const o = partner(p);
+  if (why === 'lava') hintOnce('lava', o.c.name, 'Golvet är lava! Pennys regel. Du kommer tillbaka till mig.');
+  if (why === 'dust') hintOnce('dust', o.c.name, 'Dammtussar! Akta!');
+  if (why === 'zap') hintOnce('zap', o.c.name, 'Aj! Lamporna är heta!');
+  if (why === 'pencil') hintOnce('pencil2', o.c.name, 'Aj! Pennan körde över mig!');
+}
+const safeSpot = o => o && !o.downT && !o.waiting && o.grounded && !o.rail && !o.climb && !(o.on && (o.on.mover || o.on.char)) && o.pos.y > G.floor + .04;
+function respawnAt(p, at) {
+  p.pos.copy(at); p.pos.y = groundUnder(p, p.pos.x, p.pos.z, p.pos.y + .06).g;
+  p.vy = 0; p.grounded = true; p.jumps = 0; p.c.root.visible = true; p.shadow.visible = true; p.downT = 0; p.waiting = false; p.inv = 1.5; p.climb = false; p.shell = false; p.slam = false; p.rail = null; p.push.set(0, 0, 0); p.first = true;
+  burst(p.pos.clone().add(V3(0, .04, 0)), '#ffffff', 12, .2, .014, .5, .4);
+}
+function nearPartner(p, o) {
+  for (const [dx, dz] of [[.075, 0], [-.075, 0], [0, .075], [0, -.075], [.055, .055], [-.055, -.055], [.055, -.055], [-.055, .055]]) {
+    const x = o.pos.x + dx, z = o.pos.z + dz, g = groundUnder(p, x, z, o.pos.y + .04).g;
+    if (Math.abs(g - o.pos.y) < .03 && !blocked(p, x, z, g)) return V3(x, g, z);
+  }
+  return o.pos.clone().add(V3(0, .07, 0));
+}
+function stepDown(p, dt) {
+  if (p.downT > 0) { p.downT -= dt; if (p.downT <= 0) { p.waiting = true; p.waitT = 0; } return; }
+  p.waitT += dt; const o = partner(p);
+  if (o.waiting || o.downT > 0) {
+    if (o.waiting) { // båda ramlade: tillbaka till ljuset
+      const cp = checkpoint || candles[0]; if (cp.reset) cp.reset();
+      respawnAt(p, cp.pos.clone().add(V3(p.i ? .05 : -.05, .01, .03))); respawnAt(o, cp.pos.clone().add(V3(o.i ? .05 : -.05, .01, .03)));
+    }
+    return;
+  }
+  if (safeSpot(o)) respawnAt(p, nearPartner(p, o));
+  else if (p.waitT > 6) { const cp = checkpoint || candles[0]; respawnAt(p, cp.pos.clone().add(V3(.04, .01, .03))); }
+}
+function spinHit(p, x, z) {
+  const t = L.tower;
+  if (!t.broken && Math.hypot(x - t.x, z - t.z) < .08 && Math.abs(p.pos.y - t.y) < .05) {
+    t.broken = true; t.box.on = false; t.g.visible = false; SFX.poof(); puff(V3(t.x, t.y + .07, t.z), 18); burst(V3(t.x, t.y + .07, t.z), '#d9cfd6', 20, .4, .02, .8, .6);
+    L.music.g.visible = true; L.music.box.on = true; p.spinT = 0;
+    say('Titanic', 'Dammet är borta! Det låg en speldosa där inne. Den sover.'); say('Charlie', 'Sover den? Mitt i julnatten?');
+  }
+  for (const e of enemies) if (e.alive && Math.hypot(e.pos.x - x, e.pos.z - z) < .06 && Math.abs(e.pos.y - p.pos.y) < .06) killEnemy(e);
+  const B = L.boss;
+  if (B.active && B.shield && Math.hypot(B.g.position.x - x, B.g.position.z - z) < .13) { B.shield = false; SFX.poof(); puff(B.g.position.clone().add(V3(0, .06, 0)), 20); say('Dammkungen', 'Min sköld! Nej, nej, nej!'); hintOnce('boss2', 'Titanic', 'Skölden är borta!'); }
+}
+function killEnemy(e) { e.alive = false; e.g.visible = false; SFX.poof(); puff(e.pos.clone().add(V3(0, .02, 0)), 10); burst(e.pos.clone().add(V3(0, .02, 0)), '#ffffff', 8, .25, .012, .5, .5); }
+
+// ===================== Räls =====================
+function tryRail(p) {
+  if (p.railCd > 0) return false;
+  for (const R of rails) for (let i = 0; i <= 10; i++) {
+    const s = R.samples[i];
+    if (Math.hypot(s.x - p.pos.x, s.z - p.pos.z) < .04 && p.pos.y > s.y - .05 && p.pos.y < s.y + .09) {
+      p.rail = {R, t: i / 80, hop: 0, sw: false}; p.vy = 0; p.slam = false; p.shell = false; SFX.shell(); rumble(p.i, .3, 80);
+      hintOnce('railhow', p.c.name, 'Wiii!');
+      return true;
+    }
+  }
+  return false;
+}
+function stepRail(p, inp, dt, now) {
+  const r = p.rail, R = r.R, t0 = Math.min(1, r.t), a = R.curve.getPointAt(t0), b = R.curve.getPointAt(Math.min(1, t0 + .01));
+  const slope = (b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) || 1e-6), sp = R.speed * (1 + Math.max(0, -slope) * .7) * (1 - Math.max(0, slope) * .25);
+  r.t += sp * dt / R.len;
+  if (R.sib && Math.abs(inp.mx) > .5 && !r.sw && r.hop <= 0) { r.sw = true; r.R = R.sib; r.hop = .3; SFX.jump2(); }
+  if (Math.abs(inp.mx) < .3) r.sw = false;
+  if (inp.jump && r.hop <= 0) { r.hop = .42; (p.kind === 'dog' ? SFX.jump : SFX.tjump)(); }
+  r.hop = Math.max(0, r.hop - dt);
+  const hopY = r.hop > 0 ? Math.sin(r.hop / (r.sw ? .3 : .42) * Math.PI) * (r.sw ? .025 : .06) : 0;
+  const tt = Math.min(1, r.t), pt = r.R.curve.getPointAt(tt), tan = r.R.curve.getTangentAt(tt);
+  p.pos.set(pt.x, pt.y + .004 + hopY, pt.z); p.heading = Math.atan2(tan.x, tan.z);
+  if (p.manualT <= 0) p.yaw += ang(p.heading - p.yaw) * Math.min(1, dt * 2.5);
+  if (Math.random() < dt * 25) burst(pt.clone(), '#ffd9a8', 1, .2, .008, .25, .3);
+  for (const o of r.R.obst) if (Math.abs(o.t - r.t) * r.R.len < .02 && (o.big || hopY < .02)) { hurt(p, 'zap'); return; }
+  if (r.t >= 1) { p.rail = null; p.railCd = .6; p.push.set(tan.x * sp * .8, 0, tan.z * sp * .8); p.vy = .4; p.grounded = false; p.jumps = 1; }
+  p.c.root.position.copy(p.pos); p.c.root.rotation.y = p.heading; p.c.root.rotation.z = Math.sin(now * 9) * .05;
+  p.c.anim(now, {moving: false, air: hopY > .01, walkT: p.walkT, shell: false}, dt);
+  p.shadow.visible = false;
+}
+
+// ===================== Spelarlogik =====================
+const ang = a => ((a % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+function inWind(p) {
+  for (const W of winds) {
+    if (!W.on || p.pos.x < W.x0 || p.pos.x > W.x1 || p.pos.z < W.z0 || p.pos.z > W.z1 || p.pos.y < W.y0 || p.pos.y > W.y1) continue;
+    if (p.kind === 'tur' && p.shell) continue;
+    const o = partner(p), rx = o.pos.x - p.pos.x, rz = o.pos.z - p.pos.z, along = -(rx * W.dx + rz * W.dz), side = Math.abs(rx * W.dz - rz * W.dx);
+    if (o.kind === 'tur' && o.shell && !o.downT && along > 0 && along < .13 && side < .05 && Math.abs(o.pos.y - p.pos.y) < .05) { hintOnce('lee' + W.dx, p.c.name, 'Bakom skalet blåser det inte!'); continue; }
+    return W;
+  }
+  return null;
+}
+function stepPlayer(p, inp, dt, now) {
+  p.inv = Math.max(0, p.inv - dt); p.railCd -= dt;
+  if (p.downT > 0 || p.waiting) { stepDown(p, dt); return; }
+  p.yaw += inp.cam * dt * 2.4; p.pitch = Math.max(.05, Math.min(1.3, p.pitch + inp.camV * dt * 1.6)); p.manualT -= dt;
+  if (inp.cam || inp.camV) p.manualT = 2;
+  if (p.rail) { stepRail(p, inp, dt, now); return; }
+  p.c.root.rotation.z = 0;
+  if (p.kind === 'dog') {
+    p.barkCd -= dt; if (inp.a1) bark(p, now);
+    if (inp.a2) { p.sniffT = 3.5; SFX.shell(); }
+    if (inp.a2h) p.sniffT = Math.max(p.sniffT, .5); p.sniffT -= dt;
+  } else {
+    const want = !!inp.a1h;
+    if (want && !p.shell) { SFX.shell(); if (!p.grounded) { p.slam = true; p.vy = Math.min(p.vy, -3); } }
+    p.shell = want; p.spinCd -= dt;
+    if (inp.a2 && p.spinCd <= 0 && !p.shell) { p.spinT = .42; p.spinCd = .8; SFX.spin(); rumble(p.i, .4, 300); }
+  }
+  let mx = 0, mz = 0; const l = Math.hypot(inp.mx, inp.mz);
+  if (l > .05) {
+    // styrningen räknas från kameran som den var när man började trycka, så att figuren inte går i ring när kameran svänger efter
+    const sa = Math.atan2(inp.mx, inp.mz);
+    if (p.moveRef == null || Math.abs(ang(sa - p.stickAng)) > .5 || p.manualT > 0) { p.moveRef = p.yaw; p.stickAng = sa; }
+    const fx = Math.sin(p.moveRef), fz = Math.cos(p.moveRef), rx = -fz, rz = fx, s = Math.min(1, l);
+    mx = (fx * inp.mz + rx * inp.mx) / l * s; mz = (fz * inp.mz + rz * inp.mx) / l * s;
+    p.heading += ang(Math.atan2(mx, mz) - p.heading) * Math.min(1, dt * 12);
+    p.idleT = 0;
+    if (p.manualT <= 0 && !p.climb) p.yaw += ang(p.heading - p.yaw) * Math.min(1, dt * 2.2) * s;   // kameran svänger in bakom figuren
+  } else {
+    p.moveRef = null; p.idleT = (p.idleT || 0) + dt;
+    if (p.manualT <= 0 && p.idleT > .8 && p.grounded) p.yaw += ang(p.heading - p.yaw) * Math.min(1, dt * 1.2);
+  }
+  // klättra på trädstammen (bara Charlie, från kapitel 9)
+  const T = L.trunk;
+  if (p.kind === 'dog' && chapterNow >= 9 && !p.climb && l > .05 && p.pos.y >= T.y0 - .01 && p.pos.y < T.y1 && Math.hypot(p.pos.x - T.x, p.pos.z - T.z) < T.r + .065) {
+    const toT = Math.atan2(T.x - p.pos.x, T.z - p.pos.z); if (Math.abs(ang(Math.atan2(mx, mz) - toT)) < 1.1) { p.climb = true; p.vy = 0; }
+  }
+  if (p.climb) {
+    const up = (inp.mz > .2 ? 1 : inp.mz < -.2 ? -1 : 0) || (l > .05 ? 1 : 0);
+    const a = Math.atan2(p.pos.x - T.x, p.pos.z - T.z) + inp.mx * dt * 2;
+    p.pos.x = T.x + Math.sin(a) * (T.r + .02); p.pos.z = T.z + Math.cos(a) * (T.r + .02); p.heading = a + Math.PI;
+    p.pos.y += up * .22 * dt; p.walkT += dt * 14 * Math.abs(up);
+    if (p.pos.y < T.y0) { p.pos.y = T.y0; p.climb = false; }
+    if (p.pos.y >= T.y1) { p.climb = false; p.pos.y = T.y1; p.vy = 1.1; p.pos.x = -.24; p.pos.z = -.29; hintOnce('top', 'Charlie', 'Uppe! Här hänger en bjällra.'); }
+    if (inp.jump) jump(p);
+    p.c.root.position.copy(p.pos); p.c.root.rotation.y = p.heading;
+    p.c.anim(now, {moving: true, air: false, walkT: p.walkT}, dt);
+    p.shadow.visible = false; return;
+  }
+  p.shadow.visible = true;
+  let speed = p.d.speed;
+  if (p.kind === 'tur') { if (p.shell && p.grounded) speed = 0; if (p.spinT > 0) { speed = .7; mx = Math.sin(p.heading); mz = Math.cos(p.heading); } }
+  p.spinT -= dt;
+  const W = inWind(p);
+  let wx = 0, wz = 0; if (W) { const k = p.grounded ? 1 : 1.5; wx = W.dx * W.str * k; wz = W.dz * W.str * k; }
+  // glidflyg med maskrosfröet: håll hopp i luften
+  p.glide = p.kind === 'dog' && flags.seed && !p.grounded && p.vy < 0 && inp.jumpH;
+  if (p.glide) { p.vy = Math.max(p.vy, W ? .25 : -.32); }
+  const ox = p.pos.x, oz = p.pos.z;
+  const nx = p.pos.x + (mx * speed + wx + p.push.x) * dt, nz = p.pos.z + (mz * speed + wz + p.push.z) * dt;
+  p.push.multiplyScalar(Math.pow(p.grounded ? .02 : .4, dt));
+  if (!blocked(p, nx, p.pos.z, p.pos.y)) p.pos.x = nx; else if (p.spinT > 0) spinHit(p, nx, p.pos.z);
+  if (!blocked(p, p.pos.x, nz, p.pos.y)) p.pos.z = nz; else if (p.spinT > 0) spinHit(p, p.pos.x, nz);
+  if (p.spinT > 0) spinHit(p, p.pos.x + Math.sin(p.heading) * .04, p.pos.z + Math.cos(p.heading) * .04);
+  if (inp.jump) jump(p);
+  p.vy -= (p.slam ? 12 : 7.2) * dt;
+  let ny = p.pos.y + p.vy * dt;
+  if (p.vy > 0) for (let h = p.pos.y + p.d.H; h < ny + p.d.H; h += CELL * .5) if (solid(p.pos.x, h, p.pos.z, p)) { p.vy = 0; ny = p.pos.y; break; }
+  const gu = groundUnder(p, p.pos.x, p.pos.z, Math.max(p.pos.y, ny)), wasAir = !p.grounded;
+  if (ny <= gu.g && p.vy <= 0) {
+    ny = gu.g;
+    if (wasAir) { if (p.slam) { p.pos.y = ny; slamLand(p, gu.on); } else if (p.vy < -1.8) { puff(V3(p.pos.x, gu.g + .004, p.pos.z), 6); rumble(p.i, .2, 60); } }
+    p.vy = 0; p.grounded = true; p.jumps = 0; p.slam = false; p.on = gu.on;
+  } else if (p.grounded && ny > gu.g && ny - gu.g < .03 && p.vy <= 0) { ny = gu.g; p.vy = 0; p.on = gu.on; }
+  else { p.grounded = ny <= gu.g + .001; if (!p.grounded) p.on = null; }
+  p.pos.y = ny;
+  if (p.on && p.on.bounce && p.vy <= 0) { const bb = p.on; p.vy = bb.bounce * (p.kind === 'tur' ? .62 : 1); p.grounded = false; p.jumps = 1; p.on = null; SFX.boing(); bb.model.userData.squash(); rumble(p.i, .4, 120); }
+  if (p.on && p.on.char && p.on.who.lastMove) { p.pos.x += p.on.who.lastMove.x; p.pos.z += p.on.who.lastMove.z; }
+  p.lastMove = {x: p.pos.x - ox, z: p.pos.z - oz};
+  if (!p.grounded) tryRail(p); else if (l > .05) tryRail(p);
+  if (p.rail) return;
+  // golvet är lava
+  const inRoom = p.pos.z > G.box.min.z && p.pos.z < G.box.max.z;
+  if (inRoom && p.grounded && !p.on && p.pos.y < G.floor + .04) { hurt(p, 'lava'); return; }
+  if (p.pos.y < G.floor - .25) { hurt(p, 'lava'); return; }
+  if (L.boss.active && p.grounded && p.pos.y < L.arenaTop - .15) { hurt(p, 'lava'); return; }
+  for (const hz of hazards) if (hz.on && Math.abs(hz.x - p.pos.x) < p.d.R + .01 && Math.abs(hz.z - p.pos.z) < .06 && p.pos.y - hz.y < .018 && p.pos.y - hz.y > -.02) { hurt(p, 'pencil'); return; }
+  const moving = l > .05 && p.grounded && speed > 0;
+  p.walkT = moving ? p.walkT + dt * (p.kind === 'tur' ? 11 : 16) : p.walkT * .85;
+  if (p.spinT > 0) p.spinA += dt * 30; else p.spinA *= .8;
+  p.c.root.position.copy(p.pos); p.c.root.rotation.y = p.heading;
+  p.c.root.visible = !(p.inv > 0 && Math.floor(now * 14) % 2);
+  p.c.anim(now, {moving, air: !p.grounded, walkT: p.walkT, sniff: p.sniffT > 0, shell: p.shell || p.slam, spin: p.spinA}, dt);
+  if (p.seedM) { p.seedM.visible = !!p.glide; }
+  if (p.box) { const r = p.d.R * .85, top = p.pos.y + (p.shell ? .045 : .055); p.box.min.set(p.pos.x - r, p.pos.y, p.pos.z - r); p.box.max.set(p.pos.x + r, top, p.pos.z + r); }
+  const sg = groundUnder(p, p.pos.x, p.pos.z, p.pos.y + .01).g;
+  p.shadow.position.set(p.pos.x, sg + .003, p.pos.z); p.shadow.scale.setScalar(Math.max(.35, 1 - (p.pos.y - sg) * 2) * (p.kind === 'tur' ? .17 : .14));
+}
+
+// ===================== Världen =====================
+const touch = (p, pos, r) => Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z) < p.d.R + r && pos.y - p.pos.y > -.03 && pos.y - p.pos.y < p.d.H + .03;
+function stepWorld(dt, now) {
+  const [dog, tur] = players;
+  for (const t of ticks) t.userData.tick && t.userData.tick(now, dt);
+  tpCd -= dt;
+  const vis = dog.sniffT > 0 ? Math.min(1, dog.sniffT * 2) : 0;
+  for (const h of hiddens) { h.m.material.opacity = vis * (.42 + Math.sin(now * 5) * .1); h.e.material.opacity = vis; }
+  for (const pl of plates) {
+    pl.on = tur.shell && tur.grounded && !tur.downT && !tur.waiting && Math.hypot(tur.pos.x - pl.x, tur.pos.z - pl.z) < .05 && Math.abs(tur.pos.y - pl.y) < .05;
+    pl.down += ((pl.on ? 1 : 0) - pl.down) * Math.min(1, dt * 12); pl.g.userData.set(pl.down);
+    if (pl.on && !pl.was) { SFX.open(); rumble(1, .3, 100); }
+    if (!pl.on && !tur.shell && tur.grounded && Math.hypot(tur.pos.x - pl.x, tur.pos.z - pl.z) < .05) hintOnce('plate', 'Titanic', 'Plattan rör sig inte när jag står på den.');
+    if (dog.grounded && Math.hypot(dog.pos.x - pl.x, dog.pos.z - pl.z) < .05) hintOnce('dogplate', 'Charlie', 'Jag är för lätt för plattan.');
+    pl.was = pl.on;
+  }
+  // kuddväggen
+  const g0 = L.gate0, w0 = g0.locked || L.plate0.on ? 1 : 0; g0.k += (w0 - g0.k) * Math.min(1, dt * 5); g0.g.userData.set(g0.k); g0.box.on = g0.k < .7;
+  if (L.plate0.on && !L.plate0.said) { L.plate0.said = 1; say('Titanic', 'Kuddarna sjunker!'); }
+  // pennorna rullar
+  for (const hz of hazards) { const t = ((now + hz.ph) % hz.P) / hz.P, k = Math.min(1, t / .75); hz.x = hz.x0 + (hz.x1 - hz.x0) * k; hz.on = t < .75; hz.g.position.x = hz.x; hz.g.visible = hz.on; hz.g.userData.roll.rotation.x = -k * 18; }
+  // vind och fläkt
+  for (const W of winds) { W.t += dt; const was = W.on; W.on = (W.t % W.P) > W.P - W.onT; if (W.on && !was && players.some(p => p.pos.x > W.x0 - .1 && p.pos.x < W.x1 + .1 && p.pos.z > W.z0 - .1 && p.pos.z < W.z1 + .1)) SFX.wind(); }
+  L.fan.g.userData.set(L.fan.on ? 1 : .08); L.pin.userData.spin(L.wind.on ? 3 : .3);
+  for (const W of winds) if (W.on && Math.random() < dt * 30) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col('#dfe8ff'), transparent: true, opacity: .45, depthWrite: false})); s.position.set(W.dx ? W.x1 : W.x0 + Math.random() * (W.x1 - W.x0), W.y0 + .06 + Math.random() * .12, W.dz ? W.z1 : W.z0 + Math.random() * (W.z1 - W.z0)); s.scale.set(W.dx ? .06 : .006, .006, 1); scene.add(s); parts.push({s, v: V3(W.dx * 1.1, 0, W.dz * 1.1), life: .45, max: .45, size: .04, puff: true}); }
+  // maskrosfröet
+  if (!L.seed.got) for (const p of players) if (p.kind === 'dog' && touch(p, L.seed.g.position, .03)) {
+    giveSeed(p, true);
+  }
+  // linjalbron
+  const br = L.bridge, bt = br.locked || L.plate7.on ? 1 : 0; br.k += (bt - br.k) * Math.min(1, dt * (bt ? 1.6 : 3));
+  br.mesh.scale.z = Math.max(.001, br.k); br.mesh.position.z = br.len * br.k / 2;
+  for (const s of br.segs) s.b.on = br.k > s.t + .03;
+  if (L.plate7.on && !L.plate7.said) { L.plate7.said = 1; say('Titanic', 'Linjalen fälls ut!'); }
+  // fiender
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    if (e.ch > chapterNow) { e.g.visible = false; continue; }
+    if (!e.shown) { e.shown = true; e.g.visible = true; puff(e.pos.clone().add(V3(0, .02, 0)), 8); }
+    e.ph += dt * 8; e.scared = Math.max(0, e.scared - dt);
+    let tgt = null, best = .4; for (const p of players) { if (p.downT || p.waiting || p.rail) continue; const d = p.pos.distanceTo(e.pos); if (d < best) { best = d; tgt = p; } }
+    let vx = 0, vz = 0;
+    if (tgt) { const dx = tgt.pos.x - e.pos.x, dz = tgt.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, sp = e.scared ? -.22 : .12; vx = dx / d * sp; vz = dz / d * sp; }
+    else { const dx = e.home.x + Math.sin(e.ph * .1) * e.r * .5 - e.pos.x, dz = e.home.z + Math.cos(e.ph * .13) * e.r * .5 - e.pos.z; vx = dx * .5; vz = dz * .5; }
+    const nx = e.pos.x + vx * dt, nz = e.pos.z + vz * dt, lim = e.scared ? 9 : e.r * 2.2;
+    if (!blocked(e, nx, e.pos.z, e.pos.y) && Math.hypot(nx - e.home.x, e.pos.z - e.home.z) < lim) e.pos.x = nx;
+    if (!blocked(e, e.pos.x, nz, e.pos.y) && Math.hypot(e.pos.x - e.home.x, nz - e.home.z) < lim) e.pos.z = nz;
+    const gq = groundAt(e.pos.x, e.pos.z, e.pos.y, .03, e); e.on = gq.on;
+    if (gq.g < e.pos.y - .002) e.pos.y = Math.max(gq.g, e.pos.y - dt * (e.drop ? .5 : 1.2)); else e.pos.y = gq.g;
+    if (e.pos.y < G.floor + .03) { killEnemy(e); burst(e.pos.clone(), '#ff7a3a', 10, .3, .015, .5, .6); continue; }
+    const b = e.g.userData.body; b.position.y = Math.abs(Math.sin(e.ph)) * .012; b.scale.set(1 + Math.sin(e.ph * 2) * .06, 1 - Math.sin(e.ph * 2) * .06, 1);
+    e.g.rotation.y = Math.atan2(vx, vz); e.g.userData.brow.rotation.z = e.scared ? .4 : 0; e.g.userData.eyes.forEach(w => w.scale.setScalar(e.scared ? 1.4 : 1));
+    if (tgt && !e.scared && best < .045 && Math.abs(tgt.pos.y - e.pos.y) < .05) hurt(tgt, 'dust');
+  }
+  // stjärnor och minnen
+  for (const st of stars) {
+    if (st.got || !st.active) continue;
+    if (st.rise !== undefined && st.rise < 1) { st.rise = Math.min(1, st.rise + dt * 1.5); st.base = L.music.g.position.y + .05 + st.rise * .09; }
+    st.m.position.y = st.base + Math.sin(now * 3) * .005;
+    for (const p of players) if (!p.downT && !p.waiting && touch(p, st.m.position, .03)) { st.got = true; st.m.visible = false; starCount++; $('sc').textContent = starCount; SFX.star(); rumble(0, .5, 200); rumble(1, .5, 200); burst(st.m.position.clone(), '#ffd65a', 26, .45, .02, .9, .5); say(p.c.name, starCount < 5 ? `En julstjärna! ${5 - starCount} kvar.` : 'Alla fem stjärnor!'); save(); }
+  }
+  for (const m of memories) {
+    if (m.got) continue; m.m.position.y = m.base + Math.sin(now * 3 + m.base * 40) * .004;
+    for (const p of players) if (!p.downT && !p.waiting && touch(p, m.m.position, .025)) { m.got = true; m.m.visible = false; memCount++; $('mc').textContent = memCount; SFX.btn(); burst(m.m.position.clone(), '#ff9ec4', 14, .3, .014, .6, .4); if (memCount === 1) say(p.c.name, 'En av Pennys knappar! Hon samlar på dem. Det finns fjorton gömda i rummet.'); }
+  }
+  // ljus
+  for (const c of candles) if (!c.lit && c.ch <= chapterNow + 2) for (const p of players) if (!p.downT && !p.waiting && p.pos.distanceTo(c.pos) < .1) {
+    c.lit = true; c.m.userData.light(true); SFX.lit(); burst(c.pos.clone().add(V3(0, .09, 0)), '#ffb347', 14, .2, .014, .7, .4);
+    if (!checkpoint || c.ch >= checkpoint.ch) { checkpoint = c; chapterNow = Math.max(chapterNow, c.ch); for (const e of enemies) if (e.alive && e.ch && e.ch < c.ch && e.pos.distanceTo(c.pos) < .3) killEnemy(e); const [sub, ttl] = c.name.split(' · '); card(sub, ttl); chapterKey = c.ch; tempo = [300, 280, 320, 260, 280, 250, 230, 270, 210, 250, 200][c.ch] || 300; $('chap').textContent = c.name; save(); chapterStart(c.ch); }
+  }
+  for (const z of zones) if (!z.done) for (const p of players) if (!p.downT && !p.waiting && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < z.r && p.pos.y > z.y0 && p.pos.y < z.y1) { if (z.fn(p) !== false) z.done = true; break; }
+  // markören som visar nästa ljus
+  const next = candles.filter(c => !c.lit).sort((a, b) => a.ch - b.ch)[0];
+  goal.visible = !!next && state === 'play'; if (next) { goal.position.copy(next.pos).add(V3(0, .14 + Math.sin(now * 3) * .01, 0)); goal.material.opacity = .55 + Math.sin(now * 4) * .2; }
+  stepBoss(dt, now);
+}
+const goal = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col('#ffd9a8'), transparent: true, depthTest: false, depthWrite: false, opacity: .6}));
+goal.scale.setScalar(.045); goal.renderOrder = 10; scene.add(goal);
+function chapterStart(ch) {
+  const S = {
+    1: [['Charlie', 'Golvet är lava, så vi går på hyllorna längs väggen.'], ['Titanic', 'Hur vet vi vart vi ska?'], ['Charlie', 'Följ Pennys röda garntråd. Och ljuset som lyser där borta.']],
+    2: [['Titanic', 'Det luktar gammalt trä här inne.']],
+    3: [['Charlie', 'Skrivbordet! Och där borta är fönstret.'], ['Titanic', 'Det är så långt bort…'], ['Charlie', 'Vi kommer dit. Tillsammans!']],
+    4: [['Titanic', 'Det blåser kallt från fönstret!'], ['Charlie', 'Kolla, ett maskrosfrö där borta. Det vill jag ha!']],
+    5: [['Titanic', 'Pennys pysselbyrå! Hon har sina pärlor och glitter här.']],
+    6: [['Charlie', 'Vi måste över till Pennys pysselbord på andra sidan rummet.']],
+    7: [['Titanic', 'Sängen är där borta. Men det är för långt att hoppa.']],
+    8: [['Charlie', 'Dammtussarna har blivit fler! De försöker stoppa oss.'], ['Titanic', 'Listan måste vara uppe på loftsängen.']],
+    9: [['Charlie', 'Förlåt att jag var dum mot dig i början, Titanic.'], ['Titanic', 'Det är okej. Penny har plats för oss båda.'], ['Charlie', 'Men hur kommer vi upp på loftet?']],
+    10: [['Dammkungen', 'Vilka vågar komma upp till MITT rike?'], ['Charlie', 'Ge tillbaka Pennys önskelista!'], ['Dammkungen', 'Aldrig! Den är min, precis som allt annat som blir bortglömt!']],
+  }[ch];
+  if (S) for (const [w, t] of S) say(w, t);
+  if (ch === 10) { L.boss.active = true; L.boss.throwT = 3; hintOnce('boss1', 'Titanic', 'Han har en sköld av damm!'); }
+}
+
+function giveSeed(p, show) {
+  L.seed.got = true; flags.seed = true; L.seed.g.visible = false;
+  if (show) { SFX.star(); card('Ny förmåga', 'Maskrosfröet'); say('Charlie', 'Ett maskrosfrö fastnade i pälsen! Jag känner mig lätt som en fjäder.'); showHints(10); say('Titanic', 'Undrar vad blåsten gör med dig nu…'); }
+  if (!p.seedM) { p.seedM = makeSeed(); p.seedM.position.y = .09; p.seedM.scale.setScalar(1.5); p.c.root.add(p.seedM); p.seedM.visible = false; }
+}
+
+// ===================== Bossen =====================
+function stepBoss(dt, now) {
+  const B = L.boss; if (!B.g) return;
+  B.g.userData.tick(now, {stunned: B.stunned > 0, shield: B.shield && !B.done, angry: B.active && !B.done});
+  if (!B.active || B.done) return;
+  B.stunned = Math.max(0, B.stunned - dt);
+  if (B.stunned <= 0 && !B.shield && B.wasStunned) { B.shield = true; say('Dammkungen', 'Ha! Ny sköld!'); }
+  B.wasStunned = B.stunned > 0;
+  const tgt = players.filter(p => !p.downT)[Math.floor(now / 3) % 2] || players[0];
+  if (!B.stunned) B.g.rotation.y += ang(Math.atan2(tgt.pos.x - B.g.position.x, tgt.pos.z - B.g.position.z) - B.g.rotation.y) * Math.min(1, dt * 3);
+  B.throwT -= dt;
+  if (B.throwT <= 0 && !B.stunned) {
+    B.throwT = [2.4, 1.8, 1.3][3 - B.hp] || 1.3;
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.016, 1), Props.std('#b9afba', {roughness: 1})); m.position.copy(B.g.position).add(V3(0, .2, 0)); scene.add(m);
+    const to = tgt.pos.clone(), d = to.clone().sub(m.position), T = .9; B.balls.push({m, v: V3(d.x / T, (d.y + 3.6 * T * T) / T, d.z / T), life: 1.6});
+    SFX.squeak();
+  }
+  for (let i = B.balls.length - 1; i >= 0; i--) {
+    const b = B.balls[i]; b.life -= dt; b.v.y -= 7.2 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += dt * 6;
+    for (const p of players) if (!p.downT && b.m.position.distanceTo(p.pos.clone().add(V3(0, .03, 0))) < .045 && !(p.kind === 'tur' && p.shell)) { hurt(p, 'dust'); b.life = 0; }
+    if (b.life <= 0 || b.m.position.y < L.arenaTop - .01) { puff(b.m.position.clone(), 6); scene.remove(b.m); B.balls.splice(i, 1); }
+  }
+  if (B.stunned) hintOnce('boss3', 'Charlie', 'Han är yr!');
+}
+function bossHit() {
+  const B = L.boss; B.hp--; B.stunned = 0; B.shield = B.hp > 0; SFX.hit(); for (const p of players) { p.shake = .7; rumble(p.i, 1, 400); }
+  burst(B.g.position.clone().add(V3(0, .1, 0)), '#d9cfd6', 30, .5, .022, .9, .7);
+  if (B.hp > 0) {
+    say('Dammkungen', ['', 'Nej! Inte min krona!', 'Aj! Ni är starkare än ni ser ut!'][B.hp]);
+    const spots = [[-.98, -.42], [-.78, -.58], [-1.0, -.6], [-.76, -.4]]; const s = spots[B.hp % 4]; B.g.position.set(s[0], L.arenaTop, s[1]);
+    for (let k = 0; k < 2; k++) { const e = addEnemy(L.arena.x + (k ? .15 : -.15), L.arena.z + .1, L.arenaTop, .1); blendIn(e.g); }
+  } else {
+    B.done = true; for (const b of B.balls) scene.remove(b.m); B.balls.length = 0;
+    for (const e of enemies) if (e.alive) killEnemy(e);
+    L.wish.visible = true; L.wish.position.copy(B.g.position).add(V3(0, .25, 0));
+    const lines = [['Dammkungen', 'Snälla… sluta. Jag ger upp.'], ['Titanic', 'Varför tog du listan?'], ['Dammkungen', 'Förr var jag Pennys favoritstrumpa. Sedan försvann jag under sängen, och ingen letade efter mig.'], ['Dammkungen', 'Jag ville bara att någon skulle sakna mig också.'], ['Charlie', 'Jag vet hur det känns att vara rädd att bli bortglömd.'], ['Charlie', 'Följ med oss. Penny har plats för alla sina gosedjur. Det står till och med på listan.'], ['Dammkungen', 'Gör det…? Då vill jag följa med.']];
+    for (const [w, t] of lines) say(w, t, 4);
+    setTimeout(ending, 26000);
+  }
+}
+
+// ===================== Kameror =====================
+const camBoxes = () => camBoxes.list || (camBoxes.list = boxes.filter(b => b.cam));
+function camHit(x, y, z) { if (voxSolid(x, y, z)) return true; for (const b of camBoxes()) if (inBox(b, x, y, z)) return true; return false; }
+// punkten kameran tittar på ligger en bit framför och ovanför figuren, så att man ser vart man är på väg
+const aheadOf = (p, look) => V3(look.x + Math.sin(p.yaw) * .14, look.y + .025, look.z + Math.cos(p.yaw) * .14);
+function camWant(p) {
+  const look = V3(p.pos.x, p.pos.y + .05, p.pos.z);
+  const clear = pitch => { const d = V3(-Math.sin(p.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(p.yaw) * Math.cos(pitch)); for (let s = .05; s < p.dist; s += .01) if (camHit(look.x + d.x * s, look.y + d.y * s, look.z + d.z * s)) return {d, s: Math.max(.1, s - .03)}; return {d, s: p.dist}; };
+  let best = clear(p.pitch);
+  for (let pi = p.pitch + .15; best.s < p.dist * .8 && pi < 1.45; pi += .15) { const c2 = clear(pi); if (c2.s > best.s + .02) best = c2; }
+  return {pos: look.clone().addScaledVector(best.d, best.s), look: aheadOf(p, look)};
+}
+function camFor(p, cam, dt) {
+  const look = V3(p.pos.x, p.pos.y + .05, p.pos.z);
+  const clear = pitch => { const d = V3(-Math.sin(p.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(p.yaw) * Math.cos(pitch)); for (let s = .05; s < p.dist; s += .01) if (camHit(look.x + d.x * s, look.y + d.y * s, look.z + d.z * s)) return {d, s: Math.max(.1, s - .03)}; return {d, s: p.dist}; };
+  let best = clear(p.pitch);
+  for (let pi = p.pitch + .15; best.s < p.dist * .8 && pi < 1.45; pi += .15) { const c2 = clear(pi); if (c2.s > best.s + .02) best = c2; }
+  const want = look.clone().addScaledVector(best.d, best.s), ahead = aheadOf(p, look);
+  if (p.first) { p.camPos.copy(want); p.camLook.copy(ahead); p.first = false; }
+  p.camPos.lerp(want, Math.min(1, dt * 6)); p.camLook.lerp(ahead, Math.min(1, dt * 10));
+  cam.position.copy(p.camPos);
+  if (p.shake > 0) { p.shake -= dt * 2.5; const k = Math.max(0, p.shake) * .008; cam.position.x += (Math.random() - .5) * k; cam.position.y += (Math.random() - .5) * k; }
+  cam.lookAt(p.camLook);
+}
+// filmkamera för mellansekvenser
+let cine = null;
+function cinematic(path, lines, done) { cine = {path, t: 0, T: path.T, done}; document.body.classList.add('cine'); for (const [w, t, d] of lines) say(w, t, d); }
+function stepCine(dt) {
+  const c = cine; c.t += dt; const k = Math.min(1, c.t / c.T), e = k * k * (3 - 2 * k);
+  if (c.path.fn) { const q = c.path.fn(k); let pos = q.pos;
+    // filmkameran får inte heller hamna inne i kuddar och väggar
+    const dir = pos.clone().sub(q.look), L0 = dir.length(); dir.normalize(); for (let s2 = .04; s2 < L0; s2 += .01) if (camHit(q.look.x + dir.x * s2, q.look.y + dir.y * s2, q.look.z + dir.z * s2)) { pos = q.look.clone().addScaledVector(dir, Math.max(.06, s2 - .03)); break; }
+    cineCam.position.copy(pos); cineCam.lookAt(q.look); }
+  else { cineCam.position.copy(c.path.from).lerp(c.path.to, e); const lk = c.path.lookA.clone().lerp(c.path.lookB, e); cineCam.lookAt(lk); }
+  if (k >= 1) { cine = null; document.body.classList.remove('cine'); c.done && c.done(); }
+}
+
+// ===================== Spara =====================
+const SAVE = 'flack-skoldis-v3';
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ch: checkpoint ? checkpoint.ch : 0, stars: stars.filter(s => s.got).map(s => s.id), mem: memories.map(m => m.got ? 1 : 0), falls, time: performance.now() / 1000 - t0})); } catch (e) {} }
+function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return null; } }
+// hoppa fram till ett kapitel: allt före det räknas som klart
+function skipTo(ch, data) {
+  if (ch > 1) { L.gate0.locked = true; const b = barkables[0]; if (!b.done) { b.done = true; b.g.userData.wake(); } }
+  if (ch > 4) giveSeed(players[0], false);
+  if (ch > 6) { L.tower.broken = true; L.tower.box.on = false; L.tower.g.visible = false; L.music.g.visible = true; L.music.box.on = true; L.music.awake = true; L.music.g.userData.wake(); L.gondola.k = 1; L.gondola.state = 'done'; }
+  if (ch > 7) { L.bridge.locked = true; L.bridge.k = 1; const b = barkables[1]; if (!b.done) { b.done = true; b.g.userData.wake(); } }
+  if (ch > 9) { flags.bucketPull = true; flags.bucketUp = true; L.bucket.k = 1; }
+  chapterNow = ch;
+  const want = data && data.stars ? data.stars : stars.filter(s => s.ch < ch).map(s => s.id);
+  for (const s of stars) if (want.includes(s.id)) { s.got = true; s.m.visible = false; }
+  if (data && data.mem) data.mem.forEach((g, i) => { if (g && memories[i]) { memories[i].got = true; memories[i].m.visible = false; } });
+  starCount = stars.filter(s => s.got).length; memCount = memories.filter(m => m.got).length; $('sc').textContent = starCount; $('mc').textContent = memCount;
+  if (data) falls = data.falls || 0;
+  for (const c of candles) if (c.ch < ch) { c.lit = true; c.m.userData.light(true); }
+  const c = candles.find(c => c.ch === ch);
+  if (c) { checkpoint = c; c.lit = true; c.m.userData.light(true); $('chap').textContent = c.name; players[0].pos.copy(c.pos).add(V3(-.04, .01, .03)); players[1].pos.copy(c.pos).add(V3(.04, .01, .03)); for (const p of players) { p.pos.y = groundUnder(p, p.pos.x, p.pos.z, p.pos.y + .1).g; p.first = true; p.downT = 0; p.waiting = false; p.rail = null; p.c.root.visible = true; } }
+}
+
+// ===================== Laddning och start =====================
+let state = 'loading', room = null, dogC = null, turC = null;
+const prog = {r: 0, d: 0, t: 0};
+const showProg = () => $('prog').textContent = `Laddar Pennys rum och gosedjuren… ${Math.round((prog.r * 4.1 + prog.d * 2.5 + prog.t * 2.1) / 8.7 * 100)} %`;
+const pr = k => e => { if (e.total) { prog[k] = e.loaded / e.total; showProg(); } };
+new THREE.GLTFLoader().load('penny.glb', gltf => {
+  let mesh; gltf.scene.traverse(o => { if (o.isMesh) { mesh = o; o.material = new THREE.MeshBasicMaterial({map: o.material.map, color: col('#d6cce2'), toneMapped: false, fog: true}); } });
+  scene.add(gltf.scene); room = mesh; voxelize(mesh); patchCracks(); ready();
+}, pr('r'), () => $('prog').textContent = 'Kunde inte ladda rummet.');
+Plush.loadDog('plush.glb', .1, c => { dogC = c; ready(); }, pr('d'));
+Plush.loadTurtle('turtle.glb', .13, c => { turC = c; ready(); }, pr('t'));
+function ready() {
+  if (!room || !dogC || !turC) return;
+  const before = new Set(scene.children);
+  buildLevel(); fillClears(); cutScan(); for (const o of scene.children) if (!before.has(o)) blendIn(o);
+  makePlayer('dog', dogC, 0); makePlayer('tur', turC, 1);
+  for (const p of players) p.c.root.traverse(o => { if (o.material) o.material.toneMapped = false; });
+  placeAtStart();
+  state = 'title'; $('prog').textContent = 'Allt är laddat.'; $('go').disabled = false; $('go').focus();
+  const sv = loadSave(); if (sv && sv.ch > 0) { $('cont').hidden = false; $('cont').textContent = `Fortsätt vid ljuset (kapitel ${sv.ch})`; }
+}
+function placeAtStart() {
+  const F = G.floor;
+  players[0].pos.set(-1.22, L.bedY, -.38); players[1].pos.set(-1.12, L.bedY, -.47);
+  for (const p of players) { p.pos.y = groundUnder(p, p.pos.x, p.pos.z, p.pos.y + .1).g; p.lastSafe.copy(p.pos); p.yaw = Math.PI / 2; p.heading = Math.PI / 2; p.first = true; p.pitch = .2; }
+}
+function start(cont) {
+  if (state !== 'title') return; audio(); assignPads();
+  $('title').classList.remove('on'); t0 = performance.now() / 1000;
+  const sv = cont ? loadSave() : null;
+  if (sv && sv.ch > 0) { skipTo(sv.ch, sv); t0 -= sv.time || 0; state = 'play'; return; }
+  try { localStorage.removeItem(SAVE); } catch (e) {}
+  playIntro(roomIntro);
+}
+// Pennys egna filmer: först utifrån genom fönstret när hon skriver önskelistan, sedan i sängen när hon tappar den.
+const INTRO = [
+  {src: 'intro_skriver.mp4', caps: [[.5, 'Julaftons kväll. Penny skriver sin önskelista.'], [8, 'Hon skriver allt hon önskar sig, en rad i taget.']]},
+  {src: 'intro_tappar.mp4', caps: [[.4, 'Till slut somnar hon med listan i famnen.'], [5.5, 'Då glider den ur handen …'], [7.6, '… och landar på golvet.']]}];
+let introIx = -1, introDone = null;
+function playIntro(done) {
+  state = 'video'; introDone = done; introIx = -1; $('intro').classList.remove('out'); $('intro').classList.add('on'); nextIntro();
+}
+function nextIntro() {
+  const v = $('introVid'); introIx++; hush();
+  if (introIx >= INTRO.length) { endIntro(); return; }
+  const clip = INTRO[introIx]; introT0 = performance.now(); v.src = clip.src; v.currentTime = 0; v.volume = .8;
+  v.play().catch(() => { v.muted = true; v.play().catch(endIntro); });
+}
+function endIntro() {
+  if (state !== 'video') return;
+  const v = $('introVid'); $('introCap').classList.remove('on'); $('intro').classList.add('out');
+  setTimeout(() => { v.pause(); v.removeAttribute('src'); v.load(); $('intro').classList.remove('on', 'out'); }, 950);
+  const d = introDone; introDone = null; d && d();
+}
+$('introVid').addEventListener('ended', nextIntro);
+$('introVid').addEventListener('timeupdate', () => {
+  const v = $('introVid'), clip = INTRO[introIx]; if (!clip) return;
+  let txt = ''; for (const [t, c] of clip.caps) if (v.currentTime >= t) txt = c;
+  const cap = $('introCap'); if (cap.textContent !== txt && txt) speak('Berättaren', txt);
+  if (cap.textContent !== txt) { cap.classList.remove('on'); setTimeout(() => { cap.textContent = txt; if (txt) cap.classList.add('on'); }, txt && cap.textContent ? 300 : 0); }
+});
+let introT0 = 0;
+function skipIntroClip() { if (state === 'video' && performance.now() - introT0 > 700) nextIntro(); }
+function roomIntro() {
+  state = 'cine';
+  const by = L.bedY;
+  // kameran glider in över rummet, stannar framför figurerna och snurrar sedan runt tills den står bakom dem
+  const mid = players[0].pos.clone().add(players[1].pos).multiplyScalar(.5).add(V3(0, .045, 0));
+  const endQ = camWant(players[0]);
+  const A0 = V3(-.25, by + .45, .55), front = mid.clone().add(V3(.3, .08, .06));
+  const aF = Math.atan2(front.x - mid.x, front.z - mid.z), endOff = endQ.pos.clone().sub(endQ.look);
+  let aE = Math.atan2(endOff.x, endOff.z); while (aE - aF > Math.PI) aE -= Math.PI * 2; while (aE - aF < -Math.PI) aE += Math.PI * 2;
+  if (Math.abs(aE - aF) < 2.4) aE += aE > aF ? -Math.PI * 2 : Math.PI * 2;   // ett riktigt varv runt, inte bara en liten sväng
+  const rF = Math.hypot(front.x - mid.x, front.z - mid.z), rE = Math.hypot(endOff.x, endOff.z);
+  const sm = t => t * t * (3 - 2 * t);
+  const path = {T: 14, fn: k => {
+    if (k < .42) { const t = sm(k / .42); return {pos: A0.clone().lerp(front, t), look: V3(-.6, by + .2, -.3).lerp(mid, t)}; }
+    const t = sm((k - .42) / .58), a = aF + (aE - aF) * t, r = rF + (rE - rF) * t, y = front.y + (endQ.pos.y - front.y) * t;
+    const lk = mid.clone().lerp(endQ.look, t);
+    return {pos: V3(lk.x + Math.sin(a) * r, y, lk.z + Math.cos(a) * r), look: lk};
+  }};
+  cinematic(path,
+    [['Berättaren', 'Natten före julafton, i Pennys rum, slår klockan tolv.', 4], ['Berättaren', 'Penny sover. Listan som föll på golvet är borta, för dammtussarna har tagit den.', 4.5], ['Charlie', 'Va? Jag kan röra mig! Och vem är du?', 3]],
+    () => { state = 'play'; for (const p of players) p.first = true; showHints(12); say('Titanic', 'Hej! Jag heter Titanic. Jag är ny här.'); say('Charlie', 'Hmpf. Jag är Charlie. Pennys FAVORIT. Vi måste hitta listan innan det blir morgon!'); say('Charlie', 'Jag har världens bästa nos. Följ mig!'); });
+}
+function ending() {
+  state = 'end'; SFX.win(); save();
+  const t = Math.round(performance.now() / 1000 - t0), mm = Math.floor(t / 60), ss = String(t % 60).padStart(2, '0');
+  const st = [[`${starCount}/5`, 'julstjärnor'], [`${memCount}/14`, 'Pennys minnen'], [`${mm}:${ss}`, 'speltid'], [falls, 'gånger man ramlade']];
+  $('stats').innerHTML = ''; for (const [v, l] of st) { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = v; d.append(b, document.createTextNode(l)); $('stats').append(d); }
+  $('end').classList.add('on'); try { localStorage.removeItem(SAVE); } catch (e) {}
+}
+function pause(on) { if (on && state === 'play') { state = 'pause'; $('pause').classList.add('on'); menuSel = 0; markSel(); } else if (!on && state === 'pause') { state = 'play'; $('pause').classList.remove('on'); } }
+$('go').addEventListener('click', () => start(false));
+$('cont').addEventListener('click', () => start(true));
+$('swap').addEventListener('click', () => { manualPads = true; padSlots.reverse(); refreshDeviceLabels(); });
+$('resume').addEventListener('click', () => pause(false));
+$('toCP').addEventListener('click', () => { pause(false); for (const p of players) { p.downT = 0; p.waiting = true; p.rail = null; p.c.root.visible = false; } });
+$('toTitle').addEventListener('click', () => location.reload());
+function optLabels() { $('optMusic').textContent = 'Musik: ' + MUSIC_NAME[OPT.music]; $('optVoice').textContent = 'Röster: ' + (OPT.voice ? 'På' : 'Av'); $('optHints').textContent = 'Knapphjälp: ' + (OPT.hints ? 'Visa alltid' : 'När man vill'); }
+$('optMusic').addEventListener('click', () => { setMusic((OPT.music + 1) % 3); optLabels(); });
+$('optVoice').addEventListener('click', () => { OPT.voice = !OPT.voice; saveOpt(); if (!OPT.voice) hush(); optLabels(); });
+$('optHints').addEventListener('click', () => { OPT.hints = !OPT.hints; saveOpt(); optLabels(); });
+optLabels();
+$('again').addEventListener('click', () => location.reload());
+// menyer med kontroll: upp/ner väljer, ✕ trycker
+let menuSel = 0;
+const menuBtns = () => [...document.querySelectorAll('.screen.on .btn')].filter(b => !b.hidden && !b.disabled);
+function markSel() { menuBtns().forEach((b, i) => b.classList.toggle('sel', i === menuSel)); }
+
+// ===================== Loop =====================
+let last = performance.now();
+function tick(ms) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(.033, (ms - last) / 1000); last = ms; const now = ms / 1000;
+  if (!G || players.length < 2) return;
+  const inputs = [readInput(0), readInput(1)];
+  if (state === 'title' || state === 'pause' || state === 'end') {
+    const anyPad = inputs.some(i => i.any); if (anyPad) refreshDeviceLabels();
+    if (state === 'title') padPicking();
+    const bs = menuBtns(); if (inputs.some(i => i.down)) { menuSel = (menuSel + 1) % bs.length; markSel(); } if (inputs.some(i => i.up)) { menuSel = (menuSel + bs.length - 1) % bs.length; markSel(); }
+    const ps = padsNow(); for (const p of ps) if (p.buttons[0] && p.buttons[0].pressed && !p._was) { const b = menuBtns()[menuSel]; if (b) b.click(); } for (const p of ps) p._was = p.buttons[0] && p.buttons[0].pressed;
+    if (state === 'pause' && inputs.some(i => i.pause)) pause(false);
+  }
+  if (state === 'play') {
+    if (inputs.some(i => i.pause)) pause(true);
+    stepMovers(dt, now);
+    for (let i = 0; i < 2; i++) stepPlayer(players[i], inputs[i], dt, now);
+    stepWorld(dt, now);
+  } else {
+    for (const t of ticks) t.userData.tick && t.userData.tick(now, dt);
+    for (const p of players) { p.c.root.position.copy(p.pos); p.c.root.rotation.y = p.heading; p.c.anim(now, {moving: false, air: false, walkT: 0}, dt); }
+    if (state === 'video' && inputs.some(i => i.jump)) skipIntroClip();
+    else if (state === 'cine' && cine && cine.t > .8 && inputs.some(i => i.jump)) { cine.t = cine.T; talkQ.length = 0; talkT = 0; hush(); }
+  }
+  for (const k in keys) if (k.endsWith('!')) delete keys[k];
+  stepParts(dt); stepRings(dt); stepTalk(dt); stepHints(dt); if (state === 'play') stepNudges(dt);
+  if (state === 'play' && inputs.some(i => i.help)) showHints(6);
+  cardT -= dt; if (cardT <= 0) $('card').classList.remove('on');
+  for (const s of motes.children) { const u = s.userData; s.position.set(u.p.x + Math.sin(now * .2 + u.ph) * .05, G.floor + u.p.y + Math.sin(now * .3 + u.ph) * .04, u.p.z + Math.cos(now * .17 + u.ph) * .05); }
+  const W = innerWidth, H = innerHeight, hw = Math.floor(W / 2);
+  if (state === 'cine' || state === 'title' || state === 'end' || state === 'video') {
+    if (state === 'cine') stepCine(dt);
+    else if (window.coopShot) { cineCam.position.copy(coopShot.pos); cineCam.lookAt(coopShot.look); cineCam.fov = coopShot.fov || 50; cineCam.updateProjectionMatrix(); }
+    else { const a = now * .08, by = L.bedY; cineCam.position.set(-.2 + Math.cos(a) * 1.3, by + .5, .3 + Math.sin(a) * 1.0); cineCam.lookAt(-.4, by, 0); }
+    cineCam.layers.disable(HIDDEN);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, cineCam); return;
+  }
+  cams[0].layers.enable(HIDDEN); cams[1].layers.disable(HIDDEN);
+  renderer.setScissorTest(true);
+  for (let i = 0; i < 2; i++) { camFor(players[i], cams[i], dt); const x = i ? hw : 0, w = i ? W - hw : hw; renderer.setViewport(x, 0, w, H); renderer.setScissor(x, 0, w, H); renderer.render(scene, cams[i]); }
+  renderer.setScissorTest(false);
+}
+requestAnimationFrame(tick);
+window.coop = {players, L, get G() { return G; }, surf, start, keys, stars, memories, candles, enemies, boxes, flags, skipTo, movers, rails, winds, teleport, get chapterNow() { return chapterNow; }, get checkpoint() { return checkpoint; }, get state() { return state; }, set state(v) { state = v; }, bossHit, voxSolid, groundAt};
+}
+</script>
+</body>
+</html>

@@ -111,7 +111,7 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Tretton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Fjorton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
     <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 15</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
@@ -189,6 +189,9 @@
     { id: 'lanternmoor', name: 'Lanternmoor', genre: 'Fantasy-arena', emoji: '🏮', c: '#ff8a3d', bg: '#0c0a14', note: '🏆 Rekord = flest takedowns i en match',
       desc: 'Ett förstapersons arenaspel i en mörk fantasyvärld: korta matcher i ett ruinkapell, en månbelyst borg, en fackelupplyst krypta och ett torg. Lagstrid, alla mot alla och Håll altaret mot bottar – eller online med kompisar. Spelas med PS4-kontroll eller mus och tangentbord (spelet är på engelska).',
       feat: ['4 banor', '3 lägen', 'Online', 'Uppgraderingar', 'Reliker', 'Dagliga utmaningar', 'PS4-kontroll'] },
+    { id: 'pennys-gosedjur', name: 'Pennys gosedjur', genre: 'Gosedjurslek', emoji: '🧸', c: '#ff9ec4', bg: '#1a1024', note: '🧸 Mys, lek och dans',
+      desc: 'Se världen genom Pennys ögon i hennes rum fullt av gosedjur: krama, mata, kasta boll, borsta och natta dem – och dansa! Plus film, äventyr, megakonsert, undervattensresa, dansduell, sportdag, magiska dörrar och co-op för två. Funkar med tangentbord, PS4-kontroll och pekskärm.',
+      feat: ['Gosedjur', 'Dans', '8 extralägen', 'Co-op för två', 'PS4-kontroll', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] }
@@ -651,6 +654,23 @@
       c.strokeStyle = '#fff'; c.lineWidth = 2; const cx = w / 2, cy = h / 2;
       c.beginPath(); c.moveTo(cx - 14, cy); c.lineTo(cx - 5, cy); c.moveTo(cx + 5, cy); c.lineTo(cx + 14, cy); c.moveTo(cx, cy - 14); c.lineTo(cx, cy - 5); c.moveTo(cx, cy + 5); c.lineTo(cx, cy + 14); c.stroke();
       c.font = '900 ' + Math.round(h * .1) + 'px Georgia, serif'; c.fillStyle = '#efe7d6'; c.textAlign = 'center'; c.fillText('LANTERNMOOR', w / 2, h * .92); c.textAlign = 'left';
+    },
+    'pennys-gosedjur'(c, w, h, t) {
+      // mysigt rum med lampa och gosedjur som studsar
+      const bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#2a1838'); bg.addColorStop(1, '#4a2a4e'); c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      const lx = w * .78, ly = h * .22, g = c.createRadialGradient(lx, ly, 0, lx, ly, h * .7); g.addColorStop(0, 'rgba(255,214,90,.45)'); g.addColorStop(1, 'rgba(255,214,90,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(lx, ly, 10, 0, 7); c.fill();
+      c.fillStyle = '#5a3a52'; c.fillRect(0, h * .74, w, h * .26); c.fillStyle = '#ff9ec4'; c.globalAlpha = .25; c.beginPath(); c.ellipse(w * .45, h * .86, w * .32, h * .07, 0, 0, 7); c.fill(); c.globalAlpha = 1;
+      const toys = [['#c8a27a', '#8a6a4a'], ['#9fe0c0', '#5aa888'], ['#ff9ec4', '#c4648f']];
+      toys.forEach(([a, b], i) => {
+        const x = w * (.22 + i * .23), y = h * .72 - Math.abs(Math.sin(t * 2.4 + i * 1.3)) * h * .12, r = h * (.1 - i * .01);
+        c.fillStyle = a; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+        c.beginPath(); c.arc(x - r * .7, y - r * .75, r * .32, 0, 7); c.arc(x + r * .7, y - r * .75, r * .32, 0, 7); c.fill();
+        c.fillStyle = '#2b1d33'; c.beginPath(); c.arc(x - r * .32, y - r * .1, r * .1, 0, 7); c.arc(x + r * .32, y - r * .1, r * .1, 0, 7); c.fill();
+        c.fillStyle = b; c.beginPath(); c.ellipse(x, y + r * .3, r * .3, r * .2, 0, 0, 7); c.fill();
+      });
+      for (let i = 0; i < 5; i++) { const p = (t * .5 + i * .2) % 1; c.globalAlpha = 1 - p; c.fillStyle = '#ff9ec4'; c.font = Math.round(h * .08) + 'px sans-serif'; c.fillText('♥', w * (.2 + i * .15), h * (.55 - p * .4)); }
+      c.globalAlpha = 1;
     },
     julturneringen(c, w, h, t) {
       const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0f1d2e'); sky.addColorStop(1, '#2a4a6e'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
