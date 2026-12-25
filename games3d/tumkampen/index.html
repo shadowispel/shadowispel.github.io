@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tumkampen – Spelhallen</title>
+<meta name="description" content="Tolv minispel där två spelare har varsin pekplatta. Gjort för Steam Deck. Spela mot en kompis, mot bot eller själv.">
+<link rel="stylesheet" href="style.css">
+<script src="../../shared.js"></script>
+<script type="importmap">{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas><div id="vig"></div><div id="flash"></div>
+<div id="hud" hidden>
+  <div class="side a"><b id="s0">0</b><i id="n0"></i></div>
+  <div class="mid"><b id="time"></b><div id="bar"><i></i></div></div>
+  <div class="side b"><b id="s1">0</b><i id="n1"></i></div>
+</div>
+<button id="pause" hidden aria-label="Paus"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button>
+<div class="tp a" id="p0"><i></i></div><div class="tp b" id="p1"><i></i></div>
+<div id="big"></div><div id="note"></div>
+<div id="ui"></div>
+<div id="load"><b>TUM<span>KAMPEN</span></b><small>Laddar …</small></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

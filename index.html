@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Femton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Sexton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 16</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 17</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -192,6 +192,9 @@
     { id: 'pennys-gosedjur', name: 'Pennys gosedjur', genre: 'Gosedjurslek', emoji: '🧸', c: '#ff9ec4', bg: '#1a1024', note: '🧸 Mys, lek och dans',
       desc: 'Se världen genom Pennys ögon i hennes rum fullt av gosedjur: krama, mata, kasta boll, borsta och natta dem – och dansa! Plus film, äventyr, megakonsert, undervattensresa, dansduell, sportdag, magiska dörrar och co-op för två. Funkar med tangentbord, PS4-kontroll och pekskärm.',
       feat: ['Gosedjur', 'Dans', '8 extralägen', 'Co-op för två', 'PS4-kontroll', 'Mobil & dator'] },
+    { id: 'tumkampen', name: 'Tumkampen', genre: 'Minispel för två', emoji: '👍', c: '#ff4d55', bg: '#1b1440', note: '🏆 Rekord = stjärnor (max 36)',
+      desc: 'Tolv minispel där ni har varsin pekplatta på Steam Deck och bara får använda tummen: neonhockey, issumo, färgkrig, fruktfäktning, dragkamp, disco, djuphavsfiske, ljusormar och mer. Tävla mot varandra, mot en bot eller samla stjärnor själv – eller kör en hel turnering om pokalen. Funkar även med pekskärm, handkontroll, tangentbord och mus.',
+      feat: ['12 minispel', '2 spelare', 'Mot bot', 'Själv', 'Turnering', 'Steam Deck', 'Pekskärm & dator'] },
     { id: 'robot-shooter', name: 'Robot Shooter', genre: 'Robotskjutare', emoji: '🤖', c: '#42f5bd', bg: '#071015',
       desc: 'Slåss mot robotar på en snöig bas, i en gruva och i en reaktor under norrskenet. Köp vapen och uppgraderingar mellan rundorna, klara bossen eller överlev så många vågor du kan i Endless – din bästa våg blir ditt rekord. Gjort för Steam Deck, funkar även med mus och tangentbord eller handkontroll (spelet är på engelska).',
       feat: ['9 rundor', '3 kartor', '7 vapen', 'Boss', 'Endless', 'Övningsbana', 'Steam Deck & dator'] },
@@ -674,6 +677,20 @@
       });
       for (let i = 0; i < 5; i++) { const p = (t * .5 + i * .2) % 1; c.globalAlpha = 1 - p; c.fillStyle = '#ff9ec4'; c.font = Math.round(h * .08) + 'px sans-serif'; c.fillText('♥', w * (.2 + i * .15), h * (.55 - p * .4)); }
       c.globalAlpha = 1;
+    },
+    tumkampen(c, w, h, t) {
+      // två tummar på varsin pekplatta
+      const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5a3fd6'); g.addColorStop(.7, '#ff9fb6'); g.addColorStop(1, '#ffcf9f'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 6; i++) { const x = (i * w * .23 + t * 9) % (w * 1.3) - w * .15, y = h * (.2 + (i % 3) * .13); c.beginPath(); c.arc(x, y, h * .07, 0, 7); c.arc(x + h * .09, y - h * .03, h * .09, 0, 7); c.arc(x + h * .19, y, h * .07, 0, 7); c.fill(); }
+      c.fillStyle = '#231d3a'; c.beginPath(); c.roundRect(w * .04, h * .56, w * .92, h * .38, h * .12); c.fill();
+      const s = c.createLinearGradient(w * .33, 0, w * .67, 0); s.addColorStop(0, '#ff4d55'); s.addColorStop(.5, '#8b3fd0'); s.addColorStop(1, '#2b9dff'); c.fillStyle = s; c.beginPath(); c.roundRect(w * .33, h * .61, w * .34, h * .28, 6); c.fill();
+      c.font = `900 ${Math.round(h * .2)}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = h * .035; c.lineJoin = 'round'; c.strokeStyle = '#17122e'; c.strokeText('VS', w / 2, h * .755); c.fillStyle = '#ffd23f'; c.fillText('VS', w / 2, h * .755);
+      [['#ff4d55', .185], ['#2b9dff', .815]].forEach(([k, px], i) => {
+        const x = w * px, ph = h * .24, j = Math.abs(Math.sin(t * 3 + i * 1.6)) * h * .1, dx = Math.sin(t * 2 + i * 2) * h * .05; c.strokeStyle = k; c.lineWidth = 3; c.fillStyle = '#15121f'; c.beginPath(); c.roundRect(x - ph / 2, h * .75 - ph / 2, ph, ph, 7); c.fill(); c.stroke();
+        const r = h * .095, y = h * .72 - j, X = x + dx; c.fillStyle = k; c.beginPath(); c.roundRect(X - r, y - r * 3, r * 2, r * 3.2, r); c.fill(); c.fillStyle = '#fff4d6'; c.fillRect(X - r * 1.06, y - r * 2.3, r * 2.12, r * .32);
+        for (const q of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(X + q * r * .4, y - r * 1.5, r * .27, r * .34, 0, 0, 7); c.fill(); c.fillStyle = '#17122e'; c.beginPath(); c.arc(X + q * r * .4 + (i ? -1 : 1) * r * .1, y - r * 1.45, r * .15, 0, 7); c.fill(); }
+        c.strokeStyle = '#17122e'; c.lineWidth = Math.max(1.5, r * .12); c.beginPath(); c.arc(X, y - r * 1.02, r * .25, .2, Math.PI - .2); c.stroke();
+      }); c.textAlign = 'start'; c.textBaseline = 'alphabetic';
     },
     'robot-shooter'(c, w, h, t) {
       // snöig bas i natten med norrsken
