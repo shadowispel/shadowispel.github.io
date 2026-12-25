@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Fjorton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Femton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 15</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 16</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -192,6 +192,9 @@
     { id: 'pennys-gosedjur', name: 'Pennys gosedjur', genre: 'Gosedjurslek', emoji: '🧸', c: '#ff9ec4', bg: '#1a1024', note: '🧸 Mys, lek och dans',
       desc: 'Se världen genom Pennys ögon i hennes rum fullt av gosedjur: krama, mata, kasta boll, borsta och natta dem – och dansa! Plus film, äventyr, megakonsert, undervattensresa, dansduell, sportdag, magiska dörrar och co-op för två. Funkar med tangentbord, PS4-kontroll och pekskärm.',
       feat: ['Gosedjur', 'Dans', '8 extralägen', 'Co-op för två', 'PS4-kontroll', 'Mobil & dator'] },
+    { id: 'robot-shooter', name: 'Robot Shooter', genre: 'Robotskjutare', emoji: '🤖', c: '#42f5bd', bg: '#071015',
+      desc: 'Slåss mot robotar på en snöig bas, i en gruva och i en reaktor under norrskenet. Köp vapen och uppgraderingar mellan rundorna, klara bossen eller överlev så många vågor du kan i Endless – din bästa våg blir ditt rekord. Gjort för Steam Deck, funkar även med mus och tangentbord eller handkontroll (spelet är på engelska).',
+      feat: ['9 rundor', '3 kartor', '7 vapen', 'Boss', 'Endless', 'Övningsbana', 'Steam Deck & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] }
@@ -262,7 +265,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k === 'hangvind.save').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }
@@ -671,6 +674,28 @@
       });
       for (let i = 0; i < 5; i++) { const p = (t * .5 + i * .2) % 1; c.globalAlpha = 1 - p; c.fillStyle = '#ff9ec4'; c.font = Math.round(h * .08) + 'px sans-serif'; c.fillText('♥', w * (.2 + i * .15), h * (.55 - p * .4)); }
       c.globalAlpha = 1;
+    },
+    'robot-shooter'(c, w, h, t) {
+      // snöig bas i natten med norrsken
+      const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#050d16'); sky.addColorStop(1, '#16303a'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
+      for (let k = 0; k < 3; k++) { c.strokeStyle = ['rgba(66,245,189,.22)', 'rgba(90,200,255,.16)', 'rgba(150,120,255,.14)'][k]; c.lineWidth = h * .09; c.beginPath(); for (let x = -20; x <= w + 20; x += 14) { const y = h * (.16 + k * .08) + Math.sin(x * .014 + t * .7 + k * 1.6) * h * .06; x < 0 ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke(); }
+      c.fillStyle = '#0b1a22'; c.fillRect(w * .06, h * .44, w * .24, h * .3); c.fillRect(w * .72, h * .38, w * .2, h * .36);
+      c.fillStyle = '#ffb46a'; for (let i = 0; i < 3; i++) { c.fillRect(w * (.09 + i * .07), h * .5, w * .035, h * .04); c.fillRect(w * (.74 + i * .06), h * .45, w * .03, h * .04); }
+      c.fillStyle = '#c9dde4'; c.fillRect(0, h * .74, w, h * .26);
+      // robotar som går mot en
+      const aim = Math.floor(t / 1.2) % 3, hit = (t / 1.2) % 1;
+      for (let i = 0; i < 3; i++) {
+        const x = w * (.27 + i * .23) + Math.sin(t * 1.4 + i * 2) * w * .02, s = h * (.13 + (i % 2) * .03), y = h * .78 - s, b = Math.abs(Math.sin(t * 5 + i)) * 3;
+        c.fillStyle = '#2b3a42'; c.fillRect(x - s * .3, y + s * .5, s * .2, s * .6 - b); c.fillRect(x + s * .1, y + s * .5, s * .2, s * .6 - 3 + b);
+        c.fillStyle = '#5b717c'; c.fillRect(x - s * .42, y - s * .2 - b * .3, s * .84, s * .75); c.fillStyle = '#7d95a1'; c.fillRect(x - s * .26, y - s * .68 - b * .3, s * .52, s * .42);
+        c.fillStyle = '#ff4b3a'; c.shadowColor = '#ff4b3a'; c.shadowBlur = 10; c.fillRect(x - s * .18, y - s * .52 - b * .3, s * .36, s * .1); c.shadowBlur = 0;
+        if (i === aim) {
+          const ay = y + s * .05;
+          if (hit < .18) { c.strokeStyle = '#ffd08a'; c.lineWidth = 3; c.beginPath(); c.moveTo(w * .62, h); c.lineTo(x, ay); c.stroke(); c.fillStyle = 'rgba(255,170,80,.9)'; c.beginPath(); c.arc(x, ay, s * .3 * (1 - hit * 3), 0, 7); c.fill(); }
+          c.strokeStyle = '#42f5bd'; c.lineWidth = 2; c.beginPath(); c.arc(x, ay, 11, 0, 7); c.moveTo(x - 18, ay); c.lineTo(x - 6, ay); c.moveTo(x + 6, ay); c.lineTo(x + 18, ay); c.stroke();
+        }
+      }
+      c.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 34; i++) c.fillRect((i * 67 + Math.sin(t + i) * 10 + w) % w, (i * 41 + t * (24 + i % 4 * 8)) % h, 2, 2);
     },
     julturneringen(c, w, h, t) {
       const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0f1d2e'); sky.addColorStop(1, '#2a4a6e'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
