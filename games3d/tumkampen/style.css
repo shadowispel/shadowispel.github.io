@@ -106,3 +106,30 @@ code{user-select:text;-webkit-user-select:text;background:#120c2b;padding:.5rem 
 #load.off{opacity:0;pointer-events:none}
 @media (max-aspect-ratio:1/1){.modes{grid-template-columns:1fr}.grid{grid-template-columns:repeat(3,1fr)}.logo{font-size:6rem}.intro{flex-wrap:wrap;justify-content:center}.intro .tx{order:-1;flex-basis:100%}}
 @media (prefers-reduced-motion:reduce){.scr,.stars svg.on,.cup i.new{animation:none}}
+
+/* tumpilar i menyn */
+.cur{position:absolute;left:0;top:0;width:0;height:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .2s;--k:var(--r)}.cur.b{--k:var(--b)}.cur.on{opacity:1}
+.cur i{position:absolute;width:2.6rem;height:2.6rem;margin:-1.3rem;border-radius:50%;background:var(--k);border:.32rem solid #fff;box-shadow:0 .25rem .7rem rgba(10,5,40,.55);transition:scale .12s}
+.cur.hit i{scale:.72}.cur.press i{scale:.5}
+.tc,.tc *{cursor:none!important}
+/* spelväljaren */
+.r2{display:flex;gap:.9rem;width:min(100%,76rem)}.r2 .cupb{flex:1;padding:.6rem 1.4rem}.r2 .cupb b{font-size:1.7rem}.r2 .cupb svg{width:3rem}
+.tabs{display:flex;gap:.4rem;background:var(--p);border-radius:1.8rem;padding:.4rem;flex:1.5}
+.tabs button{flex:1;background:none;border-radius:1.45rem;padding:.6rem 1rem;font-size:1.6rem;font-weight:900;line-height:1.15}.tabs small{display:block;font-size:1.05rem;font-weight:700}
+.tabs .on{background:#fff;color:var(--ink)}
+.grid.g0{grid-template-columns:repeat(5,1fr)}.grid.g1{grid-template-columns:repeat(3,1fr)}.g0 .card span{font-size:1.3rem}
+@media (max-aspect-ratio:1/1){.grid.g0{grid-template-columns:repeat(3,1fr)}.r2{flex-wrap:wrap}}
+/* bordsspel: var och en ser sin text åt sitt håll */
+.side em{display:none;font-style:normal;font-size:1.9rem;font-weight:900;font-variant-numeric:tabular-nums;min-width:1.4em;text-align:center}
+.side{transition:box-shadow .2s,opacity .2s}.side.turn{box-shadow:0 0 0 .35rem #fff,0 0 1.6rem .5rem var(--y)}
+:is(.t-kort,.t-lang) :is(.mid){display:none!important}:is(.t-kort,.t-lang) .side em:not(:empty){display:block}
+:is(.t-kort,.t-lang) #hud{inset:0;display:block}:is(.t-kort,.t-lang) .side{position:absolute;height:4.4rem;flex-direction:row}
+.t-kort .side.a{left:2.85rem;top:50%;transform:translate(-50%,-50%) rotate(90deg)}.t-kort .side.b{right:2.85rem;top:50%;transform:translate(50%,-50%) rotate(-90deg)}
+.t-lang .side.a{left:50%;bottom:.65rem;transform:translateX(-50%)}.t-lang .side.b{left:50%;top:.65rem;transform:translateX(-50%) rotate(180deg)}
+.t-kort :is(#big,.tb,#note) .s0{position:absolute;left:26%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}.t-kort :is(#big,.tb,#note) .s1{position:absolute;left:74%;top:50%;transform:translate(-50%,-50%) rotate(-90deg)}
+.t-lang :is(#big,.tb,#note) .s0{position:absolute;left:50%;top:75%;transform:translate(-50%,-50%)}.t-lang :is(#big,.tb,#note) .s1{position:absolute;left:50%;top:25%;transform:translate(-50%,-50%) rotate(180deg)}
+:is(.t-kort,.t-lang) #big{display:block;font-size:9rem}:is(.t-kort,.t-lang) #note{inset:0}:is(.t-kort,.t-lang) :is(#big,#note) span{display:block;white-space:nowrap}
+.tb .intro{margin:0;padding:1.3rem 1.6rem;gap:1.4rem}.tb .intro h1{font-size:2.9rem}.tb .intro p{font-size:1.32rem}.tb .intro p.s{font-size:1.08rem}.t-kort .tb .intro{width:44.5rem}.t-lang .tb .intro{width:62rem}
+.tl{max-width:45rem}.tl h1{font-size:4.6rem}
+
+.card small{white-space:nowrap;letter-spacing:-.01em}.g0 .card small{font-size:.78rem}

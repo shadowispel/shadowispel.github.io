@@ -3,7 +3,7 @@
 const { abs, min, max, hypot, sign } = Math;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const now = () => performance.now();
-const mk = () => ({ on: false, x: 0, y: 0, dx: 0, dy: 0, ax: 0, ay: 0, btn: false, hit: false, click: false, dash: false, up: false, flick: null, src: '', len: 0, _off: -1e9, _arm: true, _peak: [], bot: false });
+const mk = () => ({ on: false, x: 0, y: 0, dx: 0, dy: 0, ax: 0, ay: 0, btn: false, hit: false, click: false, dash: false, up: false, flick: null, src: '', len: 0, tap: false, tap2: false, _off: -1e9, _arm: true, _peak: [], bot: false });
 const DIRS = { KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyA: [0, -1, 0], KeyD: [0, 1, 0], ArrowUp: [1, 0, 1], ArrowDown: [1, 0, -1], ArrowLeft: [1, -1, 0], ArrowRight: [1, 1, 0] };
 const BTNS = { Space: 0, ShiftLeft: 0, KeyF: 0, Enter: 1, ShiftRight: 1, Numpad0: 1, NumpadEnter: 1 };
 export const LINUX = (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) || /[?&]deck/.test(location.search);
@@ -11,7 +11,7 @@ export const LINUX = (/Linux/.test(navigator.userAgent) && !/Android/.test(navig
 export const IN = {
   P: [mk(), mk()], humans: 2, LINUX, mode: {}, menu: true,
   keys: {}, kv: [{ x: 0, y: 0, on: false }, { x: 0, y: 0, on: false }],
-  mouse: { x: 0, y: 0, b: false, t: -1e9 }, touch: [null, null], touchT: -1e9, hid: null, devs: [], act: 1, nav: [],
+  mouse: { x: 0, y: 0, b: false, t: -1e9 }, touch: [null, null], touchT: -1e9, hid: null, devs: [], act: 1, nav: [], cur: [0, 1].map(i => ({ x: innerWidth * (i ? .6 : .4), y: innerHeight * .6, t: -1e9, far: 0, was: false, b: false, click: false })), padT: -1e9,
   hidOn() { return !!this.hid && now() - this.hid.t < 1000; },
   // finns något som kan ge två tummar samtidigt?
   source() { return this.hidOn() ? 'hid' : now() - this.touchT < 20000 ? 'touch' : this.pads().length ? 'pad' : 'kb'; },
@@ -63,6 +63,7 @@ export const IN = {
     const s = i => D.getInt16(i + h, true) / 32767, w = i => D.getUint16(i + h, true) / 32767, B = (i, b) => D.getUint8(i + h) >> b & 1;
     const H = this.hid || (this.hid = { o: {} }); H.t = now(); H.dev = dev;
     const pad = (on, x, y) => ({ on: !!on, x: clamp(x * 1.2, -1, 1), y: clamp(y * 1.2, -1, 1) });
+    H.raw = [{ on: B(10, 3), x: s(16), y: s(18) }, { on: B(10, 4), x: s(20), y: s(22) }];
     H.pad = [pad(B(10, 3), s(16), s(18)), pad(B(10, 4), s(20), s(22))];
     H.st = [[s(48), s(50)], [s(52), s(54)]];
     H.btn = [B(10, 1) || B(8, 3) || w(44) > .5 || B(8, 1) || B(9, 7), B(10, 2) || B(8, 2) || w(46) > .5 || B(8, 0) || B(10, 0)];
@@ -103,12 +104,27 @@ export const IN = {
   },
 
   poll(dt) {
+    if (this.auto) return;
     const S = [this.sample(0, dt), this.sample(1, dt)];
     if (this.humans === 1) { // ensam: båda plattorna styr samma figur, den som används sist gäller
       const u = i => S[i].on || S[i].btn; if (!u(this.act) && u(1 - this.act)) this.act = 1 - this.act; else if (u(1 - this.act) && S[this.act].src === 'mouse') this.act = 1 - this.act;
       this.feed(this.P[0], S[this.act], dt); if (!this.P[1].bot) this.feed(this.P[1], { on: false, x: 0, y: 0, btn: false, src: '' }, dt);
     } else for (const i of [0, 1]) if (!this.P[i].bot) this.feed(this.P[i], S[i], dt);
-    this.menuPoll();
+    this.cursors(dt); this.menuPoll();
+  },
+  // i menyerna styr varje platta en egen pil: dra = flytta, klick eller lätt tryck = välj
+  cursors(dt) {
+    const C = this.cur, t = now(); if (!this.hidOn()) return; const H = this.hid; if (H.raw[0].on || H.raw[1].on || H.b.lp || H.b.rp) this.padT = t;
+    C.forEach((c, i) => {
+      const p = H.raw[i], b = !!(i ? H.b.rp : H.b.lp); if (!this.menu) { c.was = p.on; c.px = p.x; c.py = p.y; c.prs = true; c.b = b; c.click = false; return; }
+      if (p.on) {
+        if (!c.was) { c.was = true; c.px = p.x; c.py = p.y; c.t0 = t; c.mv = 0; c.prs = false; }
+        const dx = p.x - c.px, dy = p.y - c.py, v = hypot(dx, dy);
+        if (v > .003) { c.px = p.x; c.py = p.y; c.mv += v; if (!b && t - (c.bt || 0) > 130) { const g = innerWidth * .36 * (1 + min(1.7, v / max(dt, .004) * .2)) * (c.slow ? .62 : 1); c.x = clamp(c.x + dx * g, 6, innerWidth - 6); c.y = clamp(c.y - dy * g, 6, innerHeight - 6); c.far += v * g; } }
+        c.t = t;
+      } else if (c.was) { c.was = false; if (!c.prs && t - c.t0 < 240 && c.mv < .13) c.click = true; }
+      if (b) { c.t = t; c.bt = t; if (!c.b) { c.click = true; c.prs = true; } } c.b = b;
+    });
   },
   // räkna ut tryck, släpp, snärtar med mera
   feed(p, s, dt) {
@@ -116,7 +132,7 @@ export const IN = {
     if (s.on) { const q = was && s.src === 'hid' ? 1 - Math.exp(-dt * 55) : 1, x = was ? p.x + (s.x - p.x) * q : s.x, y = was ? p.y + (s.y - p.y) * q : s.y; p.dx = was ? x - p.x : 0; p.dy = was ? y - p.y : 0; p.x = x; p.y = y; }
     else p.dx = p.dy = 0;
     const down = s.on && !was, clk = s.btn && !p.btn; p.on = s.on; p.btn = s.btn;
-    p.click = clk; p.hit = clk || (down && s.src !== 'mouse'); p.dash = clk || (down && t - p._off < 280 && s.src !== 'mouse' && s.src !== 'kb'); if (p.up) p._off = t;
+    p.click = clk; p.hit = clk || (down && s.src !== 'mouse'); p.dash = clk || (down && t - p._off < 280 && s.src !== 'mouse' && s.src !== 'kb'); p.tap = p.tap2 = false; if (down) { p._t0 = t; p._mv = 0; p._bt = false; } if (p.on) { p._mv += hypot(p.dx, p.dy); if (p.btn) p._bt = true; } if (p.up) { if ((p.src === 'hid' || p.src === 'touch') && t - p._t0 < 240 && p._mv < .16 && !p._bt) { p.tap = true; p.tap2 = t - (p._tp || -1e9) < 420; p._tp = p.tap2 ? -1e9 : t; } p._off = t; }
     if (down) { const z = s.src === 'pad' || s.src === 'stick' || s.src === 'kb'; p.ax = z ? 0 : p.x; p.ay = z ? 0 : p.y; p._fx = p.ax; p._fy = p.ay; p._arm = true; p._peak = []; }
     p.len = hypot(p.x, p.y);
     if (p.on) { p._peak.push([t, p.x - p.ax, p.y - p.ay]); while (p._peak.length && t - p._peak[0][0] > 130) p._peak.shift(); }
@@ -134,10 +150,13 @@ export const IN = {
   // menyer: styrkors, spak, A/B och vänster platta
   menuPoll() {
     const o = this.mo || (this.mo = {}), n = {}; let h = null;
-    if (this.hidOn()) { h = this.hid.b; Object.assign(n, h); const [x, y] = this.hid.st[0]; if (x > .6) n.right = 1; if (x < -.6) n.left = 1; if (y > .6) n.up = 1; if (y < -.6) n.down = 1; if (this.menu) for (const i of [0, 1]) { const p = this.hid.pad[i], q = this['ms' + i]; if (p.on && (i === 0 || now() - this.mouse.t > 600)) { if (!q) this['ms' + i] = { x: p.x, y: p.y }; else if (hypot(p.x - q.x, p.y - q.y) > .5) { const X = p.x - q.x, Y = p.y - q.y; this.nav.push(abs(X) > abs(Y) ? ['x', sign(X), 0] : ['x', 0, sign(Y)]); q.x = p.x; q.y = p.y; } } else this['ms' + i] = null; } }
+    if (this.hidOn()) { h = this.hid.b; Object.assign(n, h); const [x, y] = this.hid.st[0]; if (x > .6) n.right = 1; if (x < -.6) n.left = 1; if (y > .6) n.up = 1; if (y < -.6) n.down = 1; 
+      // mitt i ett spel: tryck ner båda plattorna en stund för paus
+      if (!this.menu && h.lp && h.rp) { if (!this.bothT) this.bothT = now(); else if (this.bothT > 0 && now() - this.bothT > 900) { this.bothT = -1; this.nav.push(['back']); } } else this.bothT = 0;
+    }
     for (const g of this.pads()) { const v = i => g.buttons[i] && g.buttons[i].value > .4; if (v(12) || g.axes[1] < -.6) n.up = 1; if (v(13) || g.axes[1] > .6) n.down = 1; if (v(14) || g.axes[0] < -.6) n.left = 1; if (v(15) || g.axes[0] > .6) n.right = 1; if (v(0)) n.a = 1; if (v(1)) n.b = 1; if (v(9)) n.start = 1; }
     const e = k => n[k] && !o[k], N = this.nav;
-    if (this.menu) { if (e('up')) N.push(['x', 0, 1]); if (e('down')) N.push(['x', 0, -1]); if (e('left')) N.push(['x', -1, 0]); if (e('right')) N.push(['x', 1, 0]); if (e('a') || e('lp') || (e('rp') && now() - this.mouse.t > 3000)) N.push(['ok']); if (e('b')) N.push(['back']); }
+    if (this.menu) { if (e('up')) N.push(['x', 0, 1]); if (e('down')) N.push(['x', 0, -1]); if (e('left')) N.push(['x', -1, 0]); if (e('right')) N.push(['x', 1, 0]); if (e('a')) N.push(['ok']); if (e('b')) N.push(['back']); }
     if (e('start')) N.push(['back']); this.mo = n;
   }
 };

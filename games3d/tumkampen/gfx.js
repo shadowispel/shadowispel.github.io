@@ -12,7 +12,7 @@ export const COL = ['#ff4d55', '#2b9dff'], COLG = ['#ff7a5c', '#5cc8ff'], NAME =
 const col = c => new THREE.Color(c);
 
 let ren, comp, bloom, rpass, W = 1, H = 1, q = 1, qT = 0, qN = 0; export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1.6, .1, 400);
-export const G = { root: new THREE.Group(), shake: 0, base: V(), look: V(), fov: 42 };
+export const G = { root: new THREE.Group(), shake: 0, base: V(), look: V(), fov: 42, top: null, roll: 0, rollT: 0, seat: 'sam' };
 export function initGfx(cv) {
   ren = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.toneMapping = THREE.NeutralToneMapping; ren.toneMappingExposure = 1; ren.info.autoReset = false;
   comp = new EffectComposer(ren, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LINUX ? 2 : 4 })); rpass = new RenderPass(scene, cam); comp.addPass(rpass); bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .5, .45, 1.08); comp.addPass(bloom); comp.addPass(new OutputPass());
@@ -21,12 +21,20 @@ export function initGfx(cv) {
 function size() { W = innerWidth; H = innerHeight; ren.setPixelRatio(Math.min(devicePixelRatio, 1.5) * q); ren.setSize(W, H, false); comp.setPixelRatio(ren.getPixelRatio()); comp.setSize(W, H); bloom.setSize(W * ren.getPixelRatio() / 2, H * ren.getPixelRatio() / 2); cam.aspect = W / H; }
 // håll bra flyt: sänk upplösningen lite om det går segt
 function quality(ms) { if (ms > 90) return; qT += ms; if (++qN < 100) return; const m = qT / qN; qT = qN = 0; if (m > 20 && q > .6) { q -= .13; size(); } }
-export function view(p, l, fov = 42) { G.base.copy(p); G.look.copy(l); G.fov = fov; cam.position.copy(p); }
+// rakt ovanifrån: brädet får alltid plats, även när skärmen vänds mot en spelare
+export function topView(X, Z) { G.top = { X, Z }; G.roll = G.rollT = 0; G.fov = 14; G.base.set(0, 50, 0); G.look.set(0, 0, 0); }
+function fitTop(dt, s, t) {
+  G.roll += clamp(lerp(G.roll, G.rollT, ease(dt, 7)) - G.roll, -9 * dt, 9 * dt); if (Math.abs(G.roll - G.rollT) < .002) G.roll = G.rollT; const r = G.roll, c = Math.abs(Math.cos(r)), n = Math.abs(Math.sin(r)), { X, Z } = G.top, e = parseFloat(getComputedStyle(document.documentElement).fontSize), side = G.seat === 'kort' ? 5.7 * e : .9 * e, up = G.seat === 'lang' ? 5.7 * e : G.seat === 'kort' ? .8 * e : 6 * e, dn = G.seat === 'lang' ? 5.7 * e : .8 * e;
+  const k = Math.min((W - side * 2) / 2 / (X * c + Z * n), (H - up - dn) / 2 / (X * n + Z * c)), D = H / 2 / k / Math.tan(Math.PI * 7 / 180), oy = (up - dn) / 2 / k, ux = Math.sin(r), uz = -Math.cos(r), sx = Math.sin(t * 61) * s * .28, sz = Math.sin(t * 73) * s * .28;
+  cam.fov = 14; cam.near = 4; cam.updateProjectionMatrix(); cam.up.set(ux, 0, uz); cam.position.set(ux * oy + sx, D, uz * oy + sz); cam.lookAt(ux * oy + sx, 0, uz * oy + sz);
+}
+export function view(p, l, fov = 42) { G.top = null; G.roll = G.rollT = 0; cam.up.set(0, 1, 0); cam.near = .1; G.base.copy(p); G.look.copy(l); G.fov = fov; cam.position.copy(p); }
 const tmp = V(); let stat = [0, 0];
 export function render(dt, ms) {
   quality(ms); G.shake = Math.max(0, G.shake - dt * 2.2); const s = G.shake * G.shake, t = performance.now() / 1000;
+  if (G.top) fitTop(dt, s, t); else {
   const a = 1.6, f = G.fov * Math.PI / 180; cam.fov = (cam.aspect >= a ? f : 2 * Math.atan(Math.tan(f / 2) * a / cam.aspect)) * 180 / Math.PI; cam.updateProjectionMatrix();
-  cam.position.copy(G.base).add(tmp.set(Math.sin(t * 61) * s * .5 + Math.sin(t * .5) * .06, Math.sin(t * 73) * s * .5 + Math.sin(t * .7) * .05, 0)); cam.lookAt(G.look); if (s) cam.rotateZ(Math.sin(t * 57) * s * .025);
+  cam.position.copy(G.base).add(tmp.set(Math.sin(t * 61) * s * .5 + Math.sin(t * .5) * .06, Math.sin(t * 73) * s * .5 + Math.sin(t * .7) * .05, 0)); cam.lookAt(G.look); if (s) cam.rotateZ(Math.sin(t * 57) * s * .025); }
   stepFx(dt); ren.info.reset(); comp.render(dt); stat = [ren.info.render.calls, ren.info.render.triangles];
 }
 export const info = () => ({ calls: stat[0], tris: stat[1], q, pr: ren.getPixelRatio() });
@@ -101,7 +109,7 @@ const cc = new THREE.Color(), O2 = new THREE.Object3D();
 export function burst(p, c, o = {}) { const { n = 16, spd = 5, size = .1, life = .7, up = 2, g = 9, glow: gl = 1, spread = 0, flat = 0, dir } = o; for (let i = 0; i < n; i++) { const q = pt[pi]; pim.setColorAt(pi, cc.set(Array.isArray(c) ? c[Math.floor(rnd(c.length))] : c).multiplyScalar(gl)); pi = (pi + 1) % N; q.l = q.L = life * rnd(.6, 1.3); q.s = size * rnd(.5, 1.3); q.g = g; q.flat = flat; q.r = rnd(9); q.p.copy(p); if (spread) q.p.add(tmp.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(spread)); q.v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(spd * rnd(.35, 1)); q.v.y += up; if (dir) q.v.add(dir); } pim.instanceColor.needsUpdate = true; }
 export const confetti = (p, n = 60) => burst(p, ['#ff4d55', '#2b9dff', '#ffd23f', '#5ee37d', '#c77dff', '#ff9f43'], { n, spd: 7, up: 8, size: .13, life: 2.4, g: 7, flat: 1, spread: .6 });
 export function ring(p, c, r = 2, o = {}) { const m = rings.find(x => x.l <= 0) || rings[0]; m.l = m.L = o.life || .45; m.r = r; m.material.color.set(c).multiplyScalar(o.i || 1.6); m.position.copy(p); m.visible = true; if (o.face) m.quaternion.copy(cam.quaternion); else m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(.01); }
-export function pop(p, text, c = '#fff', s = 1.6) { const m = pops.find(x => x.l <= 0) || pops[0], x = m.c.getContext('2d'); x.clearRect(0, 0, 256, 128); x.font = '900 84px ui-rounded,"SF Pro Rounded","Nunito","Noto Sans",system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const w = x.measureText(text).width, k = Math.min(1, 225 / w); x.save(); x.translate(128, 66); x.scale(k, k); x.lineJoin = 'round'; x.lineWidth = 18; x.strokeStyle = 'rgba(16,14,34,.92)'; x.strokeText(text, 0, 0); x.fillStyle = c; x.fillText(text, 0, 0); x.restore(); m.material.map.needsUpdate = true; m.l = m.L = .95; m.position.copy(p); m.y0 = p.y; m.sz = s; m.visible = true; }
+export function pop(p, text, c = '#fff', s = 1.6, rot = 0) { const m = pops.find(x => x.l <= 0) || pops[0], x = m.c.getContext('2d'); x.clearRect(0, 0, 256, 128); x.font = '900 84px ui-rounded,"SF Pro Rounded","Nunito","Noto Sans",system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const w = x.measureText(text).width, k = Math.min(1, 225 / w); x.save(); x.translate(128, 66); x.scale(k, k); x.lineJoin = 'round'; x.lineWidth = 18; x.strokeStyle = 'rgba(16,14,34,.92)'; x.strokeText(text, 0, 0); x.fillStyle = c; x.fillText(text, 0, 0); x.restore(); m.material.map.needsUpdate = true; m.l = m.L = .95; m.position.copy(p); m.y0 = p.y; m.sz = s; m.material.rotation = rot; m.visible = true; m.own = null; return m; }
 function stepFx(dt) {
   for (let i = 0; i < N; i++) { const q = pt[i]; if (q.l <= 0) continue; q.l -= dt; if (q.l <= 0) { put(pim, i, 0, -999, 0, 0); continue; } q.v.y -= q.g * dt; if (q.flat) { q.v.multiplyScalar(1 - 1.6 * dt); } q.p.addScaledVector(q.v, dt); const s = q.s * Math.min(1, q.l / q.L * 1.8); O2.position.copy(q.p); if (q.flat) { O2.rotation.set(q.r + q.l * 7, q.r * 2 + q.l * 5, 0); O2.scale.set(s, s * .7, s * .12); } else { O2.rotation.set(0, 0, 0); O2.scale.setScalar(s); } O2.updateMatrix(); pim.setMatrixAt(i, O2.matrix); pim.instanceMatrix.needsUpdate = true; }
   for (const m of rings) if (m.l > 0) { m.l -= dt; const k = 1 - m.l / m.L; m.scale.setScalar(m.r * (1 - (1 - k) ** 3)); m.material.opacity = 1 - k; if (m.l <= 0) m.visible = false; }
