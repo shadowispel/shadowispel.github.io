@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><title>Tvättid 03:00 – Spelhallen</title><script src="../../shared.js"></script>
+<meta name="claude:search" content="Ett svenskt skräckspel i förstaperson som körs i webbläsaren, anpassat för Steam Deck, handkontroll, tangentbord och pekskärm. Spelaren letar proppar i en mörk hyreshuskällare, smyger, gömmer sig i plåtskåp och försöker nå hissen. Mörkt, realistiskt 3D med ficklampa. Survival horror, skräck, tvättstuga.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Reenie+Beanie&family=Saira+Condensed:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--ben:#d9d2bd;--rost:#d2601a;--type:"Special Elite","Courier New",monospace;--ui:"Saira Condensed","Arial Narrow",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--ben);overflow:hidden;font:18px/1.45 var(--ui);touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}.play #hud{opacity:1}
+#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff8;transition:transform .15s}#dot.on{transform:scale(2.4);background:var(--ben)}
+#prompt{position:absolute;left:0;right:0;top:57%;text-align:center;font-size:20px;text-shadow:0 0 6px #000,0 1px 2px #000}#prompt b,.key{display:inline-block;min-width:28px;padding:0 7px;border:1px solid var(--ben);border-radius:5px;margin-right:8px;font-weight:600;text-align:center}
+#sub{position:absolute;left:8%;right:8%;bottom:11%;text-align:center;font:21px/1.4 var(--type);text-shadow:0 0 8px #000,0 0 3px #000;opacity:0;transition:opacity .5s}
+#goal{position:absolute;left:26px;top:20px;max-width:380px;font-size:17px;opacity:0;transition:opacity 1s;text-shadow:0 0 5px #000}
+#fuses{position:absolute;right:26px;top:22px;display:flex;gap:9px;opacity:0;transition:opacity .8s}#fuses i{width:15px;height:24px;border:1.5px solid #d9d2bd66;border-radius:4px 4px 7px 7px}#fuses i.on{background:var(--ben);border-color:var(--ben);box-shadow:0 5px 0 -1px var(--rost) inset}
+#stam{position:absolute;left:50%;bottom:26px;width:150px;height:2px;margin-left:-75px;background:#fff1;opacity:0;transition:opacity .4s}#stam i{display:block;height:100%;background:var(--ben)}
+.screen{position:fixed;inset:0;display:none;z-index:3}.screen.on{display:flex}
+#title{flex-direction:column;justify-content:space-between;padding:clamp(20px,5vh,54px) clamp(22px,5vw,72px);background:linear-gradient(90deg,#000c 0,#0006 45%,#0000 75%)}
+h1{font:clamp(52px,11vw,132px)/.9 var(--type);letter-spacing:-.03em;color:var(--ben);text-shadow:0 0 34px #000}h1+p{font:clamp(17px,2vw,23px)/1.4 var(--type);margin-top:14px;max-width:27em}
+.btns{display:flex;flex-direction:column;align-items:flex-start;gap:4px}button{font:600 25px/1 var(--ui);color:var(--ben);background:none;border:0;min-height:46px;padding:0 16px 0 0;cursor:pointer;text-align:left}button:hover,button.sel,button:focus-visible{color:#fff;outline:0;text-shadow:0 0 14px var(--rost)}button.sel::before,button:hover::before{content:"";display:inline-block;width:8px;height:20px;margin-right:12px;background:var(--rost);vertical-align:-2px}
+.fine{font-size:15px;color:#d9d2bdb8;max-width:64em}.keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin-bottom:9px}.key{min-width:24px;padding:0 5px;margin-right:5px;font-size:14px}
+#pause{flex-direction:column;justify-content:center;padding:0 clamp(22px,8vw,120px);background:#000b;gap:20px}h2{font:44px/1 var(--type)}
+#note{align-items:center;justify-content:center;background:#000a}#note div{width:min(430px,86vw);padding:40px 34px 46px;background:#cfc5a6;color:#1c1712;font:31px/1.12 "Reenie Beanie","Bradley Hand","Segoe Print",cursive;white-space:pre-line;transform:rotate(-1.4deg);box-shadow:0 20px 70px #000,0 0 90px #5a3a1055 inset}
+#note small{position:absolute;bottom:7%;font:17px var(--ui)}
+#end{align-items:center;justify-content:center;flex-direction:column;gap:24px;background:#000}#end table{font:clamp(17px,2.3vw,25px)/1.7 var(--type);border-collapse:collapse;color:#bfb79f}#end td{padding:0 22px;border-bottom:1px solid #d9d2bd33}#end tr.you td{color:var(--rost)}#end s{opacity:.5}
+#dead{align-items:center;justify-content:center;background:#000;font:clamp(30px,5vw,58px) var(--type)}
+#load{background:#000;align-items:center;justify-content:center;font:20px var(--type)}
+#touch{display:none;position:fixed;inset:0;z-index:2}.touch.play #touch{display:block}#touch b{position:absolute;width:74px;height:74px;border-radius:50%;border:1.5px solid #d9d2bd55;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;background:#0004}#touch b.dn{background:#d9d2bd44}
+.top{position:absolute;right:clamp(16px,3vw,40px);top:clamp(12px,3vh,30px);display:flex;gap:18px}.top button{font-size:20px;text-shadow:0 0 6px #000}
+@media(max-height:560px){h1{font-size:58px}button{min-height:38px;font-size:21px}#title .keys{display:none}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="dot"></div><div id="prompt"></div><div id="sub"></div><div id="goal"></div><div id="fuses"><i></i><i></i><i></i><i></i></div><div id="stam"><i></i></div></div>
+<div id="touch"><b id="tE" style="right:28px;bottom:120px">Ta</b><b id="tR" style="right:120px;bottom:34px">Spring</b><b id="tC" style="right:28px;bottom:28px">Huka</b><b id="tF" style="right:120px;bottom:126px">Lampa</b><b id="tP" style="right:46%;top:12px;width:52px;height:52px">II</b></div>
+<div class="screen" id="title"><div><h1>Tvättid</h1><p>Du fick den enda lediga tiden i huset.<br>Klockan tre på natten.</p></div>
+<div class="btns"><button id="bStart">Åk ner i källaren</button><button id="bQ"></button><button id="bS"></button><button id="bB"></button><button id="bF"></button><button id="bFull">Helskärm</button></div>
+<div><div class="keys" id="keys"></div><p class="fine">Använd hörlurar. Spelet innehåller höga ljud, plötsliga skrämselmoment och blinkande ljus. Välj ”Blinkningar: få” om du är känslig för sådant.</p></div><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="screen" id="pause"><h2>Paus</h2><p id="pgoal"></p><div class="btns"><button id="bRes">Fortsätt</button><button id="bQ2"></button><button id="bS2"></button><button id="bB2"></button><button id="bRest">Börja om</button></div><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="screen" id="note"><div></div><small></small></div>
+<div class="screen" id="dead">Din tid är ute.</div>
+<div class="screen" id="end"><table></table><p style="font:20px var(--type)" id="etext"></p><button id="bAgain">Boka en ny tid</button><button class="hub">← Spelhallen</button></div>
+<div class="screen on" id="load">Hissen är på väg …</div>
+<script src="models.js"></script><script src="engine.js"></script><script src="audio.js"></script><script src="game.js"></script>
+</body></html>

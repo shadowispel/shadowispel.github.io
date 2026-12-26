@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Sexton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Sjutton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 17</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 18</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -198,6 +198,9 @@
     { id: 'robot-shooter', name: 'Robot Shooter', genre: 'Robotskjutare', emoji: '🤖', c: '#42f5bd', bg: '#071015',
       desc: 'Slåss mot robotar på en snöig bas, i en gruva och i en reaktor under norrskenet. Köp vapen och uppgraderingar mellan rundorna, klara bossen eller överlev så många vågor du kan i Endless – din bästa våg blir ditt rekord. Gjort för Steam Deck, funkar även med mus och tangentbord eller handkontroll (spelet är på engelska).',
       feat: ['9 rundor', '3 kartor', '7 vapen', 'Boss', 'Endless', 'Övningsbana', 'Steam Deck & dator'] },
+    { id: 'tvattid', name: 'Tvättid 03:00', genre: 'Skräckspel', emoji: '🔦', c: '#d2601a', bg: '#0a0c0b', note: '🎧 Läskigt! Höga ljud & blinkningar',
+      desc: 'Klockan är tre på natten och du ska hämta tvätten i källaren. Men tiden var redan bokad. Hitta fyra proppar i mörkret, få igång hissen och låt henne inte höra dig: smyg, släck lampan och göm dig i plåtskåpen. Varning: höga ljud, plötsliga skrämselmoment och blinkande ljus (går att minska i menyn). Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
+      feat: ['Skräck', 'Smyg & göm dig', '4 proppar', 'Lappar att hitta', 'Steam Deck', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] }
@@ -713,6 +716,28 @@
         }
       }
       c.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 34; i++) c.fillRect((i * 67 + Math.sin(t + i) * 10 + w) % w, (i * 41 + t * (24 + i % 4 * 8)) % h, 2, 2);
+    },
+    tvattid(c, w, h, t) {
+      // källargång med lampa som blinkar, lakan på lina och någon längst bort
+      const fl = .72 + .28 * Math.sin(t * 1.7) * Math.sin(t * .9 + 1), cx = w / 2, cy = h * .46, dw = w * .1, dh = h * .17;
+      c.fillStyle = '#060807'; c.fillRect(0, 0, w, h);
+      const quad = (col, ...p) => { c.fillStyle = col; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.fill(); };
+      quad('#161a17', 0, 0, w, 0, cx + dw, cy - dh, cx - dw, cy - dh); quad('#1d2420', 0, h, w, h, cx + dw, cy + dh, cx - dw, cy + dh);
+      quad('#29332d', 0, 0, cx - dw, cy - dh, cx - dw, cy + dh, 0, h); quad('#232c27', w, 0, cx + dw, cy - dh, cx + dw, cy + dh, w, h);
+      quad('#3a2415', w * .1, h * .22, w * .2, h * .27, w * .2, h * .78, w * .1, h * .91); quad('#3a2415', w * .9, h * .22, w * .8, h * .27, w * .8, h * .78, w * .9, h * .91);
+      c.fillStyle = '#0b0e0c'; c.fillRect(cx - dw, cy - dh, dw * 2, dh * 2);
+      const g = c.createRadialGradient(cx, h * .2, 0, cx, h * .2, w * .42); g.addColorStop(0, `rgba(255,190,110,${.5 * fl})`); g.addColorStop(1, 'rgba(255,190,110,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#0a0a0a'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, h * .18); c.stroke(); c.fillStyle = '#ffe2ae'; c.globalAlpha = .4 + .6 * fl; c.beginPath(); c.arc(cx, h * .2, h * .022, 0, 7); c.fill(); c.globalAlpha = 1;
+      // hon: står längst bort, kommer lite närmare och är sedan borta
+      const k = (t % 9) / 9, s = h * (.26 + k * .16), y = cy + dh + k * h * .07, a = k < .86 ? 1 : 0, sw = Math.sin(t * .8) * s * .015;
+      c.globalAlpha = a; c.fillStyle = '#030403'; c.beginPath(); c.moveTo(cx - s * .13, y); c.quadraticCurveTo(cx - s * .17, y - s * .55, cx - s * .08 + sw, y - s * .8); c.lineTo(cx + s * .08 + sw, y - s * .8); c.quadraticCurveTo(cx + s * .17, y - s * .55, cx + s * .13, y); c.fill();
+      c.beginPath(); c.ellipse(cx + sw * 1.6, y - s * .9, s * .085, s * .11, Math.sin(t * .8) * .25, 0, 7); c.fill();
+      c.fillStyle = '#ffd9a0'; for (const q of [-1, 1]) { c.beginPath(); c.arc(cx + sw * 1.6 + q * s * .032, y - s * .91, s * .011, 0, 7); c.fill(); } c.globalAlpha = 1;
+      // lakan med klädnypor
+      c.strokeStyle = '#6b6a5e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, h * .1); c.quadraticCurveTo(cx, h * .19, w, h * .1); c.stroke();
+      [[.03, .2], [.77, .2]].forEach(([px, pw], i) => { const x = w * px, W = w * pw, b = h * .66 + Math.sin(t * 1.1 + i) * h * .012; c.fillStyle = i ? '#a59f8a' : '#b8b19a'; c.beginPath(); c.moveTo(x, h * .12); c.lineTo(x + W, h * .12); c.lineTo(x + W + Math.sin(t * 1.1 + i) * 5, b); for (let j = 4; j >= 0; j--) c.quadraticCurveTo(x + W * (j + .5) / 5, b + h * .03 * (j % 2 ? 1 : -1), x + W * j / 5 + Math.sin(t * 1.1 + i) * 5 * j / 5, b); c.fill(); c.fillStyle = 'rgba(0,0,0,.14)'; for (let j = 1; j < 5; j += 2) c.fillRect(x + W * j / 5, h * .13, W * .07, h * .5); c.fillStyle = '#d2601a'; c.fillRect(x + W * .12, h * .095, 4, h * .05); c.fillRect(x + W * .84, h * .095, 4, h * .05); });
+      const v = c.createRadialGradient(cx, h * .5, h * .2, cx, h * .5, w * .62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.72)'); c.fillStyle = v; c.fillRect(0, 0, w, h);
+      c.font = `${Math.round(h * .12)}px "Courier New",monospace`; c.textAlign = 'center'; c.fillStyle = '#d2601a'; c.fillText(Math.sin(t * 6) > -.4 ? '03:00' : '03 00', cx, h * .94); c.textAlign = 'start';
     },
     julturneringen(c, w, h, t) {
       const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0f1d2e'); sky.addColorStop(1, '#2a4a6e'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
