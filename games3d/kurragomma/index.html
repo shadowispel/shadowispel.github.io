@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kurragömma – Spelhallen</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+#cover{position:fixed;inset:0;background:linear-gradient(#0009,#0007 45%,#000d),#05070b url(omslag.jpg) center/cover;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:10;padding:16px;box-sizing:border-box}
+#cover.hidden{display:none}
+#cover h1{font-family:"Chalkduster","Segoe Print","Bradley Hand",cursive;font-size:clamp(32px,7vw,92px);letter-spacing:.1em;margin:0 0 6px;text-shadow:0 0 26px #000,0 2px 4px #000}
+#cover p{opacity:.9;margin:6px 0;text-shadow:0 0 8px #000}
+#go{margin-top:26px;font-size:22px;padding:14px 38px;border-radius:40px;border:0;background:#8e1f16;color:#fff;cursor:pointer}
+#go:hover{background:#b52a1e}
+#pick button,.top a,.top button{font:14px Arial,sans-serif;padding:8px 16px;border-radius:20px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;text-decoration:none}
+#pick button:hover,.top a:hover,.top button:hover{background:rgba(255,255,255,.2)}
+.top{position:fixed;left:14px;top:12px;right:14px;display:flex;gap:8px;justify-content:space-between;z-index:20;pointer-events:none;transition:opacity .5s}
+.top>*{pointer-events:auto}
+.top.dim{opacity:0}
+.small{font-size:13px;opacity:.6;max-width:560px}
+</style></head><body>
+<div id="stage"><video id="v" src="kurragomma.mp4" playsinline preload="metadata" controls></video></div>
+<div class="top" id="top"><a href="../../index.html">← Tillbaka till Spelhallen</a></div>
+<div id="cover">
+  <h1>KURRAGÖMMA</h1>
+  <p>En animerad skräckfilm på en och en halv minut</p>
+  <button id="go">▶ Starta filmen</button>
+  <p class="small" style="margin-top:22px">Varning: läskiga bilder, höga ljud och plötsliga skrämselmoment.<br>Bäst i mörker, med hörlurar.</p>
+</div>
+<script>
+(function () {
+  'use strict';
+  var v = document.getElementById('v'), cover = document.getElementById('cover'), top = document.getElementById('top'), go = document.getElementById('go'), idle = 0;
+  function start() { cover.classList.add('hidden'); v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () { }); }
+  go.onclick = start;
+  v.addEventListener('ended', function () { go.textContent = '↻ Se igen'; cover.classList.remove('hidden'); if (document.fullscreenElement) document.exitFullscreen(); });
+  // dölj knappen uppe när man tittar
+  function wake() { top.classList.remove('dim'); idle = 0; }
+  ['mousemove', 'touchstart', 'keydown'].forEach(function (e) { addEventListener(e, wake); });
+  setInterval(function () { if (!v.paused && ++idle > 3) top.classList.add('dim'); else if (v.paused) wake(); }, 1000);
+  addEventListener('keydown', function (e) {
+    if (!cover.classList.contains('hidden')) return;
+    if (e.key === 'f' || e.key === 'F') { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () { }); else document.exitFullscreen(); }
+    else if (e.key === ' ' && document.activeElement !== v) { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
+  });
+})();
+</script>
+</body></html>
