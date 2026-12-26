@@ -31,6 +31,7 @@ På morgonen hängde allting på linan igen.
 Vått.`,`Hon ser dåligt men hon hör ALLT.
 Gå på huk. Släck lampan.
 Kryp in i ett plåtskåp och var tyst tills det slutar klicka.
+Men inte för länge.
 
 / Den som hade tre-tiden före dig`,`Skyddsrumsövning, mars 1974.
 
@@ -118,6 +119,18 @@ const EV={
 };
 function director(dt){const h=G.hon,p=G.p;if(G.stage!==2||G.lockIn)return;if((G.evT-=dt)<0&&seqs.length<2&&!(h.on&&(h.st==='chase'||h.st==='stand'))){let k;do{k=Object.keys(EV)[Math.random()*9|0]}while(k===G.lastEv);G.lastEv=k;EV[k]();G.evT=rnd(34,17)-G.got*2.5}
  if(G.active&&h.on&&h.st==='patrol'&&(G.actT-=dt)<0&&!inView(h.x,h.z,.3)&&dist(h.x,h.z,p.x,p.z)>7){honOff();G.active=false;G.rest=rnd(38,22)-G.got*4}if(!G.active&&!h.on&&G.got>0&&seqs.length===0){G.rest=(G.rest??12)-dt;if(G.rest<0){G.rest=null;wake()}}}
+// ---------- för länge i skåpet ----------
+// Tiden räknas medan man gömmer sig, långsammare när hon är nära, och sjunker sakta när man är ute. Två varningar, sedan sitter hon där inne.
+function skap(dt){const p=G.p,h=G.hon;if(!p.lock){G.hid=Math.max(0,(G.hid||0)-dt*.7);if(G.hid<8)G.hidV=0;return}
+ if(G.lockIn||h.caught||!(G.stage===2||G.finale))return;const near=h.on&&dist(h.x,h.z,p.x,p.z)<7;G.hid=(G.hid||0)+dt*(near?.55:1);G.hidM=G.hidM||rnd(27,21);
+ if(!G.hidV&&G.hid>10){G.hidV=1;A.pinclick(behind(.35),1.5);A.creak(behind(.3),.5,.5);G.fearT=.4}
+ if(G.hidV===1&&G.hid>16){G.hidV=2;A.whisper(behind(.3),1.5);G.fearT=.8;rumble(.3,.5,300);say('Det andas någon mer här inne.',3.5)}
+ if(G.hid>G.hidM&&(G.finale||seqs.length===0&&h.st!=='stand'))skapScare()}
+function skapScare(){const p=G.p,h=G.hon,L=p.lock.h,old=G.finale?{...h,pose:h.pose.slice()}:null;G.lockIn=true;G.hid=0;G.hidV=0;G.hidM=0;honOff();say('',0);
+ run(function*(){A.set('tens',0,.05);G.fearT=0;yield .9;A.pinclick(behind(.2),1.6);yield .55;G.vrid=.01;A.creak(null,.2,.6);yield .17;
+  p.pitch=0;G.fl.dead=false;G.fl.kill=0;G.fl.on=true;h.big=true;h.nara=true;honAt(p.x,p.z,'face');A.sting(1.4);A.scream(null,1.3,1.1);A.bang(null,1.2);G.shake=2;rumble(1,1,1000);yield .95;G.red=.6;yield .25;
+  G.fade=0;G.fadeT=0;G.fl.on=false;h.big=h.nara=false;G.vrid=0;honOff();A.bang([L[0],1.2,L[1]],1.3);yield .5;p.lock=null;p.x=L[3];p.z=L[4];p.yaw=Math.atan2(L[0]-L[3],L[1]-L[4]);p.pitch=-.1;p.st=.6;G.red=0;G.shake=.5;G.fadeT=1;G.fl.on=true;A.gasp(1);G.lockIn=false;
+  if(old){Object.assign(h,old);h.pt=0}else if(G.got>0){yield 3.5;if(!h.on&&G.stage===2){wake();h.st='hunt';h.tx=p.x;h.tz=p.z;h.t=0;h.pt=0}}})}
 // ---------- Hon ----------
 function honMove(h,tx,tz,sp,dt){if((h.pt-=dt)<0||!h.path.length){h.pt=.35;h.path=path(h.x,h.z,tx,tz);h.path.shift()}while(h.path.length>1&&clear(h.x,h.z,...h.path[1]))h.path.shift();let q=h.path[0];if(!q)return true;let d=dist(h.x,h.z,...q);if(d<.2){h.path.shift();q=h.path[0];if(!q)return true;d=dist(h.x,h.z,...q)}for(const o of doors)if(Math.abs(o.ta)<.5&&dist(h.x,h.z,o.x,o.z)<1.15){o.ta=1.5;if(h.st==='chase'){o.v=11;A.bang([o.x,1.2,o.z],1.2);G.shake=Math.max(G.shake,.25)}else{o.v=1;A.creak([o.x,1.2,o.z],1.4,1.4)}h.stall=h.st==='chase'?.35:1.1}
  if((h.stall=(h.stall||0)-dt)>0){h.sp=lerp(h.sp,0,dt*12);return false}h.sp=lerp(h.sp,sp,dt*5);const k=Math.min(d,h.sp*dt);h.x+=(q[0]-h.x)/d*k;h.z+=(q[1]-h.z)/d*k;h.yaw+=clamp(angd(Math.atan2(q[0]-h.x,q[1]-h.z),h.yaw),-dt*7,dt*7);const o=h.ph;h.ph+=h.sp*dt*(h.st==='chase'?2.5:3.1);if(Math.floor(o/PI)!==Math.floor(h.ph/PI))A.honStep([h.x,0,h.z],h.st==='chase'?1.3:.75);return dist(h.x,h.z,tx,tz)<.5}
@@ -139,8 +152,8 @@ function honPose(dt){const h=G.hon;if(!h.on)return null;const t=G.t,o=new Float3
  else if(ch){const a=.85;s(0,.10);s(1,.26);s(2,.24,w*.12);s(3,-.32);s(4,-.18+Math.sin(t*23)*.05,Math.sin(t*17)*.09,.25*Math.sin(t*5.1));s(5,.62+.14*Math.sin(t*13));s(14,-w*a-.15);s(17,w*a-.15);s(15,.25+Math.max(0,w2)*1.0);s(18,.25+Math.max(0,-w2)*1.0);for(const[b,q]of[[6,1],[10,-1]]){s(b,-1.25+q*w*.22,0,.16*q);s(b+1,-.28);s(b+2,.5);s(b+3,.35)}}
  else{const tw=Math.sin(t*.63)>.93?Math.sin(t*41)*.18:0;s(4,.12,tw,.42*Math.sin(t*.41+1)+tw);s(3,0,0,.18*Math.sin(t*.41+1));s(5,.04+.05*Math.sin(t*2.2));s(14,-w*.42*m);s(17,w*.42*m);s(15,Math.max(0,w2)*.62*m);s(18,Math.max(0,-w2)*.62*m);s(0,0,w*.08*m,w2*.05*m);s(6,w*.10*m);s(10,-w*.10*m);if(st==='search'||st==='hunt'){s(1,.18);s(4,0,Math.sin(t*2.3)*.6);s(6,-.55);s(10,-.55)}if(st==='stare'){s(5,.7);s(6,-1.2);s(10,-1.2)}}
  if(low(h.x,h.z)||low(h.x+Math.sin(h.yaw)*.5,h.z+Math.cos(h.yaw)*.5)){s(1,.28);s(2,.18);s(3,-.36)}
- const k=face?1:1-Math.exp(-dt*(ch?16:9)),P=h.pose;for(let i=0;i<60;i++)P[i]=lerp(P[i],o[i],k);const g=[];for(let i=0;i<20;i++){const[pa,x,y,z]=SK[i],R=M4.euler(P[i*3],P[i*3+1],P[i*3+2]);let L;if(pa<0)L=M4.mul(M4.T([x,y,z]),R);else{const q=SK[pa];L=M4.mul(g[pa],M4.mul(M4.T([x-q[1],y-q[2],z-q[3]]),R))}if(i===4)L=M4.mul(L,HS);g.push(L);BM.set(M4.mul(L,M4.T([-x,-y,-z])),i*16)}
- let X=h.x,Y=-.012*m*Math.abs(w)-(ch?.09:0),Z=h.z;if(face){const e=eye(),f=fwd(G.p.yaw,G.p.pitch);h.yaw=G.p.yaw+PI;const b=BM.subarray(64,80),q=[0,2.0,.14],v=[0,1,2].map(i=>b[i]*q[0]+b[4+i]*q[1]+b[8+i]*q[2]+b[12+i]),c=Math.cos(h.yaw),n=Math.sin(h.yaw),D=(h.big?lerp(.80,.33,clamp(h.t*1.4,0,1)):.52);X=e[0]+f[0]*D-(c*v[0]+n*v[2]);Y=e[1]+f[1]*D-v[1]-.01;Z=e[2]+f[2]*D-(-n*v[0]+c*v[2]);h.x=X;h.z=Z}
+ const k=face?1:1-Math.exp(-dt*(ch?16:9)),P=h.pose;for(let i=0;i<60;i++)P[i]=lerp(P[i],o[i],k);const g=[];for(let i=0;i<20;i++){const[pa,x,y,z]=SK[i],R=M4.euler(P[i*3],P[i*3+1],P[i*3+2]);let L;if(pa<0)L=M4.mul(M4.T([x,y,z]),R);else{const q=SK[pa];L=M4.mul(g[pa],M4.mul(M4.T([x-q[1],y-q[2],z-q[3]]),R))}if(i===4){HS[10]=h.nara?.7:HUVUD;L=M4.mul(L,HS)}g.push(L);BM.set(M4.mul(L,M4.T([-x,-y,-z])),i*16)}
+ let X=h.x,Y=-.012*m*Math.abs(w)-(ch?.09:0),Z=h.z;if(face){const e=eye(),f=fwd(G.p.yaw,G.p.pitch);h.yaw=G.p.yaw+PI;const b=BM.subarray(64,80),q=[0,2.0,.14],v=[0,1,2].map(i=>b[i]*q[0]+b[4+i]*q[1]+b[8+i]*q[2]+b[12+i]),c=Math.cos(h.yaw),n=Math.sin(h.yaw),D=(h.nara?lerp(.36,.25,clamp(h.t*2.5,0,1)):h.big?lerp(.80,.33,clamp(h.t*1.4,0,1)):.52);X=e[0]+f[0]*D-(c*v[0]+n*v[2]);Y=e[1]+f[1]*D-v[1]-.01;Z=e[2]+f[2]*D-(-n*v[0]+c*v[2]);h.x=X;h.z=Z}
  return{m:'hon',mat:M4.trs([X,Y,Z],h.yaw),bones:BM.slice(),probe:probe(h.x,h.z),add:[0,0,face?.25:0,h.add+(st==='chase'?.5:.25)]}}
 const probe=(x,z)=>{const i=((z|0)*W.W+(x|0))*2;return[(W.probe[i]||0)/255,(W.probe[i+1]||0)/255]};
 // ---------- kontroller ----------
@@ -184,7 +197,7 @@ function targets(){const p=G.p,l=[];const add=(x,y,z,t,f,r=1.75)=>l.push({x,y,z,
 let tgt=null;function pickT(){const e=eye(),f=fwd(G.p.yaw,G.p.pitch);tgt=null;if(G.p.lock){tgt={t:'Kliv ut',f:()=>{const h=G.p.lock.h;G.p.lock=null;G.p.x=h[3];G.p.z=h[4];G.hon.caught=false;A.creak(null,.5,.6);G.p.noise=3}};return}let b=.80;for(const t of targets()){const v=[t.x-e[0],t.y-e[1],t.z-e[2]],l=V.len(v);if(l>t.r+.35)continue;const c=V.dot(v,f)/l+(t.t==='Ta proppen'?.06:0);if(c>b&&los(e[0],e[2],lerp(e[0],t.x,.85),lerp(e[2],t.z,.85))){b=c;tgt=t}}}
 // ---------- spelare ----------
 function player(dt){const p=G.p;p.noise=Math.max(0,p.noise-dt*14);if(p.yawT!=null){p.yaw+=clamp(angd(p.yawT,p.yaw),-dt*9,dt*9)}else p.yaw-=inp.lx;p.pitch=clamp(p.pitch-inp.ly,-1.35,1.35);if(p.pitchT!=null)p.pitch=lerp(p.pitch,p.pitchT,dt*4);
- if(p.lock){p.yaw=p.lock.yaw+clamp(angd(p.yaw,p.lock.yaw),-.55,.55);p.pitch=clamp(p.pitch,-.35,.3);p.h=lerp(p.h,1.62,dt*8);p.bob=Math.sin(G.t*1.6)*.006;p.st=Math.min(1,p.st+dt*.14);p.ox=Math.sin(p.lock.yaw)*.13;p.oz=Math.cos(p.lock.yaw)*.13;return}p.ox=p.oz=0;
+ if(p.lock){p.yaw=p.lock.yaw+clamp(angd(p.yaw,p.lock.yaw),-.55,.55);p.pitch=clamp(p.pitch,-.35,.3);if(G.vrid)p.yaw=p.lock.yaw+PI*(G.vrid=Math.min(1,G.vrid+dt*6));p.h=lerp(p.h,1.62,dt*8);p.bob=Math.sin(G.t*1.6)*.006;p.st=Math.min(1,p.st+dt*.14);const fr=.13+.07*(G.vrid||0);p.ox=Math.sin(p.lock.yaw)*fr;p.oz=Math.cos(p.lock.yaw)*fr;return}p.ox=p.oz=0;
  if(inp.crouch&&!G.lockIn){p.cr=!p.cr}const mv=Math.hypot(inp.mx,inp.my);p.run=inp.run&&mv>.3&&p.st>0&&!p.ex&&inp.my>-.3;if(p.run)p.cr=false;p.st=clamp(p.st+(p.run?-dt/(G.finale?16:7.5):dt*.17),0,1);if(p.st<=0){p.ex=true;A.gasp(1)}if(p.st>.3)p.ex=false;
  const sp=G.lockIn?0:p.run?3.95:p.cr?1.05:p.ex?1.7:2.15,s=Math.sin(p.yaw),c=Math.cos(p.yaw),ax=(s*inp.my-c*inp.mx)*sp,az=(c*inp.my+s*inp.mx)*sp,k=1-Math.exp(-dt*11);p.vx=lerp(p.vx,ax,k);p.vz=lerp(p.vz,az,k);const ox=p.x,oz=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;push(p,.27);const v=dist(ox,oz,p.x,p.z)/Math.max(dt,1e-4);p.h=lerp(p.h,p.cr?.98:1.64,1-Math.exp(-dt*9));
  const o=p.ph;p.ph+=v*dt*(p.run?1.95:p.cr?3.0:2.35);const a=clamp(v/3,0,1);p.bob=Math.abs(Math.sin(p.ph))*(-.045)*a+Math.sin(G.t*1.5)*.004;p.roll=Math.sin(p.ph)*.007*a;if(Math.floor(o/PI)!==Math.floor(p.ph/PI)&&v>.3){A.step(p.run?.62:p.cr?.10:.30,Math.random()<.35);p.noise=Math.max(p.noise,p.run?10:p.cr?1.1:4.6)}
@@ -204,7 +217,7 @@ function frame(dt){const p=G.p,h=G.hon;let e=eye(),dir=fwd(p.yaw,p.pitch);if(G.m
  if(f.on&&!p.lock&&h.st!=='face'&&G.mode==='play')it.push({m:'torch',mat:M4.trs(V.add(fp,V.add(V.add(V.mul(r,.07),[0,-.075,0]),V.mul(fd,.20))),f.yaw,.85,-f.pitch-.06),probe:[.45,.4],ns:1});
  E.draw({eye:e,dir,up:V.norm([r[0]*(p.roll||0),1,r[2]*(p.roll||0)]),fov:G.fov+(p.run?.05:0),items:it,fp:V.add(fp,V.mul(fd,.0)),fd,wide:fc,fi:f.i*(fc?.42:1),t:G.t,hon:h.on?[h.x,0,h.z]:[0,-9,0],lamp:G.lamp,em:G.em,darkR:G.darkR,darkC:[p.x,p.z],base:(G.mode==='title'?.006:.011)*S.bri,fear:G.fear,fade:G.fade,red:G.red,gain:S.bri*1.05,slit:0})}
 function update(dt){if(A.out)A.out.gain.value=window.Spelhallen&&Spelhallen.isMuted()?0:.9;G.t+=dt;readInput(dt);const play=G.mode==='play';if(paused||noteOpen){inp.use=inp.pause=inp.light=inp.crouch=false;return}
- if(play){G.time+=dt;if(inp.pause){inp.pause=false;pause();return}player(dt);pickT();if(inp.use&&tgt&&!G.lockIn){const t=tgt;t.f()}if(inp.light&&G.stage>=2&&!G.p.lock&&!G.fl.dead){G.fl.on=!G.fl.on;A.click()}director(dt)}inp.use=inp.light=inp.crouch=inp.pause=false;
+ if(play){G.time+=dt;if(inp.pause){inp.pause=false;pause();return}player(dt);skap(dt);pickT();if(inp.use&&tgt&&!G.lockIn){const t=tgt;t.f()}if(inp.light&&G.stage>=2&&!G.p.lock&&!G.fl.dead){G.fl.on=!G.fl.on;A.click()}director(dt)}inp.use=inp.light=inp.crouch=inp.pause=false;
  stepSeq(dt);doorsUp(dt);if(G.mode==='play')honAI(dt);else if(G.hon.on)G.hon.t+=dt;if(G.mode==='title')title(dt);
  const h=G.hon,p=G.p,d=h.on?dist(h.x,h.z,p.x,p.z):99;const ch=h.on&&h.st==='chase';G.lamp=lerp(G.lamp,G.lampT*(1-(Math.random()<.02?.16*S.flash:0)),1-Math.exp(-dt*14));G.em=lerp(G.em,G.emT,dt*2);G.fade=lerp(G.fade,G.fadeT,1-Math.exp(-dt*2.2));G.fearT=Math.max(0,(G.fearT||0)-dt*.25);const ft=Math.max(G.fearT,h.on&&h.st!=='face'?clamp(1-d/8,0,1)*.85:0,h.st==='face'&&h.on?.6:0);G.fear=lerp(G.fear,ft,dt*2.5);
  if(A.on&&G.mode!=='end'){const e=eye();A.listen(e,fwd(p.yaw,p.pitch));A.place(A.hp,[h.x,1.8,h.z]);A.set('breath',h.on&&h.st!=='face'?1.5:0,.15);A.set('chase',ch?clamp(1.15-d/16,.25,1)*.42:0,.25);A.set('tens',G.mode==='play'?clamp((G.stage>=2?.05+G.got*.018:0)+(h.on?clamp(1-d/11,0,1)*.36:0)+G.fearT*.15,0,.5):0,.8);
