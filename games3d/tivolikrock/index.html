@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<title>Tivolikrock – Spelhallen</title>
+<meta name="description" content="Radiobilskrock på tivoli för två på samma skärm, eller mot datorn.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Baloo+2:wght@600;800&display=swap">
+<style>
+:root{color-scheme:dark;--red:#ff4a3d;--teal:#14bdb6;--cream:#fff1d6;--gold:#ffc83d;--navy:#14234d;--u:min(1vw,1.6vh)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#14234d;overflow:hidden;color:var(--cream);font:600 calc(var(--u)*1.7)/1.3 "Baloo 2",system-ui,sans-serif;user-select:none;cursor:default}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.ui{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;visibility:hidden}.ui.on{opacity:1;visibility:visible}
+h1,h2,.big,.num{font-family:Chango,"Baloo 2",sans-serif;font-weight:400;line-height:1}
+.sh{text-shadow:0 .06em 0 #0d1838,0 .1em .3em #0d1838aa}
+.key{display:inline-flex;align-items:center;justify-content:center;min-width:1.75em;height:1.75em;padding:0 .45em;border-radius:9em;background:var(--cream);color:var(--navy);font-weight:800;line-height:1;vertical-align:middle;margin:0 .15em}
+#title{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--u)*4) 0}
+#title h1{font-size:calc(var(--u)*11.5);color:var(--gold);text-shadow:0 .045em 0 #c4281f,0 .09em 0 #8f1717,0 .16em .25em #0009;transform:rotate(-2.5deg);letter-spacing:-.02em}
+#title p{font-size:calc(var(--u)*2.7);background:#14234de6;padding:.45em 1.1em;border-radius:9em;animation:pu 1.4s ease-in-out infinite}
+@keyframes pu{50%{transform:scale(1.045)}}
+#lobby h2,#modes h2{position:absolute;top:calc(var(--u)*3);width:100%;text-align:center;font-size:calc(var(--u)*4.4)}
+.slot{position:absolute;bottom:calc(var(--u)*7.5);width:calc(var(--u)*36);text-align:center;padding:calc(var(--u)*1.4);border-radius:calc(var(--u)*2.2);background:#14234dee;border-bottom:calc(var(--u)*.8) solid var(--p)}
+.slot.a{left:calc(50% - var(--u)*41);--p:var(--red)}.slot.b{right:calc(50% - var(--u)*41);--p:var(--teal)}
+.slot .big{font-size:calc(var(--u)*3.6);margin-bottom:.15em}.slot.ok{background:var(--p);color:#fff}.slot.ok .key{background:#fff}
+.foot{position:absolute;bottom:calc(var(--u)*2);width:100%;text-align:center}
+.foot span{background:#14234de0;border-radius:9em;padding:.35em 1em;display:inline-block}
+#cards{position:absolute;top:calc(var(--u)*12);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,calc(var(--u)*22.5));gap:calc(var(--u)*1.6)}
+.card{background:var(--navy);border-radius:calc(var(--u)*2);overflow:hidden;transition:transform .16s,background .16s;height:calc(var(--u)*36);display:flex;flex-direction:column;opacity:.88}
+.card i{display:block;height:calc(var(--u)*17);background:center/cover}.card>div{padding:calc(var(--u)*1.4)}
+.card .big{font-size:calc(var(--u)*2.3);margin-bottom:.35em}.card.sel{background:var(--gold);color:var(--navy);transform:translateY(calc(var(--u)*-1)) scale(1.06);opacity:1}
+#hud .pl{position:absolute;top:calc(var(--u)*1.6);display:flex;align-items:center;gap:calc(var(--u)*1.2);padding:calc(var(--u)*.7) calc(var(--u)*2);background:var(--p);color:#fff;border-radius:9em;font-size:calc(var(--u)*2)}
+#hud .num{font-size:calc(var(--u)*5);min-width:1.1em;text-align:center}
+#hud .l{left:calc(var(--u)*2);--p:#e2382c}#hud .r{right:calc(var(--u)*2);--p:#0c918c;flex-direction:row-reverse}
+#time{position:absolute;top:calc(var(--u)*1.6);left:50%;transform:translateX(-50%);background:var(--navy);padding:.18em .7em;border-radius:9em;font-size:calc(var(--u)*4)}#time:empty{display:none}#time.hot{background:var(--gold);color:var(--navy)}
+#hud .kit{position:absolute;bottom:calc(var(--u)*2);display:flex;align-items:center;gap:calc(var(--u)*1.2)}#hud .kit.l{background:none}#hud .kit.r{flex-direction:row-reverse}
+.item{width:calc(var(--u)*9);height:calc(var(--u)*9);border-radius:50%;background:#14234dd9 center/78% no-repeat;border:calc(var(--u)*.55) solid var(--p);transition:transform .15s}.item.has{background-color:var(--cream);transform:scale(1.08)}
+.fuel{width:calc(var(--u)*21);height:calc(var(--u)*2.6);background:#14234dd9;border-radius:9em;padding:calc(var(--u)*.45);display:flex}.r .fuel{justify-content:flex-end}
+.fuel b{display:block;height:100%;width:100%;border-radius:9em;background:var(--gold)}.fuel.low b{background:#ff7a5c}
+.kit small{display:block;font-size:calc(var(--u)*1.7);text-shadow:0 1px 4px #0d1838;margin-bottom:.15em}.kit.r small{text-align:right}
+#ban{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+#ban .big{font-size:calc(var(--u)*13);color:var(--cream);text-shadow:0 .05em 0 #0d1838,0 .1em .3em #000a}
+#ban .sub{font-size:calc(var(--u)*2.8);background:#14234de6;border-radius:9em;padding:.35em 1.1em;margin-top:.6em;max-width:80vw}#ban .sub:empty{display:none}
+#ban.pop .big{animation:pop .38s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(2.2) rotate(-6deg);opacity:0}}
+#intro{display:flex;align-items:center;justify-content:center}
+.panel{background:#14234df2;border-radius:calc(var(--u)*3);padding:calc(var(--u)*3.4) calc(var(--u)*5);text-align:center;max-width:calc(var(--u)*78)}
+.panel h2{font-size:calc(var(--u)*6);color:var(--gold);margin-bottom:.3em}.panel p{font-size:calc(var(--u)*2.4);margin-bottom:.8em}
+.ctl{display:flex;gap:calc(var(--u)*2.4);justify-content:center;font-size:calc(var(--u)*2)}
+#pause,#end{display:flex;align-items:center;justify-content:center}#end{align-items:flex-end;padding-bottom:calc(var(--u)*5)}
+.opt{display:flex;flex-direction:column;gap:calc(var(--u)*.9);margin-top:calc(var(--u)*1)}#end .opt{flex-direction:row;justify-content:center}
+.opt b{font-size:calc(var(--u)*2.5);padding:.35em 1.3em;border-radius:9em;background:#ffffff1c}.opt b.sel{background:var(--gold);color:var(--navy)}
+#load{position:fixed;inset:0;background:#14234d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em;transition:opacity .6s;text-align:center;padding:2em}#load .big{font-size:calc(var(--u)*8);color:var(--gold)}
+#load div.bar{width:40vw;height:14px;background:#ffffff22;border-radius:9em;padding:3px}#load .bar b{display:block;height:100%;width:8%;background:var(--red);border-radius:9em;transition:width .3s}
+#fl{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#title p,#ban.pop .big{animation:none}}
+.top{position:absolute;top:calc(var(--u)*2);right:calc(var(--u)*2);display:flex;gap:calc(var(--u)*.8)}
+.top button{font:800 max(14px,calc(var(--u)*1.7))/1 "Baloo 2",system-ui,sans-serif;color:var(--cream);background:#14234de6;border:0;border-radius:9em;padding:.65em 1.1em;cursor:pointer}.ui.on .top button{pointer-events:auto}.top button:hover{background:var(--gold);color:var(--navy)}
+#pause{z-index:3}#title h1{margin-top:calc(var(--u)*3.2)}#title p{margin-bottom:calc(var(--u)*1.2)}#title .tb{position:absolute;bottom:calc(var(--u)*.9);font-size:calc(var(--u)*1.5);text-shadow:0 1px 4px #0d1838}
+</style></head><body>
+<canvas id="c"></canvas><div id="fl"></div>
+<section class="ui" id="title"><h1>Tivolikrock</h1><p>Tryck på <span class="key">A</span> eller <span class="key">✕</span> för att börja</p><small class="tb">Tangentbord: spelare 1 kör med <b class="key">WASD</b> + <b class="key">mellanslag</b> · spelare 2 med <b class="key">pilarna</b> + <b class="key">Enter</b></small><div class="top"><button class="hub">← Spelhallen</button><button data-mute aria-label="Ljud av/på">🔊</button></div></section>
+<section class="ui" id="lobby"><h2 class="sh">Välj förare</h2><div class="slot a"></div><div class="slot b"></div><div class="foot"><span id="lf"></span></div></section>
+<section class="ui" id="modes"><h2 class="sh">Vad ska vi köra?</h2><div id="cards"></div><div class="foot"><span>Styr med spaken · <b class="key">A / ✕</b> välj · <b class="key">B / ○</b> tillbaka</span></div></section>
+<section class="ui" id="hud"><div class="pl l"><span></span><b class="num">0</b></div><div class="pl r"><span></span><b class="num">0</b></div><div id="time" class="num"></div>
+<div class="kit l" style="--p:var(--red)"><div class="item"></div><div><small></small><div class="fuel"><b></b></div></div></div><div class="kit r" style="--p:var(--teal)"><div class="item"></div><div><small></small><div class="fuel"><b></b></div></div></div></section>
+<div id="ban"><div class="big"></div><div class="sub"></div></div>
+<section class="ui" id="intro"><div class="panel"><h2></h2><p></p><div class="ctl"><span><b class="key">A / ✕</b> Turbo</span><span><b class="key">B / ○</b> Hoppa</span><span><b class="key">X / □</b> Använd sak</span></div></div></section>
+<section class="ui" id="pause"><div class="top"><button class="hub">← Spelhallen</button><button data-mute aria-label="Ljud av/på">🔊</button></div><div class="panel"><h2>Paus</h2><p id="pn"></p><div class="opt"></div></div></section>
+<section class="ui" id="end"><div class="panel"><h2></h2><p></p><div class="opt"></div></div></section>
+<div id="load"><div class="big">Tivolikrock</div><div class="bar"><b></b></div><p id="lt">Tänder lamporna …</p></div>
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<script>setTimeout(()=>{if(!window.tivoli)document.getElementById('lt').textContent='Det tar lång tid att hämta spelet. Kolla uppkopplingen och ladda om sidan.'},20000)</script>
+<script src="../../shared.js"></script>
+<script type="module" src="game.js"></script>
+</body></html>
