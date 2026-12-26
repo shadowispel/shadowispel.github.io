@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Sjutton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Arton stora 3D-spel, fem klassiska arkadspel, en animerad julfilm och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 18</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 19</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -201,6 +201,9 @@
     { id: 'tvattid', name: 'Tvättid 03:00', genre: 'Skräckspel', emoji: '🔦', c: '#d2601a', bg: '#0a0c0b', note: '🎧 Läskigt! Höga ljud & blinkningar',
       desc: 'Klockan är tre på natten och du ska hämta tvätten i källaren. Men tiden var redan bokad. Hitta fyra proppar i mörkret, få igång hissen och låt henne inte höra dig: smyg, släck lampan och göm dig i plåtskåpen. Varning: höga ljud, plötsliga skrämselmoment och blinkande ljus (går att minska i menyn). Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
       feat: ['Skräck', 'Smyg & göm dig', '4 proppar', 'Lappar att hitta', 'Steam Deck', 'Mobil & dator'] },
+    { id: 'gengangare', name: 'Gengångare', genre: 'Skräckspel', emoji: '👻', c: '#4fc3b5', bg: '#061416', note: '🏆 Rekord = klarade ronder (max 6)',
+      desc: 'Du är nattvakt i ett stängt simhus och ska gå sex ronder. Men varje rond spelas in – och nästa timme går dina tidigare jag exakt där du gick, och ser det du lyste på. Smyg förbi dig själv, lura dig själv och ta hjälp av dig själv. Varning: höga ljud, plötsliga skrämselmoment och blinkande ljus (går att minska i menyn). Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
+      feat: ['Skräck', '6 ronder', 'Möt dig själv', 'Smyg', 'Sparar efter varje rond', 'Steam Deck', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] }
@@ -271,7 +274,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }
@@ -716,6 +719,30 @@
         }
       }
       c.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 34; i++) c.fillRect((i * 67 + Math.sin(t + i) * 10 + w) % w, (i * 41 + t * (24 + i % 4 * 8)) % h, 2, 2);
+    },
+    gengangare(c, w, h, t) {
+      // simhall på natten: tom bassäng, klocka och en vakt som följs av sina egna gamla ronder
+      const hy = h * .46, sky = c.createLinearGradient(0, 0, 0, hy); sky.addColorStop(0, '#04100f'); sky.addColorStop(1, '#0d2f30'); c.fillStyle = sky; c.fillRect(0, 0, w, hy);
+      for (let i = 0; i < 6; i++) { const x = w * (.05 + i * .16); c.fillStyle = '#0a1f2c'; c.fillRect(x, h * .08, w * .11, h * .27); c.fillStyle = 'rgba(140,190,220,.13)'; c.fillRect(x + 2, h * .08 + 2, w * .052, h * .27 - 4); c.fillRect(x + w * .058, h * .08 + 2, w * .05, h * .27 - 4); }
+      c.fillStyle = '#16403f'; c.fillRect(0, hy, w, h - hy);
+      c.fillStyle = '#071a1c'; c.beginPath(); c.moveTo(w * .3, h * .55); c.lineTo(w * .74, h * .55); c.lineTo(w * .97, h * .8); c.lineTo(w * .07, h * .8); c.fill();
+      c.strokeStyle = '#4fc3b5'; c.globalAlpha = .55; c.lineWidth = 2; c.stroke(); c.globalAlpha = .16; c.lineWidth = 1;
+      for (let i = 1; i < 6; i++) { const k = i / 6; c.beginPath(); c.moveTo(w * (.3 + .44 * k), h * .55); c.lineTo(w * (.07 + .9 * k), h * .8); c.stroke(); } c.globalAlpha = 1;
+      c.fillStyle = '#0c2a2b'; c.fillRect(w * .8, h * .2, w * .018, h * .36); c.fillRect(w * .72, h * .29, w * .1, h * .018);
+      // klocka
+      const kx = w / 2, ky = h * .2, kr = h * .085; c.fillStyle = '#e6e2d0'; c.beginPath(); c.arc(kx, ky, kr, 0, 7); c.fill(); c.strokeStyle = '#101010'; c.lineWidth = 2; c.stroke();
+      for (const [a, l] of [[t * .5, .55], [t * 6, .8]]) { c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + Math.sin(a) * kr * l, ky - Math.cos(a) * kr * l); c.stroke(); }
+      // samma vakt flera gånger längs samma väg, äldre ronder blekare
+      for (let i = 3; i >= 0; i--) {
+        const u = t * .42 - i * .85, x = w * (.5 + .38 * Math.sin(u)), d = Math.cos(u) >= 0 ? 1 : -1, s = h * .3, y = h * .93, st = Math.sin(t * 6 - i * 2) * s * .07;
+        c.globalAlpha = i ? .5 - i * .11 : 1;
+        const g = c.createLinearGradient(x, 0, x + d * w * .34, 0); g.addColorStop(0, i ? 'rgba(130,240,225,.55)' : 'rgba(255,225,160,.6)'); g.addColorStop(1, 'rgba(255,225,160,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x + d * s * .2, y - s * .52); c.lineTo(x + d * w * .34, y - s * .95); c.lineTo(x + d * w * .34, y - s * .02); c.fill();
+        c.fillStyle = i ? '#7fe8da' : '#0a0d12'; c.fillRect(x - s * .1 + st, y - s * .36, s * .08, s * .36); c.fillRect(x + s * .02 - st, y - s * .36, s * .08, s * .36);
+        c.beginPath(); c.roundRect(x - s * .13, y - s * .74, s * .26, s * .42, s * .06); c.fill(); c.fillRect(Math.min(x, x + d * s * .22), y - s * .56, s * .22, s * .065);
+        c.beginPath(); c.arc(x, y - s * .84, s * .095, 0, 7); c.fill(); c.fillRect(x - s * .11, y - s * .945, s * .22, s * .05); c.fillRect(x + (d > 0 ? 0 : -s * .17), y - s * .91, s * .17, s * .03);
+        if (i) { c.fillStyle = '#eafffb'; c.beginPath(); c.arc(x + d * s * .045, y - s * .85, s * .02, 0, 7); c.fill(); }
+      }
+      c.globalAlpha = 1; const v = c.createRadialGradient(w / 2, h * .55, h * .3, w / 2, h * .55, w * .62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); c.fillStyle = v; c.fillRect(0, 0, w, h);
     },
     tvattid(c, w, h, t) {
       // källargång med lampa som blinkar, lakan på lina och någon längst bort
