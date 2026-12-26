@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<title>Lyktväktarna – Spelhallen</title>
+<meta name="description" content="Äventyr för två på samma skärm: räven Rim och björnen Bo ska hämta tillbaka Storlyktans glöder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--fox:#ff5a3c;--bear:#2fb8e8;--ink:#131a33;--paper:#f6ead0;--gold:#ffc861;--u:min(1vw,1.6vh)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--ink);overflow:hidden;color:var(--paper);font:500 calc(var(--u)*1.9)/1.3 "Alegreya Sans",system-ui,sans-serif;user-select:none;cursor:default}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.ui{position:fixed;inset:0;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s}.ui.on{opacity:1;visibility:visible}
+h1,h2,h3,#ban b{font-family:"Grenze Gotisch",serif;font-weight:800;line-height:1}
+.key{display:inline-block;padding:0 .5em;border-radius:.35em;background:var(--paper);color:var(--ink);font-weight:800;white-space:nowrap}
+ul{list-style:none}small{font-size:calc(var(--u)*1.6);display:block}
+#title{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--u)*4) 0 calc(var(--u)*5)}
+#title h1{font-size:calc(var(--u)*15);color:var(--gold);text-shadow:0 .03em 0 #a4531c,0 .08em .3em #0a0f22}
+#title li{font-size:calc(var(--u)*3);font-weight:700;text-align:center;padding:.25em 1.4em;border-radius:.3em;background:#131a33d0;margin-top:.35em}#title li.sel,#menu li.sel{background:var(--gold);color:var(--ink)}
+#join{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*4);background:#0d122699}
+.hero{width:calc(var(--u)*33);background:#131a33ee;border-radius:calc(var(--u)*1.6);padding:calc(var(--u)*2);text-align:center;border:calc(var(--u)*.5) solid transparent}.hero img{height:calc(var(--u)*19)}.hero h3{font-size:calc(var(--u)*5.5)}.hero p{margin-top:.9em;font-weight:700;min-height:3em;font-size:calc(var(--u)*2.2)}
+#j0.ok{border-color:var(--fox)}#j1.ok{border-color:var(--bear)}
+.foot{position:absolute;bottom:calc(var(--u)*3);width:100%;text-align:center}.foot>span{background:var(--ink);padding:.5em 1em;border-radius:.4em;display:inline-block}
+.pl{position:absolute;top:calc(var(--u)*1.8);display:grid;gap:calc(var(--u)*.4);text-shadow:0 1px 5px #000a}.pl b{font-size:calc(var(--u)*2.6);font-weight:800;line-height:1}.pl small{display:inline;margin:0 .5em;opacity:.85}.pl.l{left:calc(var(--u)*2.4)}.pl.r{right:calc(var(--u)*2.4);text-align:right;justify-items:end}#h0 b{color:#ff8a6a}#h1 b{color:#7ad6ff}
+.hs{display:flex;gap:calc(var(--u)*.35);flex-wrap:wrap}.hs svg{width:calc(var(--u)*3);filter:drop-shadow(0 1px 2px #0008)}.hs path{fill:#ff4560;stroke:#fff;stroke-width:1.4}.hs .e path{fill:#0a0f2299;stroke:#ffffff88}.pl.dn{animation:bl .5s infinite alternate}@keyframes bl{to{opacity:.35}}
+#loot{position:absolute;top:calc(var(--u)*1.8);left:50%;transform:translateX(-50%);display:flex;gap:calc(var(--u)*2);font-size:calc(var(--u)*2.6);font-weight:800;text-shadow:0 1px 5px #000a}#loot svg{height:.95em;vertical-align:-.1em;margin-right:.25em}
+#band{position:absolute;bottom:calc(var(--u)*2.2);left:50%;transform:translateX(-50%);width:calc(var(--u)*34);height:calc(var(--u)*1.7);background:#0a0f22b0;border-radius:9em;padding:calc(var(--u)*.35);display:flex;justify-content:center}#band i{display:block;height:100%;width:0;border-radius:9em;background:linear-gradient(90deg,var(--fox),var(--gold),var(--bear))}#band.full{box-shadow:0 0 calc(var(--u)*2) var(--gold)}
+#swp{position:absolute;bottom:calc(var(--u)*2);left:calc(var(--u)*2.4);text-shadow:0 1px 5px #000}
+#boss{position:absolute;top:calc(var(--u)*6);left:50%;transform:translateX(-50%);width:calc(var(--u)*56);text-align:center;opacity:0;transition:opacity .4s}#boss.on{opacity:1}#boss b{font:800 calc(var(--u)*3.6)/1 "Grenze Gotisch",serif;text-shadow:0 2px 6px #000}#boss div{height:calc(var(--u)*1.7);background:#0a0f22c0;border-radius:.3em;margin-top:.3em;padding:calc(var(--u)*.3)}#boss i{display:block;height:100%;background:#ff4560;border-radius:.2em;transition:width .2s}
+.tip{position:absolute;left:0;top:0;background:var(--ink);padding:.3em .7em;border-radius:.4em;font-weight:700;white-space:nowrap;opacity:0}.tip.on{opacity:1}.rev{display:inline-block;width:3em;height:.7em;border-radius:9em;background:linear-gradient(90deg,var(--gold) var(--v),#fff3 var(--v))}
+.pop{position:absolute;left:50%;transform:translateX(-50%);max-width:calc(var(--u)*72);text-align:center;border-radius:.4em;padding:.5em 1.1em;font-weight:700;opacity:0;transition:opacity .2s;font-size:calc(var(--u)*2.2)}.pop.on{opacity:1}
+#hint{bottom:calc(var(--u)*6.5);background:var(--paper);color:var(--ink);z-index:2}#note{top:calc(var(--u)*14);background:var(--ink);color:var(--gold)}
+#ban{position:absolute;top:24%;width:100%;text-align:center;opacity:0;transition:opacity .5s}#ban.on{opacity:1}#ban b{display:block;font-size:calc(var(--u)*9);text-shadow:0 .04em .25em #000c}#ban span{font-size:calc(var(--u)*2.5);font-weight:700;text-shadow:0 1px 6px #000}
+#line{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*.5);margin-left:calc(var(--u)*-.25);background:var(--gold);opacity:0}#line.on{opacity:1}
+#talk div{position:absolute;bottom:calc(var(--u)*4);left:50%;transform:translateX(-50%);width:calc(var(--u)*82);min-height:calc(var(--u)*17);background:var(--paper);color:var(--ink);border-radius:calc(var(--u)*1.4);padding:calc(var(--u)*2.2) calc(var(--u)*3) calc(var(--u)*2) calc(var(--u)*21)}#talk img{position:absolute;left:calc(var(--u)*1);bottom:0;height:calc(var(--u)*19)}#talk b{font:800 calc(var(--u)*3.6)/1 "Grenze Gotisch",serif;color:#a4431c}#talk p{font-size:calc(var(--u)*2.8);font-weight:500;line-height:1.25;min-height:2.5em}#talk .key{position:absolute;right:calc(var(--u)*2);bottom:calc(var(--u)*1.4);background:var(--ink);color:var(--paper)}
+#menu{display:flex;align-items:center;justify-content:center;background:#0a0f22a8}#menu>div:not(.top){width:calc(var(--u)*62);background:var(--ink);border-radius:calc(var(--u)*1.6);padding:calc(var(--u)*3)}#menu h2{font-size:calc(var(--u)*6);color:var(--gold)}#menu .sub{margin:.4em 0 1em}#menu li{display:flex;justify-content:space-between;align-items:center;gap:1em;font-size:calc(var(--u)*2.4);font-weight:700;padding:.35em .8em;border-radius:.35em}#menu li.dis{opacity:.5}#menu em{font-style:normal;font-weight:800;color:var(--gold)}#menu .sel em{color:inherit}#menu small{font-weight:500}
+#over{display:flex;align-items:center;justify-content:center;background:#0a0512c0;transition-duration:1s}#over h2{font-size:calc(var(--u)*9)}
+#fade{background:#070a16;transition-duration:.32s;z-index:3}#load{background:var(--ink);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*3);z-index:4}
+@media (prefers-reduced-motion:reduce){.pl.dn{animation:none}}
+.top{position:absolute;top:calc(var(--u)*1.8);right:calc(var(--u)*2);display:flex;gap:calc(var(--u)*.8)}
+.top button{font:700 max(14px,calc(var(--u)*1.8))/1 "Alegreya Sans",system-ui,sans-serif;color:var(--paper);background:var(--ink);border:0;border-radius:.4em;padding:.6em .9em;cursor:pointer}.ui.on .top button{pointer-events:auto}.top button:hover{background:var(--gold);color:var(--ink)}
+#title .tb{position:absolute;bottom:calc(var(--u)*1.2);text-shadow:0 1px 5px #000}#title .key{text-shadow:none}
+</style>
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.js","three/addons/":"../../vendor/three/addons/"}}</script>
+</head><body><canvas id="c"></canvas>
+<div class="ui" id="hud"><div id="line"></div><div class="pl l" id="h0"><div><b></b><small></small></div><div class="hs"></div></div><div class="pl r" id="h1"><div><b></b><small></small></div><div class="hs"></div></div>
+<div id="loot"><span><svg viewBox="0 0 20 24"><path d="M10 0l9 9-9 15L1 9z" fill="#ffd35a" stroke="#fff" stroke-width="1.5"/></svg><b id="gems">0</b></span><span id="keys"><svg viewBox="0 0 28 14"><path d="M7 1a6 6 0 1 0 5.7 8H18v4h4V9h5V5H12.700A6 6 0 0 0 7 1zm0 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" fill="#ffc23d"/></svg><b></b></span></div>
+<div id="band"><i></i></div><div id="swp"><span class="key">View / Share</span> byt hjälte</div><div id="boss"><b></b><div><i></i></div></div><div id="ban"><b></b><span></span></div><div class="tip" id="tip0"></div><div class="tip" id="tip1"></div><div class="pop" id="note"></div><div class="pop" id="hint"></div></div>
+<div class="ui" id="title"><h1>Lyktväktarna</h1><ul></ul><small class="tb">Tangentbord: spelare 1 kör med <span class="key">WASD</span> + <span class="key">mellanslag</span> · spelare 2 med <span class="key">pilarna</span> + <span class="key">Enter</span></small><div class="top"><button class="hub">← Spelhallen</button><button data-mute aria-label="Ljud av/på">🔊</button></div></div>
+<div class="ui" id="join"><div class="hero" id="j0"></div><div class="hero" id="j1"></div><div class="foot"><span></span></div></div>
+<div class="ui" id="talk"><div><img alt=""><b></b><p></p><span class="key">A / ✕</span></div></div>
+<div class="ui" id="menu"><div class="top"><button class="hub">← Spelhallen</button><button data-mute aria-label="Ljud av/på">🔊</button></div><div><h2></h2><p class="sub"></p><ul></ul></div></div>
+<div class="ui" id="over"><h2>Lyktorna slocknade</h2></div><div class="ui" id="fade"></div><div class="ui on" id="load"><p>Tänder lyktorna …</p></div>
+
+<script src="../../shared.js"></script>
+<script type="module" src="game.js"></script></body></html>
