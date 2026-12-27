@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Tjugotvå stora 3D-spel, fem klassiska arkadspel, två animerade kortfilmer och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Tjugotre stora 3D-spel, fem klassiska arkadspel, två animerade kortfilmer och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 22</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 23</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -216,6 +216,9 @@
     { id: 'klassfoto', name: 'Klassfoto', genre: 'Skräckspel', emoji: '📸', c: '#ffb31a', bg: '#070605', note: '🏆 Rekord = fotade barn (max 7)',
       desc: 'Skolan är släckt och du ser bara det du fotar. När blixten går fastnar bilden på väggarna i några sekunder, och du går runt inuti den. Lyssna efter de sju barnen i klass 3B, hitta dem och fota dem. Det är en för mycket. Varning: höga ljud, blixtar och plötsliga skrämselmoment. Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
       feat: ['Skräck', '7 barn att hitta', 'Bara kameran lyser', '3 svårigheter', 'Bäst med hörlurar', 'Steam Deck', 'Mobil & dator'] },
+    { id: 'jatten', name: 'Väck inte jätten', genre: 'Frisörtycoon', emoji: '✂️', c: '#ffc93c', bg: '#12294d', note: '🏆 Rekord = färdigklippta områden (max 7)',
+      desc: 'Du är frisör, stor som en tumme. Kunden är en jätte som har sovit i tusen år och ska på dejt klockan sju. Klipp skäggdjungeln, sälj håret, köp allt orimligare verktyg – från nagelsax till skördetröska – och anställ tomtar som jobbar även när du är borta. Klipp medan han snarkar. När det blir tyst vaknar han lätt! Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
+      feat: ['Tycoon', '8 verktyg', '12 saker gömda i håret', 'Tomtar & snarkkvarnar', 'Fira dig i snöre', 'Sparas automatiskt', 'Steam Deck', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] },
@@ -289,7 +292,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran' || k === 'klassfoto').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran' || k === 'klassfoto' || k === 'jatten').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }
@@ -789,6 +792,29 @@
       const f = Math.sin(t * 13) * Math.sin(t * 3.1) > .82 ? .45 : 0; c.fillStyle = `rgba(0,0,0,${f})`; c.fillRect(0, 0, w, h);
       for (let i = 0; i < 4; i++) { const x = ((i * .37 + t * .018 * (1 + i % 2)) % 1.5 - .25) * w, g = c.createRadialGradient(x, h * .92, 0, x, h * .92, w * .28); g.addColorStop(0, 'rgba(150,170,195,.16)'); g.addColorStop(1, 'rgba(150,170,195,0)'); c.fillStyle = g; c.fillRect(0, h * .4, w, h * .6); }
       c.font = `${Math.round(h * .13)}px "Chalkduster","Segoe Print","Bradley Hand",cursive`; c.textAlign = 'center'; c.fillStyle = 'rgba(232,228,214,.92)'; c.fillText('KURRAGÖMMA', w / 2 + Math.sin(t * 9) * .4, h * .93); c.textAlign = 'start';
+    },
+    jatten(c, w, h, t) {
+      // jätten sover, en klippmaskin sveper över ansiktet, håret flyger – och så vaknar han
+      const im = this.jattBild || (this.jattBild = [0, 1, 2].map(i => Object.assign(new Image(), { src: `games3d/jatten/kort${i}.jpg` })));
+      const u = t % 10, vaken = u > 6.6 && u < 9.2, e = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+      c.fillStyle = '#12294d'; c.fillRect(0, 0, w, h);
+      const b0 = im[0]; if (!im.every(b => b.complete && b.naturalWidth)) return;
+      const an = vaken ? 0 : Math.sin(t * 1.5) * .006, k = Math.max(w / b0.naturalWidth, h / b0.naturalHeight) * (1.03 + an), W = b0.naturalWidth * k, H = b0.naturalHeight * k;
+      const sk = vaken ? Math.exp(-(u - 6.6) * 4) * 7 : 0, x = (w - W) / 2 + Math.sin(t * 70) * sk, y = (h - H) * .55 + Math.cos(t * 63) * sk;
+      const sv = -.08 + 1.16 * e((u - 1.6) / 3.8), kx = w * sv;
+      c.drawImage(im[0], x, y, W, H);
+      const rakad = (bild, a) => { c.save(); c.globalAlpha = a; c.beginPath(); c.rect(0, 0, kx, h); c.clip(); c.drawImage(bild, x, y, W, H); c.restore(); };
+      if (sv > -.07) rakad(im[vaken ? 2 : 1], 1 - e((u - 9.3) / .7));
+      if (sv > -.07 && sv < 1.07) {
+        // avklippt hår som yr runt klippmaskinen
+        for (let i = 0; i < 46; i++) { const f = (t * (1.1 + i % 5 * .18) + i * .618) % 1, sx = kx - f * w * .09 * (1 + i % 3) + Math.sin(i * 9) * 8, sy = h * ((i * .377) % 1) - f * h * .3 + f * f * h * .55, a = i * 2.4 + t * (4 + i % 4); c.strokeStyle = ['#c9822c', '#e0a33c', '#8a4f1a'][i % 3]; c.globalAlpha = 1 - f; c.lineWidth = 1.8; c.beginPath(); c.moveTo(sx - Math.cos(a) * 6, sy - Math.sin(a) * 6); c.lineTo(sx + Math.cos(a) * 6, sy + Math.sin(a) * 6); c.stroke(); }
+        c.globalAlpha = 1; const m = h * .5 + Math.sin(t * 9) * h * .3, q = h * .1;
+        c.save(); c.translate(kx + Math.sin(t * 90) * 1.2, m); c.fillStyle = '#d8332c'; c.beginPath(); c.roundRect(-q * 2.7, -q * .55, q * 2.3, q * 1.1, q * .45); c.fill(); c.fillStyle = '#fffaf0'; c.fillRect(-q * 1.9, -q * .18, q * .9, q * .36); c.fillStyle = '#cfd6de'; c.fillRect(-q * .42, -q * .8, q * .4, q * 1.6); c.fillStyle = '#8d97a3'; for (let i = 0; i < 6; i++) c.fillRect(-q * .04, -q * .78 + i * q * .28, q * .24, q * .15); c.restore();
+      }
+      c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#12294d'; c.fillStyle = '#fffaf0';
+      if (!vaken) for (let i = 0; i < 3; i++) { const f = (t * .32 + i / 3) % 1; c.globalAlpha = Math.sin(f * Math.PI); c.font = `900 ${Math.round(h * (.08 + f * .1))}px Rubik,sans-serif`; c.lineWidth = 4; const zx = w * (.36 + f * .1) + Math.sin(f * 7 + i) * 6, zy = h * (.42 - f * .34); c.strokeText('Z', zx, zy); c.fillText('Z', zx, zy); }
+      else { const p = Math.min(1, (u - 6.6) * 7); c.font = `900 ${Math.round(h * .3 * (1.5 - .5 * p))}px Rubik,sans-serif`; c.lineWidth = 7; c.fillStyle = '#ffc93c'; c.strokeText('!', w * .5, h * .42); c.fillText('!', w * .5, h * .42); }
+      c.globalAlpha = 1; c.textAlign = 'start';
     },
     klassfoto(c, w, h, t) {
       // kolsvart skola som bara syns när blixten går; bilden dröjer kvar och brinner ut, och hon ringas in i rött
