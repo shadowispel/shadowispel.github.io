@@ -27,7 +27,7 @@ void main(){vec2 q=abs((v-.5)*uR)-uR*.5+uRad;float d=length(max(q,0.))+min(max(q
 class Karta{
  constructor(mo,vb){this.mo=mo;this.vb=vb;const gl=mo.gl;this.w=720;this.h=800;
   const pr=(a,b)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,a],[gl.FRAGMENT_SHADER,b]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return{p,u:new Proxy({},{get:(o,n)=>n in o?o[n]:(o[n]=gl.getUniformLocation(p,n))})}};
-  this.pT=pr(KTV,KTF);this.pH=pr(KHV,KHF);this.pQ=pr(QVS,KQF);
+  this.pT=pr(KTV,window.SHD?.KTF||KTF);this.pH=pr(window.SHD?.KHV||KHV,KHF);this.pQ=pr(QVS,KQF);
   this.t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.t);gl.texStorage2D(gl.TEXTURE_2D,5,gl.RGBA8,this.w,this.h);mo.par(gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR,gl.CLAMP_TO_EDGE);this.fT=mo.fb(this.t);
   this.fM=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.fM);for(const[f,a]of[[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,Math.min(4,gl.getParameter(gl.MAX_SAMPLES)),f,this.w,this.h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,a,gl.RENDERBUFFER,r)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   // uppifrån, en aning från hakan så att näsborrarna också syns
@@ -40,7 +40,7 @@ class Karta{
  // punkt i världen → plats på kartan, 0–1
  plats(x,y,z){const m=this.VP,w=m[3]*x+m[7]*y+m[11]*z+m[15];return[(m[0]*x+m[4]*y+m[8]*z+m[12])/w*.5+.5,.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*.5]}
  // en gång per bildruta, efter att spelet har ritats
- tick(dt,G,stor){const mo=this.mo,gl=mo.gl,s=this.vb.rensat.reduce((a,b)=>a+b,0);this.vila-=dt;if(s!==this.sum&&this.vila<=0||this.G!==G){this.sum=s;this.G=G;this.vila=stor?.3:.7;this.rita()}
+ tick(dt,G,stor){const mo=this.mo,gl=mo.gl,s=this.vb.andr??this.vb.rensat.reduce((a,b)=>a+b,0);this.vila-=dt;if(s!==this.sum&&this.vila<=0||this.G!==G){this.sum=s;this.G=G;this.vila=stor?.3:.7;this.rita()}
   const el=$(stor?'kbild':'minik');if((this.rT-=dt)<=0||this.stor!==stor){this.rT=.4;this.stor=stor;this.r=el.getBoundingClientRect()}const r=this.r;if(r.width<8)return;const k=mo.W/mo.cv.clientWidth,W=Math.round(r.width*k),H=Math.round(r.height*k);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(Math.round(r.left*k),Math.round(mo.H-r.bottom*k),W,H);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);const P=this.pQ;gl.useProgram(P.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.t);gl.uniform1i(P.u.uC,0);gl.uniform2f(P.u.uR,W,H);gl.uniform1f(P.u.uRad,(stor?22:18)*k);gl.uniform1f(P.u.uBg,stor?1:.72);gl.uniform1f(P.u.uKant,(stor?3:1.6)*k);gl.bindVertexArray(mo.tom);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);
   this.marken(el,G,stor);if(stor)this.lista(G)}

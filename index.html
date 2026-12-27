@@ -216,9 +216,9 @@
     { id: 'klassfoto', name: 'Klassfoto', genre: 'Skräckspel', emoji: '📸', c: '#ffb31a', bg: '#070605', note: '🏆 Rekord = fotade barn (max 7)',
       desc: 'Skolan är släckt och du ser bara det du fotar. När blixten går fastnar bilden på väggarna i några sekunder, och du går runt inuti den. Lyssna efter de sju barnen i klass 3B, hitta dem och fota dem. Det är en för mycket. Varning: höga ljud, blixtar och plötsliga skrämselmoment. Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
       feat: ['Skräck', '7 barn att hitta', 'Bara kameran lyser', '3 svårigheter', 'Bäst med hörlurar', 'Steam Deck', 'Mobil & dator'] },
-    { id: 'jatten', name: 'Väck inte jätten', genre: 'Frisörtycoon', emoji: '✂️', c: '#ffc93c', bg: '#12294d', note: '🏆 Rekord = färdigklippta områden (max 7)',
-      desc: 'Du är frisör, stor som en tumme. Kunden är en jätte som har sovit i tusen år och ska på dejt klockan sju. Klipp skäggdjungeln, sälj håret, köp allt orimligare verktyg – från nagelsax till skördetröska – och anställ tomtar som jobbar även när du är borta. Klipp medan han snarkar. När det blir tyst vaknar han lätt! Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
-      feat: ['Tycoon', '8 verktyg', '12 saker gömda i håret', 'Tomtar & snarkkvarnar', 'Fira dig i snöre', 'Sparas automatiskt', 'Steam Deck', 'Mobil & dator'] },
+    { id: 'jatten', name: 'Väck inte jätten', genre: 'Frisörtycoon', emoji: '✂️', c: '#ffc93c', bg: '#12294d', note: '🏆 Rekord = färdigklippta områden (max 14)',
+      desc: 'NYTT: Del 2, Dejten! Klipp, färga och locka håret på jättens kittliga dejt med tolv helt nya verktyg. Och så del 1: Du är frisör, stor som en tumme. Kunden är en jätte som har sovit i tusen år och ska på dejt klockan sju. Klipp skäggdjungeln, sälj håret, köp allt orimligare verktyg – från nagelsax till skördetröska – och anställ tomtar som jobbar även när du är borta. Klipp medan han snarkar. När det blir tyst vaknar han lätt! Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
+      feat: ['Nu med del 2!', '20 verktyg', '24 saker gömda i håret', 'Tomtar & snarkkvarnar', 'Fira dig i snöre', 'Sparas automatiskt', 'Steam Deck', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] },
@@ -292,7 +292,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran' || k === 'klassfoto' || k === 'jatten').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran' || k === 'klassfoto' || k === 'jatten' || k === 'jatten2' || k === 'jatten_z1' || k === 'jatten_z2').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }

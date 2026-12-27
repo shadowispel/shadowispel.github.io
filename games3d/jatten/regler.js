@@ -1,10 +1,12 @@
 // VÄCK INTE JÄTTEN: reglerna. Inget här ritar något, så robotspelaren kan köra samma kod.
 'use strict';
 const cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,lp=(a,b,t)=>a+(b-a)*t,rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
-const ZON=[
+// del 2 (dejten) har egna områden, verktyg och uppgraderingar i data2.js
+const R2=window.R2;
+const ZON=R2?.ZON||[
  {n:'Kinden',v:1,hp:1,l:[.75,1.25]},{n:'Skägget',v:3,hp:5,l:[2.5,3.8]},{n:'Mustaschen',v:12,hp:26,l:[2.3,3.2]},{n:'Näsborrarna',v:45,hp:95,l:[1.6,2.5]},
  {n:'Ögonbrynen',v:70,hp:420,l:[1.8,2.7]},{n:'Öronen',v:150,hp:1500,l:[1.6,2.6]},{n:'Kalufsen',v:260,hp:3400,l:[3.6,5.4]}];
-const VERK=[
+const VERK=R2?.VERK||[
  {n:'Nagelsax',m:'sax0',typ:'sax',d:1,r:1.7,k:1,t:.27,ljud:1.6,fram:1.6,txt:'Ett strå i taget. Någonstans måste man börja.'},
  {n:'Frisörsax',m:'sax1',typ:'sax',d:1.7,r:1.9,k:3,t:.30,ljud:2.2,fram:1.7,txt:'Tar tre strån i ett klipp.',pris:70},
  {n:'Häcksax',m:'sax2',typ:'sax',d:3.4,r:2.3,k:7,t:.42,ljud:4,fram:1.9,txt:'Kapar en hel tuva per klipp.',pris:1200},
@@ -13,7 +15,7 @@ const VERK=[
  {n:'Åkgräsklippare',m:'klippare',typ:'aker',d:20,r:3.4,k:9,t:.12,ljud:2.4,fram:2.6,aker:1.7,txt:'Suger sig fast i jätten: kör på väggar och under näsan. Bullrar.',pris:450000},
  {n:'Skördetröska',m:'troska',typ:'aker',d:65,r:4.6,k:18,t:.12,ljud:3,fram:3.6,aker:1.75,txt:'Fem meter bred, helt orimlig och sitter fast på väggar.',pris:1.2e6},
  {n:'Guldhyveln',m:'hyvel',typ:'aker',d:220,r:5.2,k:30,t:.11,ljud:1.4,fram:3.2,aker:2.3,txt:'En rakhyvel att surfa på, även längs väggar. Tyst och livsfarlig för hår.',pris:7e6}];
-const UPP={
+const UPP=R2?.UPP||{
  skarpa:{n:'Vässa',txt:'Skär 35 % bättre.',p:35,x:1.9,max:40},
  sack:{n:'Större säck',txt:'Rymmer 45 % mer hår.',p:25,x:1.8,max:30},
  skor:{n:'Snabbare skor',txt:'Spring fortare och hoppa högre.',p:90,x:2.7,max:8},
@@ -23,9 +25,9 @@ const UPP={
  skola:{n:'Tomteskolan',txt:'Tomtarna blir snabbare och klarar segare hår.',p:900,x:2.5,max:20},
  kvarn:{n:'Snarkkvarn',txt:'Snurrar på snarkningarna och ger mynt.',p:150,x:2.7,max:10},
  blad:{n:'Längre kvarnblad',txt:'Alla kvarnar ger 70 % mer.',p:700,x:2.7,max:20}};
-const STN=[{n:'Kinden',x:21.3,z:-.3},{n:'Hakan',x:0,z:50.4,pris:600},{n:'Pannan',x:0,z:-29.3,pris:60000},{n:'Höger öra',x:55.8,z:4.5,pris:300000},{n:'Vänster öra',x:-55.8,z:4.5,med:3}];
-const SAKER=[['skepp',1,'Ett vikingaskepp','De seglade vilse i skägget år 893.'],['cykel',1,'En cykel','Punktering på bakhjulet. Så klart.'],['piano',1,'Ett piano','Så det var därifrån ljudet kom.'],['fisk',1,'Ett fiskben','Från middagen. Eller från 1700-talet.'],['ko',1,'En ko','Hon heter Majros och hon vill stanna.'],['gaffel',2,'En gaffel','Den har letats efter. Länge.'],['ankare',2,'Ett ankare','Det förklarar att mustaschen hänger.'],['lampa',3,'En ficklampa','Den lyser fortfarande. Var är ägaren?'],['bo',4,'Ett fågelbo','Tre ägg. Ett av dem blinkade.'],['lurar',5,'Ett par hörlurar','Spelar samma visa om och om igen.'],['krona',6,'En krona','Kungen har sagt att han aldrig tappat den.'],['talt',6,'Ett tält','Lappen säger: Tillbaka strax. Förra frisören.']];
-const FINN=[[-9.5,-20],[12,-23.5],[-17,3],[19,6],[-6,31],[1.5,11.5],[-21,-12],[7.5,-16]].map(q=>q.map(v=>v*SK));
+const STN=R2?.STN||[{n:'Kinden',x:21.3,z:-.3},{n:'Hakan',x:0,z:50.4,pris:600},{n:'Pannan',x:0,z:-29.3,pris:60000},{n:'Höger öra',x:55.8,z:4.5,pris:300000},{n:'Vänster öra',x:-55.8,z:4.5,med:3}];
+const SAKER=R2?.SAKER||[['skepp',1,'Ett vikingaskepp','De seglade vilse i skägget år 893.'],['cykel',1,'En cykel','Punktering på bakhjulet. Så klart.'],['piano',1,'Ett piano','Så det var därifrån ljudet kom.'],['fisk',1,'Ett fiskben','Från middagen. Eller från 1700-talet.'],['ko',1,'En ko','Hon heter Majros och hon vill stanna.'],['gaffel',2,'En gaffel','Den har letats efter. Länge.'],['ankare',2,'Ett ankare','Det förklarar att mustaschen hänger.'],['lampa',3,'En ficklampa','Den lyser fortfarande. Var är ägaren?'],['bo',4,'Ett fågelbo','Tre ägg. Ett av dem blinkade.'],['lurar',5,'Ett par hörlurar','Spelar samma visa om och om igen.'],['krona',6,'En krona','Kungen har sagt att han aldrig tappat den.'],['talt',6,'Ett tält','Lappen säger: Tillbaka strax. Förra frisören.']];
+const FINN=(R2?.FINN||[[-9.5,-20],[12,-23.5],[-17,3],[19,6],[-6,31],[1.5,11.5],[-21,-12],[7.5,-16]]).map(q=>q.map(v=>v*SK));
 const DROM=[{id:'far',n:'Han drömmer om får',txt:'Allt hår är värt tre gånger mer!',t:22},{id:'mane',n:'Han drömmer om månen',txt:'Du väger nästan ingenting!',t:22},{id:'blixt',n:'Han drömmer om racerbilar',txt:'Dina verktyg går dubbelt så fort!',t:18},{id:'regn',n:'Han drömmer om pannkakor',txt:'Det regnar mynt!',t:6}];
 const SNARK=6.6,TYST=.75; // andetagets längd och när det blir tyst
 
@@ -34,7 +36,7 @@ class Varld{
   this.tw=this.nx;this.tb=new Float32Array(this.nx*this.nz);for(let i=0;i<this.nx;i++)for(let k=0;k<this.nz;k++){let y=-3;for(let j=this.ny-2;j>0;j--){const a=this.g[(i*this.ny+j)*this.nz+k],c=this.g[(i*this.ny+j+1)*this.nz+k];if(a<=0&&c>0){y=this.lo[1]+(j+a/(a-c))*this.h;break}}this.tb[i*this.nz+k]=y}
   const H=new Int16Array(b,W.off.h[0],W.off.h[1]),N=H.length/8;let s=9301;const r=()=>(s=(s*16807)%2147483647)/2147483647;let L=[];for(let i=0;i<N;i++){const p=[H[i*8]*W.s,H[i*8+1]*W.s,H[i*8+2]*W.s],z=H[i*8+6];if(STN.some(q=>Math.hypot(q.x-p[0],q.z-p[2])<2.6&&p[1]>this.topp(q.x,q.z)-3&&z!==3)||FINN.some(q=>Math.hypot(q[0]-p[0],q[1]-p[2])<1.3&&z!==3&&p[1]>15))continue;L.push([...p,H[i*8+3]/32000,H[i*8+4]/32000,H[i*8+5]/32000,z,r()])}
   // föremålens platser: ett strå per sak, röj runt omkring
-  let q=77;const r2=()=>(q=(q*48271)%2147483647)/2147483647;this.saker=SAKER.map(([id,z,n,txt],i)=>{const k=L.filter(h=>h[6]===z&&(z!==1||h[4]>.75)&&(z!==5||h[4]>.6)&&(z!==6||h[4]>.6)&&(z!==3||h[4]>.6));let b=k[0],bd=-1;for(let j=0;j<60;j++){const c=k[(r2()*k.length)|0],d=Math.min(30,...(this._sk||[]).map(o=>Math.hypot(o[0]-c[0],o[2]-c[2])));if(d>bd){bd=d;b=c}}(this._sk=this._sk||[]).push(b);return{id,z,n,txt,i,p:[b[0],b[1],b[2]],nn:[b[3],b[4],b[5]],yaw:r2()*6.28,tagen:0}});L=L.filter(h=>!this.saker.some(o=>o.z===h[6]&&Math.hypot(o.p[0]-h[0],o.p[1]-h[1],o.p[2]-h[2])<(o.z===1?1.25:.8)));
+  let q=77;const r2=()=>(q=(q*48271)%2147483647)/2147483647;this.saker=SAKER.map(([id,z,n,txt],i)=>{const k=L.filter(h=>h[6]===z&&(R2||(z!==1||h[4]>.75)&&(z!==5||h[4]>.6)&&(z!==6||h[4]>.6)&&(z!==3||h[4]>.6)));let b=k[0],bd=-1;for(let j=0;j<60;j++){const c=k[(r2()*k.length)|0],d=Math.min(30,...(this._sk||[]).map(o=>Math.hypot(o[0]-c[0],o[2]-c[2])));if(d>bd){bd=d;b=c}}(this._sk=this._sk||[]).push(b);return{id,z,n,txt,i,p:[b[0],b[1],b[2]],nn:[b[3],b[4],b[5]],yaw:r2()*6.28,tagen:0}});L=L.filter(h=>!this.saker.some(o=>o.z===h[6]&&Math.hypot(o.p[0]-h[0],o.p[1]-h[1],o.p[2]-h[2])<(o.z===1?1.25:.8)));
   const C=9;L.sort((a,b)=>Math.floor((a[0]+90)/C)*99+Math.floor((a[2]+90)/C)-Math.floor((b[0]+90)/C)*99-Math.floor((b[2]+90)/C)||a[1]-b[1]);const M=this.N=L.length;this.st=new Float32Array(M*8);this.dyn=new Float32Array(M*2);this.full=new Float32Array(M);this.hp=new Float32Array(M);this.ren=new Uint8Array(M);this.zon=new Uint8Array(M);this.tagen=new Float32Array(M);this.cell=new Map();this.antal=ZON.map(()=>0);this.rensat=ZON.map(()=>0);this.rutor=[];let nu=-1;
   L.forEach((h,i)=>{this.st.set(h,i*8);const z=h[6]|0,Z=ZON[z];this.zon[i]=z;this.antal[z]++;this.full[i]=lp(Z.l[0],Z.l[1],r());const c=Math.floor(h[0]/2)*512+Math.floor(h[2]/2);(this.cell.get(c)||this.cell.set(c,[]).get(c)).push(i);const k=Math.floor((h[0]+90)/C)*99+Math.floor((h[2]+90)/C);if(k!==nu){nu=k;this.rutor.push({a:i,n:0,lo:[99,99,99],hi:[-99,-99,-99]})}const R=this.rutor[this.rutor.length-1];R.n++;for(let a=0;a<3;a++){R.lo[a]=Math.min(R.lo[a],h[a]);R.hi[a]=Math.max(R.hi[a],h[a])}});
   for(const R of this.rutor){R.c=R.lo.map((v,a)=>(v+R.hi[a])/2);R.r=Math.hypot(...R.lo.map((v,a)=>R.hi[a]-v))/2+3.5}this.nollst();this.vaxt=0}
