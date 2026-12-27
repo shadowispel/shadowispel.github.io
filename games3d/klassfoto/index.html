@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><title>Klassfoto – Spelhallen</title><script src="../../shared.js"></script>
+<meta name="claude:search" content="Ett svenskt skräckspel i förstaperson som körs i webbläsaren, anpassat för Steam Deck, handkontroll, tangentbord och pekskärm. Spelaren går i en nedsläckt skola 1974 och ser bara det som kamerans blixt har fotat. Sju barn ska hittas efter ljudet och fotas, medan något som inte går i klassen rör sig i mörkret. Skräck, fotografering, kurragömma, spöken.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--papper:#efe6d2;--dov:#a99f8c;--gul:#ffb31a;--rod:#ff3b24;--hand:"Caveat","Bradley Hand",cursive;--ui:"Figtree",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--papper);overflow:hidden;font:17px/1.45 var(--ui);touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}[hidden]{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+#text{position:absolute;left:8%;right:8%;bottom:15%;text-align:center;font-size:21px;text-shadow:0 0 9px #000,0 0 3px #000;opacity:0;transition:opacity .5s}#text.namn{font:600 40px/1.1 var(--hand)}
+#blixt{position:absolute;right:28px;bottom:24px;display:flex;align-items:center;gap:12px;font-weight:600;font-size:20px}#blixt b{width:11px;height:11px;border-radius:50%;background:#3a1c08}#blixt.klar b{background:var(--gul);box-shadow:0 0 12px var(--gul)}#blixt span{width:70px;height:3px;background:#ffffff22}#ladd2{display:block;height:100%;background:var(--dov);transform-origin:0 0}#blixt.slut em{color:var(--rod)}#blixt em{font-style:normal;min-width:28px;text-align:right}
+#barn{position:absolute;left:28px;bottom:26px;display:flex;gap:7px}#barn i{width:15px;height:20px;border:1.5px solid #efe6d255;border-radius:50% 50% 46% 46%}#barn i.on{background:var(--papper);border-color:var(--papper)}
+#livr{position:absolute;left:30%;right:30%;bottom:33px;height:3px}#liv{display:block;height:100%;background:#efe6d288;transform:scaleX(0)}#liv.hon{background:var(--rod);box-shadow:0 0 10px var(--rod)}
+#riktning{position:absolute;left:50%;top:50%}#riktning i{position:absolute;left:-26px;top:-3px;width:52px;height:6px;border-top:3px solid var(--papper);border-radius:50%}
+.sida{position:fixed;inset:0;display:none;padding:min(8vh,64px) min(7vw,96px);overflow:auto;touch-action:auto}.sida.on{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+h1{font:600 clamp(64px,13vw,150px)/.8 var(--hand);margin-bottom:.22em;letter-spacing:-.01em}h2{font:600 clamp(40px,7vw,76px)/1 var(--hand);margin-bottom:.3em}p{max-width:34em;margin-bottom:1em;text-wrap:pretty}
+.sida button{display:block;background:none;border:0;color:var(--dov);font:500 19px/1.2 var(--ui);padding:9px 0;min-height:40px;cursor:pointer;text-align:left}.sida button.stor{font-size:27px;color:var(--papper);font-weight:600}.sida button:hover,.sida button.vald{color:var(--gul)}.sida button:focus-visible{outline:2px solid var(--gul);outline-offset:4px}
+.top{position:absolute;right:clamp(16px,3vw,40px);top:clamp(10px,3vh,28px);display:flex;gap:22px}.sida .top button{font-size:18px;text-shadow:0 0 6px #000}
+.sma{font-size:14px;color:var(--dov);margin:14px 0 0;max-width:52em}.sma b{color:var(--papper);font-weight:600}
+#meny{background:linear-gradient(90deg,#000c,#0006 45%,#0000 75%)}#paus{background:#000b}#dod,#slut{background:#000}
+.remsa{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;max-width:100%;padding:12px 0;margin-bottom:8px}.kort{position:relative;flex:none;border:6px solid #e9e1cf;border-bottom-width:18px;background:#111}.kort canvas{display:block;width:240px;height:150px}.kort i{position:absolute;width:46px;height:46px;margin:-23px;border:3px solid var(--rod);border-radius:48% 52% 55% 45%}
+#dodkarta .kort:last-child canvas{width:320px;height:200px}
+.tk{position:fixed;display:none;width:84px;height:84px;border-radius:50%;border:2px solid #efe6d266;background:#0004;color:var(--papper);font:600 15px var(--ui);z-index:2}body[data-enhet=touch] .tk.spel{display:block}#tF{right:26px;bottom:74px}#tS{right:124px;bottom:44px;width:70px;height:70px}#tP{right:18px;top:16px;width:64px;height:44px;border-radius:22px;font-size:13px}
+#laddar{position:fixed;inset:0;display:grid;place-items:center;background:#000;color:var(--dov);text-align:center;padding:20px}
+@media(max-height:620px){h1{font-size:64px}.sida{justify-content:flex-start;padding-top:20px}.sida button{padding:5px 0;min-height:32px}}
+</style></head><body><canvas id="c"></canvas>
+<div id="hud"><div id="riktning"></div><div id="text" aria-live="polite"></div><div id="barn"></div><div id="livr"><i id="liv"></i></div><div id="blixt"><span><i id="ladd2"></i></span><b></b><em id="film">30</em></div></div>
+<button class="tk spel" id="tF">Foto</button><button class="tk spel" id="tS">Spring</button><button class="tk spel" id="tP">Paus</button>
+<div class="sida" id="meny"><h1>Klassfoto</h1><p>Skolan är släckt och du ser bara det du fotar. Hitta de sju barnen i klass 3B. Fota dem. Det är en för mycket.</p>
+<button class="stor" id="bFort">Fortsätt</button><button class="stor" id="bNy">Börja från början</button><button id="oNiva"></button><button id="oSens"></button><button id="oLjus"></button><button id="oKval"></button><button id="oHjalp"></button><button id="oVand"></button><button id="bFull">Helskärm</button>
+<p class="sma" data-k="kb"><b>WASD</b> gå, <b>mus</b> titta, <b>klick eller mellanslag</b> foto, <b>Skift</b> spring, <b>P</b> paus</p><p class="sma" data-k="pad"><b>Vänster spak</b> gå, <b>höger spak</b> titta, <b>R2</b> foto, <b>L2</b> spring, <b>Meny</b> paus</p><p class="sma" data-k="touch">Dra till vänster för att gå, till höger för att titta.</p>
+<p class="sma">Använd hörlurar: du hittar barnen med öronen. Höga ljud, blixtar och plötsliga skrämselmoment.</p><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="sida" id="paus"><h2>Paus</h2><button class="stor" id="bVid">Fortsätt</button><button id="bOm">Börja om från aulan</button><button id="bMeny">Till menyn</button><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="sida" id="dod"><h2 id="dodrubrik"></h2><div class="remsa" id="dodkarta"></div><button class="stor" id="bIgen">Ladda om kameran</button><button id="bMeny2">Till menyn</button></div>
+<div class="sida" id="slut"><h2>Kontaktkarta</h2><p id="slutrad"></p><p id="slutrad2"></p><div class="remsa" id="slutkarta"></div><button class="stor" id="bMeny3">Till menyn</button><button class="hub">← Spelhallen</button></div>
+<div id="laddar">Laddar film</div>
+<script src="karta.js"></script><script src="material.js"></script><script src="motor.js"></script><script src="figur.js"></script><script src="proto.js"></script><script src="modeller.js"></script><script src="skyltar.js"></script><script src="ljud.js"></script><script src="spel.js"></script></body></html>

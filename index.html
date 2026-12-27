@@ -111,9 +111,9 @@
 
 <section class="hero">
   <p class="logo">Spelhallen</p>
-  <p class="tagline">Tjugoen stora 3D-spel, fem klassiska arkadspel, två animerade kortfilmer och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
+  <p class="tagline">Tjugotvå stora 3D-spel, fem klassiska arkadspel, två animerade kortfilmer och Julbeats direkt i webbläsaren. Inga nedladdningar, inga konton. Välj ett spel och slå ditt eget rekord!</p>
   <div class="stats">
-    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 21</span>
+    <span class="chip">🏆 Spel med rekord: <b id="totalBest">0</b> av 22</span>
     <span class="chip">🕹️ Spelade omgångar: <b id="totalPlays">0</b></span>
   </div>
 </section>
@@ -213,6 +213,9 @@
     { id: 'maran', name: 'Maran', genre: 'Skräckspel', emoji: '👁️', c: '#ff4a2e', bg: '#0b0908', note: '🏆 Rekord = klarade nätter (max 4)',
       desc: 'Klockan är 03:07. Du är vaken men kroppen sover, och den släpper bara när du blundar. Det är då hon rör sig. Lugna pulsen med andningen, lyssna efter var hon är och våga titta – fast inte för länge. Fyra nätter, och spelet sparas på vägen. Varning: höga ljud, plötsliga skrämselmoment och sömnparalys. Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus, pekskärm eller VR-headset.',
       feat: ['Skräck', '4 nätter', 'Blunda & andas', 'Bäst med hörlurar', 'Steam Deck', 'VR', 'Mobil & dator'] },
+    { id: 'klassfoto', name: 'Klassfoto', genre: 'Skräckspel', emoji: '📸', c: '#ffb31a', bg: '#070605', note: '🏆 Rekord = fotade barn (max 7)',
+      desc: 'Skolan är släckt och du ser bara det du fotar. När blixten går fastnar bilden på väggarna i några sekunder, och du går runt inuti den. Lyssna efter de sju barnen i klass 3B, hitta dem och fota dem. Det är en för mycket. Varning: höga ljud, blixtar och plötsliga skrämselmoment. Gjort för Steam Deck, funkar även med handkontroll, tangentbord och mus eller pekskärm.',
+      feat: ['Skräck', '7 barn att hitta', 'Bara kameran lyser', '3 svårigheter', 'Bäst med hörlurar', 'Steam Deck', 'Mobil & dator'] },
     { id: 'nu-ar-det-jul-igen', name: 'Nu är det jul igen', genre: 'Animerad julfilm', emoji: '🎬', c: '#e74c3c', bg: '#05080e', badge: 'FILM', note: '🎬 Kortfilm · ljud på!',
       desc: 'En animerad kortfilm i sju scener, helt ur jagets ögon. En bebis rymmer från sjukhuset, springer i 100 km/h, simmar i luften och försöker hitta hem till Ploggatan 4. Tal och undertexter på svenska eller engelska.',
       feat: ['7 scener', 'Svenska & engelska', 'Undertexter', 'Manus: Jack Belin'] },
@@ -286,7 +289,7 @@
     clearTimeout(resetArmed);
     resetBtn.textContent = 'Nollställer …';
     try {
-      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => (k.startsWith('spelhallen:') && k !== 'spelhallen:muted' && !k.startsWith('spelhallen:settings3d')) || k.startsWith('spelhallen3d:') || k.startsWith('mjolk-best-') || k.startsWith('rs_best_') || k === 'hangvind.save' || k === 'gengangare_rond' || k === 'lyktvaktarna1' || k === 'maran' || k === 'klassfoto').forEach(k => localStorage.removeItem(k));
     } catch (e) {}
     try { const r = indexedDB.deleteDatabase('spelhallen3d'); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); setTimeout(() => location.reload(), 1500); }
     catch (e) { location.reload(); }
@@ -786,6 +789,22 @@
       const f = Math.sin(t * 13) * Math.sin(t * 3.1) > .82 ? .45 : 0; c.fillStyle = `rgba(0,0,0,${f})`; c.fillRect(0, 0, w, h);
       for (let i = 0; i < 4; i++) { const x = ((i * .37 + t * .018 * (1 + i % 2)) % 1.5 - .25) * w, g = c.createRadialGradient(x, h * .92, 0, x, h * .92, w * .28); g.addColorStop(0, 'rgba(150,170,195,.16)'); g.addColorStop(1, 'rgba(150,170,195,0)'); c.fillStyle = g; c.fillRect(0, h * .4, w, h * .6); }
       c.font = `${Math.round(h * .13)}px "Chalkduster","Segoe Print","Bradley Hand",cursive`; c.textAlign = 'center'; c.fillStyle = 'rgba(232,228,214,.92)'; c.fillText('KURRAGÖMMA', w / 2 + Math.sin(t * 9) * .4, h * .93); c.textAlign = 'start';
+    },
+    klassfoto(c, w, h, t) {
+      // kolsvart skola som bara syns när blixten går; bilden dröjer kvar och brinner ut, och hon ringas in i rött
+      const im = this.klassBild || (this.klassBild = [0, 1, 2, 3].map(i => Object.assign(new Image(), { src: `games3d/klassfoto/kort${i}.jpg` })));
+      const ring = [null, [.508, .355, .035, .085], [.518, .36, .05, .1], [.528, .53, .08, .17]];
+      const L = 4.2, u = t % (L * 4), i = Math.floor(u / L), p = u - i * L, b = im[i];
+      c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+      const liv = Math.max(0, 1 - Math.max(0, p - .25) / 3.3), fl = liv < .3 && liv > 0 ? .7 + .3 * Math.sin(t * 37) * Math.sin(t * 23) : 1;
+      if (b.complete && b.naturalWidth && liv > 0) {
+        const k = Math.max(w / b.naturalWidth, h / b.naturalHeight) * (1.02 + p * .012), W = b.naturalWidth * k, H = b.naturalHeight * k, x = (w - W) / 2, y = (h - H) / 2;
+        c.globalAlpha = Math.pow(liv, .6) * fl; c.drawImage(b, x, y, W, H);
+        const r = ring[i], q = Math.min(1, Math.max(0, (p - .9) / .5));
+        if (r && q > 0) { c.strokeStyle = '#ff3b24'; c.lineWidth = Math.max(2, h * .018); c.lineCap = 'round'; c.beginPath(); c.ellipse(x + r[0] * W, y + r[1] * H, r[2] * W, r[3] * H, -.12, -1.9, -1.9 + 6.6 * q); c.stroke(); }
+        c.globalAlpha = 1;
+      }
+      const bl = Math.exp(-p * 9) * .75; if (bl > .01) { c.fillStyle = `rgba(255,248,232,${bl})`; c.fillRect(0, 0, w, h); }
     },
     maran(c, w, h, t) {
       // fyra bilder ur spelet: du blundar, och varje gång du tittar igen är hon närmare
