@@ -47,7 +47,7 @@ class Ljud{constructor(){this.v=1;this.p=[0,0,0];this.d=[0,0,1];this.tk=0;this.n
  duns(k=.7){const t=this.n;this.ton(110,42,t,.2,.25+.4*k);this.sus(t,.10,500,180,.8,.15+.25*k)}hopp(){this.ton(190,330,this.n,.12,.09);this.sus(this.n,.07,600,400,1,.08)}
  steg(h){if(!this.glest('g',.07))return;const t=this.n;this.sus(t,.055,h?1700:420+Math.random()*120,h?1100:240,1,h?.09:.14)}
  ring(){const t=this.n;for(let i=0;i<44;i++){const f=i%2?2350:1980;this.ton(f,f,t+i*.062,.10,.13,'square')}}gasp(){const t=this.n;this.sus(t,.7,500,1900,1.4,.9,null,'bandpass',.3);this.ton(120,190,t,.6,.2,'sawtooth',null,.2)}
- propp(){const t=this.n;this.sus(t,.28,700,1500,1,.12,null,'bandpass',.2);this.ton(150,62,t+.30,.16,.6);this.sus(t+.30,.05,1500,500,.8,.6);for(let i=0;i<5;i++)this.ton(330-i*18,250-i*14,t+.42+i*.065,.06,.11/(1+i*.5),'triangle')}
+ propp(){const t=this.n-.14;this.sus(t+.14,.14,700,1500,1,.12,null,'bandpass',.1);this.ton(150,62,t+.30,.16,.6);this.sus(t+.30,.05,1500,500,.8,.6);for(let i=0;i<5;i++)this.ton(330-i*18,250-i*14,t+.42+i*.065,.06,.11/(1+i*.5),'triangle')}
  grepp(){this.sus(this.n,.08,1100,700,1.5,.2)}hand(){if(this.glest('hd',.06))this.sus(this.n,.05,900+Math.random()*300,600,1.6,.09)}spark(){const t=this.n;this.ton(130,60,t,.14,.4);this.sus(t,.3,500,1100,.9,.2)}
 }
 window.Ljud=Ljud;
