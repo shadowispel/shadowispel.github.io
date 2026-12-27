@@ -27,7 +27,7 @@ const STN=[{n:'Kinden',x:21.3,z:-.3},{n:'Hakan',x:0,z:50.4,pris:600},{n:'Pannan'
 const SAKER=[['skepp',1,'Ett vikingaskepp','De seglade vilse i skägget år 893.'],['cykel',1,'En cykel','Punktering på bakhjulet. Så klart.'],['piano',1,'Ett piano','Så det var därifrån ljudet kom.'],['fisk',1,'Ett fiskben','Från middagen. Eller från 1700-talet.'],['ko',1,'En ko','Hon heter Majros och hon vill stanna.'],['gaffel',2,'En gaffel','Den har letats efter. Länge.'],['ankare',2,'Ett ankare','Det förklarar att mustaschen hänger.'],['lampa',3,'En ficklampa','Den lyser fortfarande. Var är ägaren?'],['bo',4,'Ett fågelbo','Tre ägg. Ett av dem blinkade.'],['lurar',5,'Ett par hörlurar','Spelar samma visa om och om igen.'],['krona',6,'En krona','Kungen har sagt att han aldrig tappat den.'],['talt',6,'Ett tält','Lappen säger: Tillbaka strax. Förra frisören.']];
 const FINN=[[-9.5,-20],[12,-23.5],[-17,3],[19,6],[-6,31],[1.5,11.5],[-21,-12],[7.5,-16]].map(q=>q.map(v=>v*SK));
 const DROM=[{id:'far',n:'Han drömmer om får',txt:'Allt hår är värt tre gånger mer!',t:22},{id:'mane',n:'Han drömmer om månen',txt:'Du väger nästan ingenting!',t:22},{id:'blixt',n:'Han drömmer om racerbilar',txt:'Dina verktyg går dubbelt så fort!',t:18},{id:'regn',n:'Han drömmer om pannkakor',txt:'Det regnar mynt!',t:6}];
-const SNARK=6.6,TYST=.64; // andetagets längd och när det blir tyst
+const SNARK=6.6,TYST=.75; // andetagets längd och när det blir tyst
 
 class Varld{
  constructor(W){const b=unB(W.bin);W.bin=null;this.b=b;this.W=W;const g=W.g;this.g=new Int8Array(b,W.off.g[0],W.off.g[1]);[this.nx,this.ny,this.nz]=g.n;this.h=g.h;this.lo=g.lo;
@@ -99,8 +99,6 @@ class Spel{
   const kv=this.lvl('kvarn');if(kv){this.tjana(this.kvarnInk()*dt*(this.tyst?.35:1.45))}
   while(this.tomtar.length<this.lvl('tomte')){const q=STN[0];this.tomtar.push({x:q.x+rnd(-2,2),z:q.z+rnd(-2,2),y:0,yaw:0,st:'sok',b:0,v:0,mal:null,t:rnd(1),fas:rnd(6),h:rnd()})}for(const t of this.tomtar)this.tomte(t,dt);
   if(this.allt>=1&&!this.guldstra&&!S.klart){const x=0,z=12;this.guldstra={x,z,y:w.topp(x,z),hp:30000,darr:0};this.e('sista')}
-  // håret växer långsamt ut igen
-  for(let k=0;k<Math.ceil(w.N*dt/2);k++){const i=w.vaxt=(w.vaxt+1)%w.N;if(!w.ren[i])continue;const m=w.full[i]*.42,L=w.dyn[i*2];if(L<m&&this.t-w.tagen[i]>25){w.dyn[i*2]=Math.min(m,L+m*2/110);w.rort(i)}}
   this.inkTid=(this.inkTid||0)+dt;if(this.inkTid>=1){this.inkSnitt=lp(this.inkSnitt||0,this.ink/this.inkTid,.05);this.ink=0;this.inkTid=0}}
  tomte(t,dt){const w=this.w;t.fas+=dt;if(this.oga>0){t.st2='stel';return}t.st2='';const sk=this.lvl('skola'),far=3.6*(1+.10*sk),dm=.9*Math.pow(1.42,sk),kap=5+2*sk;
   const mot=(x,z,r)=>{const dx=x-t.x,dz=z-t.z,d=Math.hypot(dx,dz);if(d<r)return true;t.yaw=Math.atan2(dx,dz);const k=Math.min(d,far*dt);t.x+=dx/d*k;t.z+=dz/d*k;t.y=w.topp(t.x,t.z);t.gar=1;return false};t.gar=0;t.y=w.topp(t.x,t.z);
@@ -119,7 +117,7 @@ class Spel{
  spara(){const w=this.w,b=new Uint8Array(Math.ceil(w.N/8));for(let i=0;i<w.N;i++)if(w.ren[i])b[i>>3]|=1<<(i&7);let s='';for(const q of b)s+=String.fromCharCode(q);return{v:1,S:this.S,ren:btoa(s),n:w.N,nar:Date.now(),ink:this.lvl('tomte')||this.lvl('kvarn')?this.tyst_ink():0}}
  // vad tomtar och kvarnar drar in per sekund, räknat försiktigt
  tyst_ink(){const sk=this.lvl('skola'),dm=.9*Math.pow(1.42,sk);let v=0;for(const z of[0,1,2,4,6])if(ZON[z].hp/dm<=16)v=Math.max(v,ZON[z].v/(1+ZON[z].hp*.4/dm*.5));return this.kvarnInk()+this.lvl('tomte')*v*.12*Math.pow(1.25,this.lvl('spinn'))*Math.pow(4,this.S.rykte)}
- ladda(d){const w=this.w;Object.assign(this.S,d.S);w.nollst();if(d.n===w.N){const s=atob(d.ren);for(let i=0;i<w.N;i++)if(s.charCodeAt(i>>3)>>(i&7)&1){w.rakat(i);w.dyn[i*2]=.3*w.full[i];w.hp[i]=ZON[w.zon[i]].hp*.4}}for(const o of w.saker)o.tagen=this.S.saker.includes(o.id)?1:0;const h=cl((Date.now()-d.nar)/1000,0,8*3600);if(h>60&&d.ink>0){const m=d.ink*h*.5;this.tjana(m);this.ink=0;return{h,m}}return null}
+ ladda(d){const w=this.w;Object.assign(this.S,d.S);w.nollst();if(d.n===w.N){const s=atob(d.ren);for(let i=0;i<w.N;i++)if(s.charCodeAt(i>>3)>>(i&7)&1){w.rakat(i);w.dyn[i*2]=.06+.05*w.st[i*8+7];w.hp[i]=ZON[w.zon[i]].hp*.4}}for(const o of w.saker)o.tagen=this.S.saker.includes(o.id)?1:0;const h=cl((Date.now()-d.nar)/1000,0,8*3600);if(h>60&&d.ink>0){const m=d.ink*h*.5;this.tjana(m);this.ink=0;return{h,m}}return null}
  // jätten somnar om, håret växer ut och ryktet sprider sig
  igen(){const S=this.S;S.rykte++;S.klart=0;S.mynt=0;S.upp={};S.verk=0;S.stn=1;this.tomtar=[];this.w.nollst();this.sack=this.sackv=0;for(const v of this.vax)v.hp=1800;this.guldstra=null;Object.assign(this.p,{x:14,z:7,y:this.w.topp(14,7)+.2,vx:0,vy:0,vz:0})}
 }
