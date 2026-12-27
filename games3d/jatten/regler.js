@@ -10,9 +10,9 @@ const VERK=[
  {n:'Häcksax',m:'sax2',typ:'sax',d:3.4,r:2.3,k:7,t:.42,ljud:4,fram:1.9,txt:'Kapar en hel tuva per klipp.',pris:1200},
  {n:'Lie',m:'lie',typ:'lie',d:6,r:2.9,k:15,t:.58,ljud:4.5,fram:2.0,txt:'Sveper ner allt framför dig.',pris:15000},
  {n:'Trimmer',m:'trim',typ:'trim',d:7,r:2.6,k:5,t:.13,ljud:1.9,fram:2.1,txt:'Surrar på så länge du håller in.',pris:80000},
- {n:'Åkgräsklippare',m:'klippare',typ:'aker',d:20,r:3.4,k:9,t:.12,ljud:2.4,fram:2.6,aker:1.7,txt:'Hoppa upp och kör. Bullrar.',pris:450000},
- {n:'Skördetröska',m:'troska',typ:'aker',d:65,r:4.6,k:18,t:.12,ljud:3,fram:3.6,aker:1.75,txt:'Fem meter bred och helt orimlig.',pris:1.2e6},
- {n:'Guldhyveln',m:'hyvel',typ:'aker',d:220,r:5.2,k:30,t:.11,ljud:1.4,fram:3.2,aker:2.3,txt:'En rakhyvel att surfa på. Tyst och livsfarlig för hår.',pris:7e6}];
+ {n:'Åkgräsklippare',m:'klippare',typ:'aker',d:20,r:3.4,k:9,t:.12,ljud:2.4,fram:2.6,aker:1.7,txt:'Suger sig fast i jätten: kör på väggar och under näsan. Bullrar.',pris:450000},
+ {n:'Skördetröska',m:'troska',typ:'aker',d:65,r:4.6,k:18,t:.12,ljud:3,fram:3.6,aker:1.75,txt:'Fem meter bred, helt orimlig och sitter fast på väggar.',pris:1.2e6},
+ {n:'Guldhyveln',m:'hyvel',typ:'aker',d:220,r:5.2,k:30,t:.11,ljud:1.4,fram:3.2,aker:2.3,txt:'En rakhyvel att surfa på, även längs väggar. Tyst och livsfarlig för hår.',pris:7e6}];
 const UPP={
  skarpa:{n:'Vässa',txt:'Skär 35 % bättre.',p:35,x:1.9,max:40},
  sack:{n:'Större säck',txt:'Rymmer 45 % mer hår.',p:25,x:1.8,max:30},
@@ -66,7 +66,7 @@ class Spel{
  klipp(i,dmg,vem){const w=this.w,z=w.zon[i],Z=ZON[z],L=w.dyn[i*2],full=w.full[i];w.hp[i]-=dmg;w.dyn[i*2+1]=1;w.rort(i);if(w.hp[i]>0)return 0;const ny=!w.ren[i],fr=w.st[i*8+7],guld=fr>.985;const v=Z.v*(ny?1:.28)*(guld&&ny?15:1);w.rakat(i);w.dyn[i*2]=.06+.05*fr;w.dyn[i*2+1]=0;w.hp[i]=Z.hp*.4;w.tagen[i]=this.t;this.S.klippt++;if(vem==='du'||ny&&guld)this.e('klippt',{i,L:L-.08,z,guld:guld&&ny,vem});if(guld&&ny)this.S.guld++;this.koll(z);return v}
  // de sista stråna i en zon ramlar av själva
  koll(z){const w=this.w;if(w.rensat[z]<w.antal[z]&&w.rensat[z]>=w.antal[z]*.965){let k=0;for(let i=0;i<w.N;i++)if(w.zon[i]===z&&!w.ren[i]){w.rakat(i);const L=w.dyn[i*2];w.dyn[i*2]=.08;w.hp[i]=ZON[z].hp*.4;w.tagen[i]=this.t;w.rort(i);if(k++<60)this.e('klippt',{i,L,z,vem:'jatte'});this.tjana(ZON[z].v*this.mult)}w.rensat[z]=w.antal[z];this.e('zon',z)}}
- mal(){const p=this.p,V_=VERK[this.S.verk],cp=Math.cos(p.pitch),f=[Math.sin(p.yaw)*cp,Math.sin(p.pitch),Math.cos(p.yaw)*cp];if(V_.aker&&!this.rep)return[p.x+Math.sin(p.yaw)*V_.fram,p.y+.6,p.z+Math.cos(p.yaw)*V_.fram];return[p.x+f[0]*V_.fram,p.y+1.35+f[1]*(V_.fram+.6),p.z+f[2]*V_.fram]}
+ mal(){const p=this.p,V_=VERK[this.S.verk],cp=Math.cos(p.pitch),f=[Math.sin(p.yaw)*cp,Math.sin(p.pitch),Math.cos(p.yaw)*cp];if(V_.aker&&!this.rep){const F=p.G?p.F:[Math.sin(p.yaw),0,Math.cos(p.yaw)],c=V.add(this.hojd(.6),V.mul(F,V_.fram));if(p.G){const s=this.w.s(...c);if(Math.abs(s)<3)return V.sub(c,V.mul(this.w.grad(...c),cl(s-.6,-2.5,2.5)))}return c}return[p.x+f[0]*V_.fram,p.y+1.35+f[1]*(V_.fram+.6),p.z+f[2]*V_.fram]}
  anvand(){const S=this.S,T=this.rep&&VERK[S.verk].aker?{...VERK[4],d:VERK[S.verk].d,k:8}:VERK[S.verk],w=this.w;if(this.cd>0)return;this.cd=T.t/(this.drommen?.id==='blixt'?2:1);const c=this.mal();let bra=0;
   if(this.bubbla&&Math.hypot(this.bubbla.x-c[0],this.bubbla.y-c[1],this.bubbla.z-c[2])<T.r+1.6)this.poppa();
   if(this.guldstra&&Math.hypot(this.guldstra.x-c[0],this.guldstra.y+1-c[1],this.guldstra.z-c[2])<T.r+1.2){this.guldstra.hp-=T.d*this.kraft;this.guldstra.darr=1;this.e('hugg',{z:6,k:1});if(this.guldstra.hp<=0){this.guldstra=null;this.S.klart=1;this.e('slut')}return}
@@ -85,7 +85,7 @@ class Spel{
   // sömnen
   if(this.oga>0){this.ogaT+=dt;this.oga=Math.min(1,this.ogaT*2.2);const ror=Math.hypot(inp.mx,inp.my)>.15&&!this.flyg||inp.kl;if(this.ogaT>1.15&&ror){this.nys()}else if(this.ogaT>4.6){this.oga=0;this.vak=25;const m=Math.max(15,this.takti()*20);this.tjana(m);this.e('somna',m)}}else{this.vak=Math.max(0,this.vak-dt*(this.tyst?3.2:6.5));if(this.vak>=100){this.oga=.01;this.ogaT=0;this.takt=0;this.e('oga')}}
   // rörelse
-  if(this.flyg){const f=this.flyg;f.t+=dt/f.T;const k=cl(f.t);p.x=lp(f.a[0],f.b[0],k);p.z=lp(f.a[2],f.b[2],k);p.y=lp(f.a[1],f.b[1],k)+Math.sin(k*Math.PI)*22;p.vx=p.vy=p.vz=0;if(k>=1){this.flyg=null;this.e('land',9)}}else this.ga(dt,inp);
+  if(this.flyg){p.G=0;const f=this.flyg;f.t+=dt/f.T;const k=cl(f.t);p.x=lp(f.a[0],f.b[0],k);p.z=lp(f.a[2],f.b[2],k);p.y=lp(f.a[1],f.b[1],k)+Math.sin(k*Math.PI)*22;p.vx=p.vy=p.vz=0;if(k>=1){this.flyg=null;this.e('land',9)}}else this.ga(dt,inp);
   if(inp.kl&&this.oga<=0)this.anvand();
   // sälj vid vågen
   const st=this.stationer().find(q=>Math.hypot(q.x-p.x,q.z-p.z)<4&&Math.abs(w.topp(q.x,q.z)-p.y)<4);this.vidStn=st||null;if(st&&this.sack>0){const n=Math.min(this.sack,Math.max(1,Math.ceil(this.cap*dt/.9))),v=this.sackv*n/this.sack;this.sack-=n;this.sackv-=v;if(!this.sack)this.sackv=0;this.tjana(v);this.salt=(this.salt||0)+v;this.e('salj',{n,v,st});if(!this.sack){this.e('salt',this.salt);this.salt=0}}
@@ -106,7 +106,27 @@ class Spel{
   else if(t.st==='ga'){if(mot(w.st[t.mal*8],w.st[t.mal*8+2],1.1)){t.st='klipp';t.t=.55}}
   else if(t.st==='klipp'){t.t-=dt;if(t.t<=0){t.t=.55/(1+.04*sk);const i=t.mal;if(w.dyn[i*2]<w.full[i]*.24){t.st='sok';t.t=0;return}const v=this.klipp(i,dm,'tomte');if(v){t.b++;t.v+=v;if(t.b>=kap){t.st='hem'}else{let b=-1,bd=5;w.nara([t.x,t.y,t.z],3.5,j=>{if(w.dyn[j*2]<w.full[j]*.3||w.zon[j]===3||w.zon[j]===5||ZON[w.zon[j]].hp/dm>16)return;const d=Math.hypot(w.st[j*8]-t.x,w.st[j*8+2]-t.z);if(d<bd){bd=d;b=j}});if(b>=0){t.mal=b;t.st='ga'}else{t.st='sok';t.t=0}}}}}
   else{let b=null,bd=1e9;for(const q of this.stationer()){const d=Math.hypot(q.x-t.x,q.z-t.z);if(d<bd){bd=d;b=q}}if(mot(b.x,b.z,1.9)){const m=t.v*this.mult*.7;this.tjana(m);this.e('tomtesalj',{t,m});t.b=0;t.v=0;t.st='sok';t.t=.3}}}
- ga(dt,inp){const p=this.p,w=this.w,T=VERK[this.S.verk],mane=this.drommen?.id==='mane';let tat=0;if(!T.aker||p.mark)w.nara([p.x,p.y,p.z],1,i=>{if(w.dyn[i*2]>1.2&&!w.ren[i]&&Math.hypot(w.st[i*8]-p.x,w.st[i*8+1]-p.y,w.st[i*8+2]-p.z)<1)tat++});this.tat=lp(this.tat||0,tat,.2);
+ // dit man tittar, och en punkt h ovanför marken. p.G=1: man åker och har botten mot jätten, p.U är upp och p.F är framåt
+ blick(){const p=this.p,c=Math.cos(p.pitch),s=Math.sin(p.pitch);return p.G?V.add(V.mul(p.F,c),V.mul(p.U,s)):[Math.sin(p.yaw)*c,s,Math.cos(p.yaw)*c]}
+ hojd(h){const p=this.p;return p.G?V.add([p.x,p.y,p.z],V.mul(p.U,h)):[p.x,p.y+h,p.z]}
+ // åkverktygen: gravitationen drar alltid in mot huden, så man kan köra runt hela jätten
+ grav(dt,inp){const p=this.p,w=this.w,T=VERK[this.S.verk],mane=this.drommen?.id==='mane';
+  if(!p.G){p.G=1;p.U=[0,1,0];p.F=[Math.sin(p.yaw),0,Math.cos(p.yaw)];p.ys=p.yaw;p.luftT=0}
+  const vr=p.yaw-p.ys;if(vr)p.F=V.norm(V.add(V.mul(p.F,Math.cos(vr)),V.mul(V.cross(p.U,p.F),Math.sin(vr))));
+  let tat=0;if(p.mark)w.nara([p.x,p.y,p.z],1,i=>{if(w.dyn[i*2]>1.2&&!w.ren[i]&&Math.hypot(w.st[i*8]-p.x,w.st[i*8+1]-p.y,w.st[i*8+2]-p.z)<1)tat++});this.tat=lp(this.tat||0,tat,.2);
+  const far=this.fart*T.aker*Math.max(.34,1/(1+.05*this.tat)),hg=V.cross(p.F,p.U);let on=V.add(V.mul(p.F,inp.my),V.mul(hg,inp.mx));const l=V.len(on);if(l>1)on=V.mul(on,1/l);
+  let v=[p.vx,p.vy,p.vz],vn=V.dot(v,p.U),vt=V.sub(v,V.mul(p.U,vn));if(this.flygT>0)this.flygT-=dt;else vt=V.add(vt,V.mul(V.sub(V.mul(on,far),vt),1-Math.exp(-(p.mark?14:3.2)*dt)));
+  let hopp=0;if(inp.hopp&&p.mark){vn=7.4+this.lvl('skor')*.45;p.mark=0;hopp=1;this.e('hopp')}inp.hopp=false;vn-=(mane?6:19)*dt;if(mane&&vn<-5)vn=-5;
+  const lm=p.mark&&!hopp;p.mark=0;const vn0=vn;v=V.add(vt,V.mul(p.U,vn));const st=Math.max(1,Math.ceil(V.len(v)*dt/.22)),h=dt/st;let q=[p.x,p.y,p.z];
+  for(let k=0;k<st;k++){q=V.add(q,V.mul(v,h));
+   // upp vrids mjukt mot hudens riktning. Långt ute i luften behålls den en stund, sedan gäller vanligt ner
+   const c=V.add(q,V.mul(p.U,.45)),d0=w.s(...c);let N=null;if(d0<2.6){const e=1.3,f=(x,y,z)=>w.s(c[0]+x,c[1]+y,c[2]+z);N=[f(e,0,0)-f(-e,0,0),f(0,e,0)-f(0,-e,0),f(0,0,e)-f(0,0,-e)];N=V.len(N)>.2?V.norm(N):null;p.luftT=0}else if((p.luftT+=h)>1.1)N=[0,1,0];
+   if(N){const vk=Math.acos(cl(V.dot(p.U,N),-1,1)),v1=Math.min(vk*Math.min(1,h*(8+V.len(v)*.7)),h*6.5);let ax=V.cross(p.U,N);ax=V.len(ax)>.02?V.norm(ax):V.cross(p.U,p.F);const U=V.add(V.mul(p.U,Math.cos(v1)),V.mul(V.cross(ax,p.U),Math.sin(v1)));p.U=V.norm(U);p.F=V.norm(V.sub(p.F,V.mul(p.U,V.dot(p.F,p.U))))}
+   for(const[hy,r]of[[.45,.45],[1.35,.36]]){const b=V.add(q,V.mul(p.U,hy)),d=w.s(...b);if(d<r){const g=w.grad(...b);q=V.add(q,V.mul(g,Math.min(.5,r-d)));const f=V.dot(v,g);if(f<0)v=V.sub(v,V.mul(g,f));if(hy<1&&V.dot(g,p.U)>.3)p.mark=1}}
+   if(lm&&!p.mark){const b=V.add(q,V.mul(p.U,.45)),d=w.s(...b)-.45;if(d<1.4){const g=w.grad(...b);q=V.sub(q,V.mul(g,Math.min(d,.35)));v=V.sub(v,V.mul(g,V.dot(v,g)));p.mark=1}}}
+  if(p.mark&&!lm&&!hopp&&vn0<-8)this.e('land',-vn0);const r=Math.hypot(q[0]/66,q[2]/73);if(r>1){q[0]/=r;q[2]/=r}if(q[1]<-6){q[1]=w.topp(q[0],q[2])+1;v=[0,0,0];p.mark=0}
+  p.x=q[0];p.y=q[1];p.z=q[2];p.vx=v[0];p.vy=v[1];p.vz=v[2];p.n=p.U;if(Math.hypot(p.F[0],p.F[2])>.25)p.yaw=Math.atan2(p.F[0],p.F[2]);p.ys=p.yaw}
+ ga(dt,inp){if(VERK[this.S.verk].aker)return this.grav(dt,inp);this.p.G=0;const p=this.p,w=this.w,T=VERK[this.S.verk],mane=this.drommen?.id==='mane';let tat=0;if(!T.aker||p.mark)w.nara([p.x,p.y,p.z],1,i=>{if(w.dyn[i*2]>1.2&&!w.ren[i]&&Math.hypot(w.st[i*8]-p.x,w.st[i*8+1]-p.y,w.st[i*8+2]-p.z)<1)tat++});this.tat=lp(this.tat||0,tat,.2);
   const br=T.aker?1/(1+.05*this.tat):1/(1+.13*this.tat),far=this.fart*(T.aker||1)*(inp.sp&&!T.aker?1.45:1)*Math.max(.34,br),sy=Math.sin(p.yaw),cy=Math.cos(p.yaw);let ox=sy*inp.my-cy*inp.mx,oz=cy*inp.my+sy*inp.mx;const l=Math.hypot(ox,oz);if(l>1){ox/=l;oz/=l}
   const ack=p.mark?14:3.2,kv=1-Math.exp(-ack*dt);if(this.flygT>0)this.flygT-=dt;else{p.vx+=(ox*far-p.vx)*kv;p.vz+=(oz*far-p.vz)*kv}
   if(inp.hopp&&p.mark){p.vy=7.4+this.lvl('skor')*.45;p.mark=0;this.e('hopp')}inp.hopp=false;p.vy-=(mane?6:19)*dt;if(mane&&p.vy<-5)p.vy=-5;const nara=w.s(p.x,p.y+.45,p.z);const st=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vy,p.vz)*dt/.22)),h=dt/st;const lm=p.mark;p.mark=0;const vy0=p.vy;

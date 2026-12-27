@@ -9,14 +9,14 @@ class Kedja{constructor(n,p){this.n=n;this.p=[];this.q=[];for(let i=0;i<n;i++){t
    if(r%4===3)for(let i=1;i<n;i++){if(b&&i===n-1)break;const p=P[i],d=w.s(p[0],p[1],p[2]);if(d<.07){const G=w.grad(p[0],p[1],p[2]),k=Math.min(.3,.07-d);for(let j=0;j<3;j++){p[j]+=G[j]*k;Q[i][j]+=G[j]*k*.9+(p[j]-Q[i][j])*.015}}}}}}
 Object.assign(Spel.prototype,{
  // sikta: var hamnar proppen?
- proppSikt(){const p=this.p,w=this.w,cp=Math.cos(p.pitch),d=[Math.sin(p.yaw)*cp,Math.sin(p.pitch)-.12,Math.cos(p.yaw)*cp];for(const ex of[0,-.45,-.9]){const v=V.norm([d[0],d[1]+ex,d[2]]),q=[p.x,p.y+1.5,p.z];for(let i=0;i<40;i++){const s=w.s(q[0],q[1],q[2]);if(s<.04){if(q[1]-kudde(q[0],q[2])<.8)break;const n=w.grad(...q);if(n[1]<-.3)break;return{p:V.sub(q,V.mul(n,s)),n}}const k=Math.max(.05,s*.8);q[0]+=v[0]*k;q[1]+=v[1]*k;q[2]+=v[2]*k;if(Math.hypot(q[0]-p.x,q[1]-p.y-1.5,q[2]-p.z)>5.5)break}}const q=[p.x+Math.sin(p.yaw)*.9,p.y+.2,p.z+Math.cos(p.yaw)*.9];for(let i=0;i<4;i++){const s=w.s(...q),n=w.grad(...q);for(let k=0;k<3;k++)q[k]-=n[k]*s}const n=w.grad(...q);return q[1]-kudde(q[0],q[2])>.8&&V.len(V.sub(q,[p.x,p.y,p.z]))<2.6?{p:q,n}:null},
+ proppSikt(){const p=this.p,w=this.w,U=p.G?p.U:[0,1,0],F=p.G?p.F:[Math.sin(p.yaw),0,Math.cos(p.yaw)],d=this.blick(),o=this.hojd(1.5);for(const ex of[-.12,-.57,-1.02]){const v=V.norm(V.add(d,V.mul(U,ex))),q=[...o];for(let i=0;i<40;i++){const s=w.s(q[0],q[1],q[2]);if(s<.04){if(q[1]-kudde(q[0],q[2])<.8)break;const n=w.grad(...q);if(n[1]<-.3&&!p.G)break;return{p:V.sub(q,V.mul(n,s)),n}}const k=Math.max(.05,s*.8);q[0]+=v[0]*k;q[1]+=v[1]*k;q[2]+=v[2]*k;if(V.len(V.sub(q,o))>5.5)break}}const q=V.add(this.hojd(.2),V.mul(F,.9));for(let i=0;i<4;i++){const s=w.s(...q),n=w.grad(...q);for(let k=0;k<3;k++)q[k]-=n[k]*s}const n=w.grad(...q);return q[1]-kudde(q[0],q[2])>.8&&V.len(V.sub(q,[p.x,p.y,p.z]))<2.6?{p:q,n}:null},
  // R: sätt propp, greppa ett snöre som hänger, eller lossa
- propp(){this.koppar=this.koppar||[];const p=this.p,h=[p.x,p.y+.95,p.z];if(this.flyg||this.oga>0)return;const r=this.rep;
+ propp(){this.koppar=this.koppar||[];const h=this.hojd(.95);if(this.flyg||this.oga>0)return;const r=this.rep;
   if(r){if(r.t<.9)return;if(r.L<3.2){this.lossa(r.k);return}this.slapp();return}
   for(const k of this.koppar){if(V.len(V.sub(k.p,h))<2.3&&!k.bort){const upprat=this.proppSikt();if(upprat&&V.len(V.sub(upprat.p,k.p))<1.1){this.lossa(k);return}this.hak(k,Math.max(1.5,V.len(V.sub(k.p,h))),0);return}}
   let b=null,bd=2.1;for(const k of this.koppar)if(!k.bort)k.kedja.p.forEach((q,i)=>{const d=V.len(V.sub(q,h));if(d<bd){bd=d;b=[k,i]}});if(b){const[k,i]=b;this.hak(k,Math.max(1.6,k.L*i/(NR-1)),0);this.e('grepp');return}
   const s=this.proppSikt();if(!s){this.e('ingenpropp');return}if(this.koppar.filter(k=>!k.bort).length>=6)this.lossa(this.koppar.find(k=>!k.bort),1);const k={p:s.p,n:s.n,L:1.6,t:0,kedja:new Kedja(NR,h),svans:new Kedja(NS,h),drag:[0,-1,0],sp:0,slak:7};this.koppar.push(k);this.hak(k,Math.max(1.5,V.len(V.sub(s.p,h))+.15),1);this.e('proppsatt',k)},
- hak(k,L,ny){const p=this.p;this.rep={k,L,t:ny?0:.85,ny,h:[p.x,p.y+.95,p.z],v:[p.vx*.4,p.vy*.3,p.vz*.4],n:this.w.grad(p.x,p.y+.95,p.z),luft:0,knak:0,fart:0,vinkel:ny?0:.9};k.L=L;k.aktiv=1;k.vila=0;k.slak=7;p.mark=0},
+ hak(k,L,ny){const p=this.p,h=this.hojd(.95);this.rep={k,L,t:ny?0:.85,ny,h,v:[p.vx*.4,p.vy*.3,p.vz*.4],n:this.w.grad(...h),luft:0,knak:0,fart:0,vinkel:ny?0:.9};k.L=L;k.aktiv=1;k.vila=0;k.slak=7;p.mark=0},
  slapp(){const r=this.rep,p=this.p;if(!r)return;p.x=r.h[0];p.y=Math.max(r.h[1]-.9,-3);p.z=r.h[2];p.vx=r.v[0];p.vy=r.v[1];p.vz=r.v[2];r.k.aktiv=0;r.k.vila=0;r.k.L=r.L;this.rep=null;this.e('slapp')},
  lossa(k,tyst){if(this.rep&&this.rep.k===k)this.slapp();k.bort=.001;if(!tyst)this.e('proppbort',k)},
  repTick(dt,inp){for(const k of this.koppar||[]){k.t+=dt*(k.t<1.3?1.9:1);if(k.bort){k.bort+=dt;continue}if(!k.aktiv){k.vila+=dt;k.sp*=.9;if(k.vila<4)for(let i=0;i<2;i++){k.kedja.steg(1/120,this.w,V.add(k.p,V.mul(k.n,.42)),null,k.L/(NR-1),12,.97)}}}if(this.koppar)this.koppar=this.koppar.filter(k=>!(k.bort>.8));
@@ -38,7 +38,7 @@ Object.assign(Spel.prototype,{
   const pk=r.h[1]-kudde(r.h[0],r.h[2]);if(r.t>1.2&&pk<1.25&&r.n[1]>.55&&!upv&&(ned||r.fart>.2)){this.e('nere');this.slapp()}else if(r.t>1.3&&upv&&!r.luft&&r.n[1]>.62&&pk>1.6&&(V.len(V.sub(r.h,an))<=1.6||r.h[1]>an[1]-1.5)){this.e('uppe');this.slapp()}}
 });
 const _tick=Spel.prototype.tick,_ga=Spel.prototype.ga,_nys=Spel.prototype.nys,_skjut=Spel.prototype.skjut,_mal=Spel.prototype.mal,_spara=Spel.prototype.spara,_ladda=Spel.prototype.ladda;
-Spel.prototype.ga=function(dt,inp){if(this.rep)return;_ga.call(this,dt,inp)};Spel.prototype.tick=function(dt,inp){this.repTick(dt,inp);_tick.call(this,dt,inp)};
+Spel.prototype.ga=function(dt,inp){if(this.rep){this.p.G=0;return}_ga.call(this,dt,inp)};Spel.prototype.tick=function(dt,inp){this.repTick(dt,inp);_tick.call(this,dt,inp)};
 Spel.prototype.nys=function(){if(this.rep){this.e('nys');this.rep.v=V.add(this.rep.v,V.add(V.mul(this.rep.n,10),[0,5,0]));this.rep.luft=.01;this.vak=0;this.oga=0;this.e('snorethell');return}_nys.call(this)};
 Spel.prototype.skjut=function(){return this.rep?false:_skjut.call(this)};
 Spel.prototype.spara=function(){const d=_spara.call(this);d.kop=(this.koppar||[]).filter(k=>!k.bort).map(k=>[...k.p,...k.n,k.L].map(v=>+v.toFixed(3)));return d};
