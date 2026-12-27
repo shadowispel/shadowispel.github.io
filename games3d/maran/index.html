@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><title>Maran – Spelhallen</title><script src="../../shared.js"></script>
+<meta name="claude:search" content="Ett svenskt skräckspel i webbläsaren om sömnparalys, anpassat för Steam Deck, handkontroll, tangentbord, pekskärm och VR-headset (WebXR). Spelaren ligger orörlig i sängen klockan 03:07 och styr bara blick, ögonlock och andning medan maran närmar sig. Fotorealistisk grafik renderad i Blender. Skräck, folktro, mara, sömnparalys.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400;6..72,500&display=swap">
+<style>
+:root{color-scheme:dark;--lakan:#e4ddcf;--dov:#a39a8b;--glod:#ff4a2e}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#000;color:var(--lakan);font:400 19px/1.45 Newsreader,Georgia,serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}.spelar #hud{opacity:1}.spelar canvas{cursor:none}
+#sub{position:absolute;left:10%;right:10%;bottom:17%;text-align:center;font-size:24px;line-height:1.35;text-shadow:0 0 12px #000,0 0 3px #000;opacity:0;transition:opacity .6s;text-wrap:balance}
+#ring{position:absolute;left:50%;bottom:26px;width:52px;height:52px;margin-left:-26px;transition:transform .13s}#ring circle{fill:none;stroke-width:2.5;stroke:#fff2}#ring .l{stroke:var(--lakan);stroke-dasharray:176;transform:rotate(90deg);transform-origin:center;opacity:.75}#ring[data-b="-1"] .l{stroke:var(--glod)}
+#delar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:9px}#delar i{width:16px;height:2px;background:#fff3}#delar i.on{background:var(--lakan)}
+#kort{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transition:opacity .9s;pointer-events:none}#kort.on{opacity:1}#kort b{font:300 clamp(64px,13vw,150px)/1 Newsreader,Georgia,serif;color:var(--glod);font-variant-numeric:tabular-nums}#kort span{font-size:24px;color:var(--dov)}
+.sida{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;gap:26px;padding:clamp(20px,5vh,56px) clamp(24px,7vw,104px);z-index:3}.sida.on{display:flex}
+#meny{justify-content:space-between;background:linear-gradient(90deg,#000c,#0006 42%,#0000 72%)}#paus{background:#000b}#dod,#slut{background:#000;align-items:center;text-align:center}
+h1{font-weight:300;font-size:clamp(72px,15vw,190px);line-height:.82;letter-spacing:-.045em}h1+p{margin-top:22px;max-width:25em;font-size:clamp(18px,2vw,23px);text-wrap:pretty}h2{font-weight:300;font-size:clamp(40px,6vw,76px);line-height:1}
+.val{display:flex;flex-direction:column;align-items:flex-start}#dod .val,#slut .val{align-items:center}button{font:400 25px/1 Newsreader,Georgia,serif;color:var(--dov);background:none;border:0;min-height:44px;cursor:pointer;padding:0}button.stor{color:var(--lakan);font-size:32px;min-height:52px}button:hover,button.vald,button:focus-visible{color:#fff;outline:0;text-decoration:underline;text-decoration-color:var(--glod);text-decoration-thickness:2px;text-underline-offset:7px}
+#kontroll{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:17px;color:var(--dov)}#kontroll i{font-style:normal;color:var(--lakan);font-weight:500}.ivr .sida,.ivr #hud,.ivr #kort{display:none!important}.liten{font-size:16px;color:var(--dov);max-width:60em}
+.top{position:absolute;right:clamp(16px,3vw,40px);top:clamp(12px,3vh,30px);display:flex;gap:22px}.top button{font-size:20px;text-shadow:0 0 6px #000}
+#ladd{align-items:center;background:#000}#ladd div{width:200px;height:1px;background:#fff2}#ladd i{display:block;height:1px;width:0;background:var(--glod)}
+.pek{display:none;position:fixed;width:104px;height:104px;border:1px solid #fff4;border-radius:50%;align-items:center;justify-content:center;bottom:34px;z-index:2;font-size:19px;background:#0003}.pek.ner{background:#fff2}.touch.spelar .pek{display:flex}#tB{left:30px}#tA{right:30px}#tP{top:14px;right:14px;bottom:auto;width:48px;height:48px;font-size:14px}
+@media(max-height:600px){h1{font-size:84px}h1+p{margin-top:10px;font-size:17px}button{font-size:20px;min-height:34px}button.stor{font-size:25px;min-height:40px}.liten,#kontroll{font-size:14px}.sida{padding-block:16px;gap:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="sub"></div><svg id="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><circle class="l" cx="32" cy="32" r="28"/></svg><div id="delar"><i></i><i></i><i></i><i></i></div></div>
+<div id="kort"><b></b><span></span></div>
+<b class="pek" id="tB">Blunda</b><b class="pek" id="tA">Andas</b><b class="pek" id="tP">Paus</b>
+<div class="sida" id="meny"><div><h1>Maran</h1><p>Klockan är 03:07. Du är vaken men kroppen sover. Den släpper bara när du blundar, och det är då hon rör sig.</p></div>
+<div class="val"><button class="stor" id="bFort"></button><button class="stor" id="bNy">Vakna</button><button class="stor" id="bVR">Spela i VR</button><button data-v="kval"></button><button data-v="sens"></button><button data-v="ljus"></button><button data-v="auto"></button><button data-v="korn"></button><button id="bFull">Helskärm</button></div>
+<div><p class="liten" id="vrinfo"></p><div id="kontroll"></div><p class="liten">Använd hörlurar: du hör var hon är. Spelet innehåller höga ljud, plötsliga skrämselmoment och sömnparalys.</p></div><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="sida" id="paus"><h2>Paus</h2><div class="val"><button class="stor" id="bVid">Fortsätt</button><button data-v="kval"></button><button data-v="sens"></button><button data-v="ljus"></button><button data-v="auto"></button><button id="bOm">Börja om natten</button><button id="bMeny">Till menyn</button></div><div class="top"><button class="hub">← Spelhallen</button><button data-mute>🔊</button></div></div>
+<div class="sida" id="dod"><p style="font-size:clamp(26px,3.6vw,44px);max-width:20em;text-wrap:balance"></p><div class="val"><button class="stor" id="bIgen">Vakna igen</button></div></div>
+<div class="sida" id="slut"><h2>03:07</h2><p style="max-width:26em">Du når lampan varje natt. Hon ligger där varje natt.</p><div class="val"><button class="stor" id="bSlut">Till menyn</button><button class="hub">← Spelhallen</button></div></div>
+<div class="sida on" id="ladd"><div><i></i></div></div>
+<script src="bilder/meta.js"></script><script src="bilder/L.js"></script><script src="bild.js"></script><script src="ljud.js"></script><script src="natt.js"></script><script src="vr.js"></script><script src="spel.js"></script>
+</body></html>
